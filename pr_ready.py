@@ -66,7 +66,7 @@ def main():
                 try:
                     with tarfile.open(archives[0], "r:gz") as archive:
                         members = {m.name.lstrip("./"): m for m in archive.getmembers()}
-                        for name in ("bin/zov", "bin/zovc", "bin/sklad"):
+                        for name in ("bin/zov", "bin/zov-lsp", "bin/zovc", "bin/sklad"):
                             if name not in members:
                                 failures.append(f"archive missing {name}")
                         for alias in ("bin/zovc", "bin/sklad"):

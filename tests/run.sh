@@ -17,6 +17,7 @@ cd "$(dirname "$0")/.." || {
 
 ROOT=$(pwd)
 ZOV=$ROOT/zovc
+ZOV_LSP=$ROOT/zov-lsp
 SKLAD=$ROOT/sklad
 ZOV_STD_PATH=${ZOV_STD_PATH:-$ROOT/lib/std}
 export ZOV_STD_PATH
@@ -566,6 +567,27 @@ run_diagnostic_registry() {
         fail "explain diagnostic code"
         show_file "$TMP/explain.out"
         show_file "$TMP/explain.err"
+    fi
+}
+
+run_lsp() {
+    require_exec "$ZOV_LSP" || return
+    require_cmd python3 || return
+    require_file "$ROOT/tests/lsp_protocol.py" || return
+    run_limited "$TMP/lsp.out" "$TMP/lsp.err" \
+        sh -c 'PATH="$4:$PATH" && cd "$1" && exec python3 "$2" "$3" "$5" "$6"' \
+        sh "$TMP" "$ROOT/tests/lsp_protocol.py" "$TMP" "$ROOT" \
+        "$ZOV_LSP" "$ROOT/tests/01_arith.zov"
+    status=$?
+    if [ "$status" -eq 0 ]; then
+        pass "zov-lsp JSON-RPC protocol"
+    elif [ "$status" -eq 124 ]; then
+        fail "zov-lsp JSON-RPC protocol (timed out after ${TIMEOUT_SECS}s)"
+        show_file "$TMP/lsp.err"
+    else
+        fail "zov-lsp JSON-RPC protocol (exited $status)"
+        show_file "$TMP/lsp.out"
+        show_file "$TMP/lsp.err"
     fi
 }
 
@@ -1565,6 +1587,7 @@ run_staged_install() {
        && [ "$(readlink "$staged_prefix/bin/sklad")" = zov ] \
        && [ -x "$staged_prefix/bin/zovc" ] \
        && [ -x "$staged_prefix/bin/sklad" ] \
+       && [ -x "$staged_prefix/bin/zov-lsp" ] \
        && [ -f "$staged_prefix/lib/std/io.zov" ] \
        && [ -f "$staged_prefix/include/runtime/zov_rt.h" ]; then
         pass "staged make install file layout"
@@ -1944,12 +1967,13 @@ for neg in "$ROOT"/tests/neg/*.zov; do
 done
 
 # ---------------------------------------------------------------------------
-# Frontend, C driver, freestanding, sanitizers
+# Frontend, language server, C driver, freestanding, sanitizers
 # ---------------------------------------------------------------------------
 
 run_check
 run_import_diagnostic
 run_diagnostic_registry
+run_lsp
 run_zovc_cc
 run_freestanding
 run_freestanding_link

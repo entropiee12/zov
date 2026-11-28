@@ -31,7 +31,11 @@ else
 TCC_DEP   =
 endif
 
-all: zov zovc sklad
+all: zov zovc sklad zov-lsp
+
+# dogfood: zovc compiles its own language server
+zov-lsp: zovc tools/zov-lsp/main.zov
+	./zovc tools/zov-lsp/main.zov -o zov-lsp
 
 # Compatibility entry points refer to the same executable.
 zovc sklad: zov
@@ -44,6 +48,8 @@ build/sklad.c: zovc-bootstrap tools/sklad/main.zov $(wildcard lib/std/*.zov)
 
 build/sklad.o: build/sklad.c
 	$(CC) -std=c99 -w -Dmain=zov_sklad_main -c -o $@ $<
+
+lsp: zov-lsp
 
 # Upstream tcc builds with relaxed flags; zovc's strict flags do not apply.
 $(TCC_STAMP):
@@ -69,7 +75,7 @@ zov: $(OBJ) build/sklad.o $(TCC_DEP)
 src/%.o: src/%.c include/common.h include/token.h include/ast.h $(TCC_DEP)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-test: zovc sklad
+test: zovc zov-lsp sklad
 	sh tests/run.sh
 
 # OS and architecture detection for release packaging
@@ -100,16 +106,17 @@ TARGET  ?= $(DETECTED_OS)-$(DETECTED_ARCH)
 DISTDIR ?= dist
 
 # Install one toolchain binary and compatibility command names.
-install: zov zovc sklad
+install: zov zovc sklad zov-lsp
 	install -d "$(BINDIR)" "$(STDLIBDIR)" "$(RUNTIMEDIR)"
 	install -m 755 zov "$(BINDIR)/zov"
 	ln -sf zov "$(BINDIR)/zovc"
 	ln -sf zov "$(BINDIR)/sklad"
+	install -m 755 zov-lsp "$(BINDIR)/zov-lsp"
 	cp -R lib/std/. "$(STDLIBDIR)/"
 	cp -R runtime/. "$(RUNTIMEDIR)/"
 	@echo "Zov installed successfully to $(PREFIX)"
 
-dist: zov
+dist: zov zov-lsp
 	@mkdir -p "$(DISTDIR)/staging"
 	$(MAKE) install PREFIX="$(abspath $(DISTDIR))/staging" USE_LIBTCC=$(USE_LIBTCC)
 	tar -czf "$(DISTDIR)/zov-$(TARGET).tar.gz" -C "$(DISTDIR)/staging" .
@@ -117,6 +124,6 @@ dist: zov
 	@echo "Created $(DISTDIR)/zov-$(TARGET).tar.gz"
 
 clean:
-	rm -rf zov zovc zovc-bootstrap sklad build $(OBJ) src/main-bootstrap.o .zov-test-bin $(DISTDIR) .tcc-built
+	rm -rf zov zovc zovc-bootstrap zov-lsp sklad build $(OBJ) src/main-bootstrap.o .zov-test-bin $(DISTDIR) .tcc-built
 
-.PHONY: all test clean install dist
+.PHONY: all lsp test clean install dist

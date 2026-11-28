@@ -28,7 +28,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential clang
 
-      - name: Build unified Zov toolchain
+      - name: Build unified Zov toolchain and language server
         run: make
 
       - name: Run standard test suite
@@ -61,7 +61,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build unified Zov toolchain
+      - name: Build unified Zov toolchain and language server
         run: make
 
       - name: Run test suite
@@ -146,9 +146,8 @@ jobs:
             Zov 0.9.0 nightly build from tested commit `${{ github.sha }}`.
 
             The archive contains one `zov` compiler/package-manager executable,
-            `zovc` and `sklad` compatibility symlinks, the standard library,
-            and the runtime headers. Editor support lives in the separate
-            zov-lsp and zov-extensions repositories.
+            `zovc` and `sklad` compatibility symlinks, the `zov-lsp` language
+            server, the standard library, and the runtime headers.
 
             This is a prerelease. See `SHA256SUMS` to verify downloads.
 
