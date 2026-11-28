@@ -660,7 +660,11 @@ int main(int argc, char **argv)
 
     if (argc >= 2 && (strcmp(argv[1], "--version") == 0
                        || strcmp(argv[1], "-V") == 0)) {
+#ifndef ZOV_BOOTSTRAP
+        printf("%s 0.9.0\n", strcmp(base, "zovc") == 0 ? "zovc" : "zov");
+#else
         printf("zovc 0.9.0\n");
+#endif
         return 0;
     }
 

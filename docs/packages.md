@@ -1,46 +1,11 @@
-# sklad — Zov Package and Toolchain Manager
+# Zov package commands
 
-`sklad` is the networked package, cache, and toolchain manager for the Zov programming language. It is written in Zov itself (`tools/sklad/main.zov`) and compiled by `zovc`.
+`zov pkg` manages dependencies, cache, lockfiles, and toolchains. These commands are part of the same `zov` binary as the compiler. `sklad` remains an optional compatibility symlink to `zov`; it does not contain a separate implementation. The package code is written in Zov and embedded at build time.
 
-## Architectural Boundary: `zovc` vs `sklad`
+Compiler commands such as `zov check` and `zov build` work with local dependencies offline. For remote dependencies, use `zov pkg fetch` before compiling locally, or `zov pkg build` to resolve and build. The package manager passes cached dependencies to the offline compiler. Package commands can use the network; `zov pkg build --offline` requires cached dependencies.
 
-Zov enforces a strict architectural division of responsibilities:
+The existing `sklad.lock` filename, `SKLAD_HOME` environment variable, and `zovc` minimum compiler field in the manifest are compatibility identifiers.
 
-1. **`zovc` is 100% offline.**
-   - It is the local compiler and project driver.
-   - It never accesses the network, never touches remote sockets, and has no concept of HTTP or Git protocols.
-   - It compiles single files and local projects governed by `zov.toml`.
-   - It resolves local filesystem dependencies (`path = "..."`), enforces editions (`--edition <year>`), and accepts mapped packages via `--pkg <name>=<local_path>`.
-   - When encountering unmapped remote dependencies (`git` or `url`) without a local mapping, `zovc` safely aborts with an actionable error directing the user to `sklad fetch` or `sklad build`.
-
-2. **`sklad` manages network, caching, and toolchains.**
-   - It handles remote Git repositories (`git = "..."`), tarball archives (`url = "..."` + `sha256 = "..."`), and transitive dependency graphs.
-   - It maintains the global package and toolchain cache under `$SKLAD_HOME` (`~/.sklad`).
-   - It validates SHA-256 integrity checksums for downloaded archives.
-   - It generates and maintains `sklad.lock` to ensure deterministic, reproducible builds.
-   - Once dependencies are fetched and cached locally, `sklad` hands off compilation to the local offline `zovc` compiler by passing `--edition <ed>` and `--pkg <name>=<cached_path>` arguments.
-
-```
-+-------------------------------------------------------------+
-|                           sklad                             |
-|  - Git clone & checkout       - Tarball download & verify   |
-|  - Dependency tree resolution - sklad.lock generation       |
-|  - Toolchain management       - Cache in $SKLAD_HOME        |
-+------------------------------+------------------------------+
-                               |
-                               | invokes with:
-                               | --edition <ed>
-                               | --pkg <name>=<cached_path>
-                               v
-+-------------------------------------------------------------+
-|                     zovc (100% Offline)                     |
-|  - Lexing & Parsing           - Semantic analysis (Sema)    |
-|  - Borrow checking            - C code generation           |
-|  - Local project build/run    - Strict C99 compilation      |
-+-------------------------------------------------------------+
-```
-
----
 
 ## `zov.toml` Manifest Specification
 
@@ -83,7 +48,7 @@ json_codec = { url = "https://example.com/releases/json_codec-0.4.0.tar.gz", sha
 
 ## `sklad.lock` Lockfile
 
-Running `sklad fetch` or `sklad build` generates or updates `sklad.lock` in the project root. This ensures reproducible builds across machines and environments.
+Running `zov pkg fetch` or `zov pkg build` generates or updates `sklad.lock` in the project root. This ensures reproducible builds across machines and environments.
 
 Example `sklad.lock`:
 
@@ -129,30 +94,30 @@ $SKLAD_HOME/
 
 ---
 
-## CLI Commands
+## Package commands
 
-### `sklad init [dir]`
-Initializes a new Zov package. If `dir` is omitted, initializes the current working directory. Delegates directly to `zovc init`.
+### `zov pkg init [dir]`
+Initializes a new Zov package. If `dir` is omitted, initializes the current working directory. Delegates directly to `zov init`.
 
-### `sklad fetch`
+### `zov pkg fetch`
 Reads `zov.toml`, downloads remote dependencies (Git and URL), verifies SHA-256 integrity, resolves transitive dependencies, caches them in `$SKLAD_HOME`, and generates `sklad.lock`.
 
-### `sklad add <name> [options]`
+### `zov pkg add <name> [options]`
 Appends a dependency to `zov.toml`:
 - `--git <url> [--rev <rev>]`
 - `--url <url> --sha256 <hash>`
 - `--path <dir>`
 
-### `sklad check`
-Fetches dependencies if needed, then invokes `zovc check` with `--pkg <name>=<cached_path>` flags and `--edition`.
+### `zov pkg check`
+Fetches dependencies if needed, then invokes `zov check` with `--pkg <name>=<cached_path>` flags and `--edition`.
 
 ### `sklad build [--release] [--offline]`
-Fetches dependencies (unless `--offline` is specified), then invokes `zovc build` with `--pkg` mappings to build the executable into `target/`.
+Fetches dependencies (unless `--offline` is specified), then invokes `zov build` with `--pkg` mappings to build the executable into `target/`.
 
-### `sklad run [--release] [--offline] [-- <run-args>...]`
+### `zov pkg run [--release] [--offline] [-- <run-args>...]`
 Builds the project and executes the binary, forwarding arguments and standard input.
 
-### `sklad tree`
+### `zov pkg tree`
 Visualizes the resolved dependency hierarchy in ASCII format:
 
 ```text
@@ -162,13 +127,14 @@ my_service v0.1.0
 └── json_codec (url: https://example.com/releases/json_codec-0.4.0.tar.gz)
 ```
 
-### `sklad lock`
+### `zov pkg lock`
 Refreshes and verifies the validity of `sklad.lock` against `zov.toml`.
 
-### `sklad toolchain [status|list|install <version>]`
+### `zov pkg toolchain [status|list|install <version>]`
 - `status`: Displays active `zovc` compiler version and project minimum requirement.
 - `list`: Lists installed toolchain versions under `$SKLAD_HOME/toolchains`.
 - `install <version>`: Downloads and installs an official `zovc` toolchain release.
 
-### `sklad version`
-Displays version information for `sklad` and the active `zovc` compiler.
+### `zov pkg version`
+Displays the active Zov compiler version.
+
