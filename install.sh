@@ -1,25 +1,15 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
-# Zov & Sklad Installer for Linux and macOS (x86_64 / aarch64)
+# Zov Installer for Linux and macOS (x86_64 / aarch64)
 set -eu
 
-REPO="abit-foggy/zov"
+REPO="entropiee12/zov"
 VERSION="${ZOV_VERSION:-latest}"
 PREFIX="${PREFIX:-/usr/local}"
-INSTALL_ZOVC=1
-INSTALL_SKLAD=1
 FROM_DIR=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --zovc-only|--only-zovc)
-            INSTALL_ZOVC=1
-            INSTALL_SKLAD=0
-            ;;
-        --sklad-only|--only-sklad)
-            INSTALL_ZOVC=0
-            INSTALL_SKLAD=1
-            ;;
         --prefix)
             shift
             PREFIX="$1"
@@ -36,8 +26,6 @@ while [ $# -gt 0 ]; do
             echo "usage: install.sh [options]"
             echo ""
             echo "options:"
-            echo "  --zovc-only              install only zovc (compiler, stdlib, runtime)"
-            echo "  --sklad-only             install only sklad (package & toolchain manager)"
             echo "  --prefix <dir>           installation prefix (default: /usr/local)"
             echo "  --version <tag>          release version to install (default: latest)"
             echo "  --from-dir <dir>         install from local directory containing tarballs"
@@ -129,12 +117,7 @@ install_archive() {
     echo "==> installed ${pkg} to ${PREFIX}"
 }
 
-if [ "$INSTALL_ZOVC" -eq 1 ]; then
-    install_archive "zovc"
-fi
-
-if [ "$INSTALL_SKLAD" -eq 1 ]; then
-    install_archive "sklad"
-fi
+install_archive "zov"
 
 echo "==> done! ensure ${PREFIX}/bin is in your PATH."
+

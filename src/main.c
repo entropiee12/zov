@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 /*
  * Copyright (c) 2026 foggy (abit-foggy)
  * All rights reserved.
@@ -37,6 +38,34 @@
 #include <sys/wait.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
+
+#ifndef ZOV_BOOTSTRAP
+/* The package manager is compiled from tools/sklad/main.zov into this binary. */
+int32_t zov_sklad_main(int argc, char **argv);
+
+static int dispatch_sklad(int argc, char **argv)
+{
+    /* The embedded manager launches the compiler for local build work. */
+    if (!getenv("ZOVC")) {
+        char self[4096];
+        char resolved[4096];
+        const char *exe = argv[0];
+#if defined(__linux__)
+        ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
+        if (n > 0) { self[n] = '\0'; exe = self; }
+#elif defined(__APPLE__)
+        uint32_t n = (uint32_t)sizeof(self);
+        if (_NSGetExecutablePath(self, &n) == 0) exe = self;
+#endif
+        if (realpath(exe, resolved)) exe = resolved;
+        setenv("ZOVC", exe, 0);
+    }
+    return (int)zov_sklad_main(argc, argv);
+}
+#endif
 
 static char *read_file(const char *path)
 {
@@ -384,6 +413,15 @@ static void usage(const char *prog)
 
 int main(int argc, char **argv)
 {
+#ifndef ZOV_BOOTSTRAP
+    const char *base = strrchr(argv[0], '/');
+    base = base ? base + 1 : argv[0];
+    if (strcmp(base, "sklad") == 0)
+        return dispatch_sklad(argc, argv);
+    if (argc >= 2 && strcmp(argv[1], "pkg") == 0)
+        return dispatch_sklad(argc - 1, argv + 1);
+#endif
+
     const char *file = NULL;
     const char *out = "a.out";
     int emit_c = 0;
@@ -723,3 +761,4 @@ int main(int argc, char **argv)
     }
     return rc;
 }
+

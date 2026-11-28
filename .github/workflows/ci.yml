@@ -28,7 +28,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential clang
 
-      - name: Build zovc, zov-lsp, and sklad
+      - name: Build unified Zov toolchain and language server
         run: make
 
       - name: Run standard test suite
@@ -41,6 +41,7 @@ jobs:
         run: |
           make dist
           ./install.sh --from-dir dist --prefix /tmp/zov-staged
+          /tmp/zov-staged/bin/zov --version
           /tmp/zov-staged/bin/zovc --version
           /tmp/zov-staged/bin/sklad version
 
@@ -60,7 +61,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build zovc, zov-lsp, and sklad
+      - name: Build unified Zov toolchain and language server
         run: make
 
       - name: Run test suite
@@ -70,6 +71,7 @@ jobs:
         run: |
           make dist
           ./install.sh --from-dir dist --prefix /tmp/zov-staged
+          /tmp/zov-staged/bin/zov --version
           /tmp/zov-staged/bin/zovc --version
           /tmp/zov-staged/bin/sklad version
 
@@ -128,6 +130,6 @@ jobs:
             Automated CI build from commit `${{ github.sha }}`.
             
             ### Included Packages
-            - `zovc`: 100% offline compiler, type/borrow checker, and local project driver.
-            - `sklad`: Networked package, dependency cache, and toolchain manager.
+            - `zov`: Unified compiler and package manager (`zov pkg ...`), with `zovc` and `sklad` compatibility symlinks.
             - `install.sh`: Standalone, zero-dependency POSIX installation script.
+
