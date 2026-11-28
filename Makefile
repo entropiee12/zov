@@ -31,15 +31,23 @@ else
 TCC_DEP   =
 endif
 
-all: zovc zov-lsp sklad
+all: zov zovc sklad zov-lsp
 
 # dogfood: zovc compiles its own language server
 zov-lsp: zovc tools/zov-lsp/main.zov
 	./zovc tools/zov-lsp/main.zov -o zov-lsp
 
-# dogfood: zovc compiles its own package and toolchain manager
-sklad: zovc tools/sklad/main.zov
-	./zovc tools/sklad/main.zov -o sklad
+# Compatibility entry points refer to the same executable.
+zovc sklad: zov
+	ln -sf zov $@
+
+build/sklad.c: zovc-bootstrap tools/sklad/main.zov $(wildcard lib/std/*.zov)
+	@mkdir -p build
+	./zovc-bootstrap --emit-c tools/sklad/main.zov > $@.tmp
+	mv $@.tmp $@
+
+build/sklad.o: build/sklad.c
+	$(CC) -std=c99 -w -Dmain=zov_sklad_main -c -o $@ $<
 
 lsp: zov-lsp
 
@@ -55,8 +63,14 @@ $(TCC_STAMP):
 	  && $(MAKE) libtcc.a libtcc1.a >/dev/null
 	touch $@
 
-zovc: $(OBJ) $(TCC_DEP)
-	$(CC) $(CFLAGS) -o $@ $(OBJ) $(LDLIBS)
+src/main-bootstrap.o: src/main.c include/common.h include/token.h include/ast.h $(TCC_DEP)
+	$(CC) $(CFLAGS) -DZOV_BOOTSTRAP -c -o $@ $<
+
+zovc-bootstrap: $(filter-out src/main.o,$(OBJ)) src/main-bootstrap.o $(TCC_DEP)
+	$(CC) $(CFLAGS) -o $@ $(filter-out src/main.o,$(OBJ)) src/main-bootstrap.o $(LDLIBS)
+
+zov: $(OBJ) build/sklad.o $(TCC_DEP)
+	$(CC) $(CFLAGS) -o $@ $(OBJ) build/sklad.o $(LDLIBS)
 
 src/%.o: src/%.c include/common.h include/token.h include/ast.h $(TCC_DEP)
 	$(CC) $(CFLAGS) -c -o $@ $<
@@ -91,42 +105,25 @@ endif
 TARGET  ?= $(DETECTED_OS)-$(DETECTED_ARCH)
 DISTDIR ?= dist
 
-# Install only zovc compiler, zov-lsp, standard library, and runtime.
-install-zovc: zovc zov-lsp
+# Install one toolchain binary and compatibility command names.
+install: zov zovc sklad zov-lsp
 	install -d "$(BINDIR)" "$(STDLIBDIR)" "$(RUNTIMEDIR)"
-	install -m 755 zovc "$(BINDIR)/zovc"
+	install -m 755 zov "$(BINDIR)/zov"
+	ln -sf zov "$(BINDIR)/zovc"
+	ln -sf zov "$(BINDIR)/sklad"
 	install -m 755 zov-lsp "$(BINDIR)/zov-lsp"
 	cp -R lib/std/. "$(STDLIBDIR)/"
 	cp -R runtime/. "$(RUNTIMEDIR)/"
-	@echo "zovc installed successfully to $(PREFIX)"
-
-# Install only sklad package manager.
-install-sklad: sklad
-	install -d "$(BINDIR)"
-	install -m 755 sklad "$(BINDIR)/sklad"
-	@echo "sklad installed successfully to $(PREFIX)"
-
-# Install both zovc and sklad.
-install: install-zovc install-sklad
 	@echo "Zov installed successfully to $(PREFIX)"
 
-package-zovc: zovc zov-lsp
-	@mkdir -p "$(DISTDIR)/staging-zovc"
-	$(MAKE) install-zovc PREFIX="$(CURDIR)/$(DISTDIR)/staging-zovc"
-	tar -czf "$(DISTDIR)/zovc-$(TARGET).tar.gz" -C "$(DISTDIR)/staging-zovc" .
-	@rm -rf "$(DISTDIR)/staging-zovc"
-	@echo "Created $(DISTDIR)/zovc-$(TARGET).tar.gz"
-
-package-sklad: sklad
-	@mkdir -p "$(DISTDIR)/staging-sklad"
-	$(MAKE) install-sklad PREFIX="$(CURDIR)/$(DISTDIR)/staging-sklad"
-	tar -czf "$(DISTDIR)/sklad-$(TARGET).tar.gz" -C "$(DISTDIR)/staging-sklad" .
-	@rm -rf "$(DISTDIR)/staging-sklad"
-	@echo "Created $(DISTDIR)/sklad-$(TARGET).tar.gz"
-
-dist: package-zovc package-sklad
+dist: zov zov-lsp
+	@mkdir -p "$(DISTDIR)/staging"
+	$(MAKE) install PREFIX="$(abspath $(DISTDIR))/staging" USE_LIBTCC=$(USE_LIBTCC)
+	tar -czf "$(DISTDIR)/zov-$(TARGET).tar.gz" -C "$(DISTDIR)/staging" .
+	@rm -rf "$(DISTDIR)/staging"
+	@echo "Created $(DISTDIR)/zov-$(TARGET).tar.gz"
 
 clean:
-	rm -rf zovc zov-lsp sklad $(OBJ) .zov-test-bin $(DISTDIR) .tcc-built
+	rm -rf zov zovc zovc-bootstrap zov-lsp sklad build $(OBJ) src/main-bootstrap.o .zov-test-bin $(DISTDIR) .tcc-built
 
-.PHONY: all lsp test clean install install-zovc install-sklad dist package-zovc package-sklad
+.PHONY: all lsp test clean install dist

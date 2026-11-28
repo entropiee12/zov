@@ -3,14 +3,8 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - 'v0.9.0'
   workflow_dispatch:
-    inputs:
-      tag_name:
-        description: 'Release tag to publish (e.g. v0.9.0)'
-        required: false
-        default: 'v0.9.0'
-        type: string
 
 permissions:
   contents: write
@@ -68,9 +62,21 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
+          tag_name: v0.9.0
+          name: Zov 0.9.0
+          prerelease: false
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
           files: |
             all-dist/*.tar.gz
             all-dist/SHA256SUMS
             install.sh
-          generate_release_notes: true
+          body: |
+            Zov 0.9.0 ships one unified `zov` compiler and package-manager binary.
+            `zovc` and `sklad` are compatibility symlinks. The archive also includes
+            `zov-lsp`, the standard library, and runtime headers.
+
+            Verify downloads against `SHA256SUMS`. See the README for installation
+            and the distinction between local and networked package commands.
+

@@ -1582,7 +1582,10 @@ run_staged_install() {
         return
     fi
 
-    if [ -x "$staged_prefix/bin/zovc" ] \
+    if [ -x "$staged_prefix/bin/zov" ] \
+       && [ "$(readlink "$staged_prefix/bin/zovc")" = zov ] \
+       && [ "$(readlink "$staged_prefix/bin/sklad")" = zov ] \
+       && [ -x "$staged_prefix/bin/zovc" ] \
        && [ -x "$staged_prefix/bin/sklad" ] \
        && [ -x "$staged_prefix/bin/zov-lsp" ] \
        && [ -f "$staged_prefix/lib/std/io.zov" ] \
@@ -1606,8 +1609,8 @@ run_staged_install() {
     fi
 
     run_limited "$TMP/staged_sklad.out" "$TMP/staged_sklad.err" \
-        sh -c 'cd "$1" && exec "$2" version' sh "$iso_dir" "$staged_prefix/bin/sklad"
-    if [ $? -eq 0 ] && grep -q "sklad 0.9.0" "$TMP/staged_sklad.out"; then
+        sh -c 'unset ZOVC; cd "$1" && exec "$2" version' sh "$iso_dir" "$staged_prefix/bin/sklad"
+    if [ $? -eq 0 ] && grep -q "zov 0.9.0" "$TMP/staged_sklad.out"; then
         pass "staged sklad binary execution"
     else
         fail "staged sklad binary execution"
@@ -1792,62 +1795,21 @@ run_packaging_and_installer() {
     fi
     pass "make dist generates release archives"
 
-    # 2. Test install.sh --zovc-only
-    zovc_prefix=$TMP/inst_zovc_only
-    rm -rf "$zovc_prefix"
-    run_limited "$TMP/inst_zovc.out" "$TMP/inst_zovc.err" \
-        ./install.sh --zovc-only --from-dir dist --prefix "$zovc_prefix"
-    if [ $? -eq 0 ] \
-       && [ -x "$zovc_prefix/bin/zovc" ] \
-       && [ -x "$zovc_prefix/bin/zov-lsp" ] \
-       && [ -f "$zovc_prefix/lib/std/io.zov" ] \
-       && [ ! -e "$zovc_prefix/bin/sklad" ]; then
-        pass "install.sh --zovc-only layout"
-    else
-        fail "install.sh --zovc-only layout"
-        show_file "$TMP/inst_zovc.err"
-    fi
-
-    # Verify standalone execution of zovc from isolated directory
-    iso_dir=$TMP/iso_zovc_only
-    rm -rf "$iso_dir"
-    mkdir -p "$iso_dir"
-    run_limited "$TMP/zovc_only_run.out" "$TMP/zovc_only_run.err" \
-        sh -c 'cd "$1" && exec "$2" --version' sh "$iso_dir" "$zovc_prefix/bin/zovc"
-    if [ $? -eq 0 ] && grep -q "zovc 0.9.0" "$TMP/zovc_only_run.out"; then
-        pass "install.sh --zovc-only binary execution"
-    else
-        fail "install.sh --zovc-only binary execution"
-        show_file "$TMP/zovc_only_run.err"
-    fi
-
-    # 3. Test install.sh --sklad-only
-    sklad_prefix=$TMP/inst_sklad_only
-    rm -rf "$sklad_prefix"
-    run_limited "$TMP/inst_sklad.out" "$TMP/inst_sklad.err" \
-        ./install.sh --sklad-only --from-dir dist --prefix "$sklad_prefix"
-    if [ $? -eq 0 ] \
-       && [ -x "$sklad_prefix/bin/sklad" ] \
-       && [ ! -e "$sklad_prefix/bin/zovc" ] \
-       && [ ! -e "$sklad_prefix/lib/std" ]; then
-        pass "install.sh --sklad-only layout"
-    else
-        fail "install.sh --sklad-only layout"
-        show_file "$TMP/inst_sklad.err"
-    fi
-
-    # 4. Test install.sh default (both zovc and sklad)
+    # 2. Test the single archive and compatibility command names.
     both_prefix=$TMP/inst_both
     rm -rf "$both_prefix"
     run_limited "$TMP/inst_both.out" "$TMP/inst_both.err" \
         ./install.sh --from-dir dist --prefix "$both_prefix"
     if [ $? -eq 0 ] \
+       && [ -x "$both_prefix/bin/zov" ] \
+       && [ "$(readlink "$both_prefix/bin/zovc")" = zov ] \
+       && [ "$(readlink "$both_prefix/bin/sklad")" = zov ] \
        && [ -x "$both_prefix/bin/zovc" ] \
        && [ -x "$both_prefix/bin/sklad" ] \
        && [ -f "$both_prefix/lib/std/io.zov" ]; then
-        pass "install.sh both packages layout"
+        pass "install.sh unified archive layout"
     else
-        fail "install.sh both packages layout"
+        fail "install.sh unified archive layout"
         show_file "$TMP/inst_both.err"
     fi
 
@@ -1857,10 +1819,10 @@ run_packaging_and_installer() {
     mkdir -p "$iso_both"
     run_limited "$TMP/both_run.out" "$TMP/both_run.err" \
         sh -c 'cd "$1" && exec "$2" version' sh "$iso_both" "$both_prefix/bin/sklad"
-    if [ $? -eq 0 ] && grep -q "sklad 0.9.0" "$TMP/both_run.out" && grep -q "zovc 0.9.0" "$TMP/both_run.out"; then
-        pass "install.sh both packages execution together"
+    if [ $? -eq 0 ] && grep -q "zovc 0.9.0" "$TMP/both_run.out"; then
+        pass "install.sh unified binary execution"
     else
-        fail "install.sh both packages execution together"
+        fail "install.sh unified binary execution"
         show_file "$TMP/both_run.err"
     fi
 }
@@ -2044,3 +2006,4 @@ else
     printf 'all tests passed; artifacts: %s\n' "$TMP"
 fi
 exit 0
+

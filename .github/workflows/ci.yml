@@ -28,7 +28,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential clang
 
-      - name: Build zovc, zov-lsp, and sklad
+      - name: Build unified Zov toolchain and language server
         run: make
 
       - name: Run standard test suite
@@ -41,6 +41,7 @@ jobs:
         run: |
           make dist
           ./install.sh --from-dir dist --prefix /tmp/zov-staged
+          /tmp/zov-staged/bin/zov --version
           /tmp/zov-staged/bin/zovc --version
           /tmp/zov-staged/bin/sklad version
 
@@ -60,7 +61,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build zovc, zov-lsp, and sklad
+      - name: Build unified Zov toolchain and language server
         run: make
 
       - name: Run test suite
@@ -70,6 +71,7 @@ jobs:
         run: |
           make dist
           ./install.sh --from-dir dist --prefix /tmp/zov-staged
+          /tmp/zov-staged/bin/zov --version
           /tmp/zov-staged/bin/zovc --version
           /tmp/zov-staged/bin/sklad version
 
@@ -83,8 +85,11 @@ jobs:
   publish-ci-release:
     name: Publish CI Release
     needs: [test-linux, test-macos]
-    if: github.ref == 'refs/heads/master' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    concurrency:
+      group: zov-nightly-release
+      cancel-in-progress: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -101,33 +106,48 @@ jobs:
           sha256sum *.tar.gz > SHA256SUMS
           cat SHA256SUMS
 
-      - name: Compute release tag and name
-        id: meta
+      - name: Move the single nightly tag to this tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            TAG="nightly-$(date -u +'%Y%m%d')"
-            NAME="Zov Nightly ($(date -u +'%Y-%m-%d'))"
-          else
-            TAG="nightly"
-            NAME="Zov Nightly (Build ${{ github.sha }})"
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git tag -f nightly "${GITHUB_SHA}"
+          git push --force origin refs/tags/nightly
+
+      - name: Remove assets from the obsolete two-archive layout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release view nightly --json assets --jq '.assets[].name' > old-assets.txt
+            while IFS= read -r asset; do
+              case "$asset" in
+                zovc-*.tar.gz|sklad-*.tar.gz)
+                  gh release delete-asset nightly "$asset" --yes ;;
+              esac
+            done < old-assets.txt
           fi
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
-          echo "name=$NAME" >> $GITHUB_OUTPUT
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: ${{ steps.meta.outputs.name }}
+          tag_name: nightly
+          name: Zov 0.9.0 Nightly (${{ github.sha }})
           prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
           files: |
             all-dist/*.tar.gz
             all-dist/SHA256SUMS
             install.sh
           body: |
-            Automated CI build from commit `${{ github.sha }}`.
-            
-            ### Included Packages
-            - `zovc`: 100% offline compiler, type/borrow checker, and local project driver.
-            - `sklad`: Networked package, dependency cache, and toolchain manager.
-            - `install.sh`: Standalone, zero-dependency POSIX installation script.
+            Zov 0.9.0 nightly build from tested commit `${{ github.sha }}`.
+
+            The archive contains one `zov` compiler/package-manager executable,
+            `zovc` and `sklad` compatibility symlinks, the `zov-lsp` language
+            server, the standard library, and the runtime headers.
+
+            This is a prerelease. See `SHA256SUMS` to verify downloads.
+
