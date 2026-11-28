@@ -1609,7 +1609,7 @@ run_staged_install() {
     fi
 
     run_limited "$TMP/staged_sklad.out" "$TMP/staged_sklad.err" \
-        sh -c 'cd "$1" && exec "$2" version' sh "$iso_dir" "$staged_prefix/bin/sklad"
+        sh -c 'unset ZOVC; cd "$1" && exec "$2" version' sh "$iso_dir" "$staged_prefix/bin/sklad"
     if [ $? -eq 0 ] && grep -q "zov 0.9.0" "$TMP/staged_sklad.out"; then
         pass "staged sklad binary execution"
     else

@@ -118,7 +118,7 @@ install: zov zovc sklad zov-lsp
 
 dist: zov zov-lsp
 	@mkdir -p "$(DISTDIR)/staging"
-	$(MAKE) install PREFIX="$(CURDIR)/$(DISTDIR)/staging" USE_LIBTCC=$(USE_LIBTCC)
+	$(MAKE) install PREFIX="$(abspath $(DISTDIR))/staging" USE_LIBTCC=$(USE_LIBTCC)
 	tar -czf "$(DISTDIR)/zov-$(TARGET).tar.gz" -C "$(DISTDIR)/staging" .
 	@rm -rf "$(DISTDIR)/staging"
 	@echo "Created $(DISTDIR)/zov-$(TARGET).tar.gz"
