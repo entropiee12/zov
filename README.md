@@ -1,6 +1,6 @@
 # Zov
 
-Zov is an experimental systems programming language that compiles to ISO C99. Its toolchain provides ownership and borrow checks, project builds, package resolution, and a language server.
+Zov is an experimental systems programming language that compiles to ISO C99. Its toolchain provides ownership and borrow checks, project builds, and package resolution.
 
 **Version:** 0.9.0 · **Edition:** 2026 · **License:** BSD-2-Clause
 
@@ -50,7 +50,7 @@ zov hello.zov -o hello
 
 ## One toolchain, two command modes
 
-`zov` is the compiler and local project driver. `zov pkg` handles remote packages, lockfiles, and toolchains. `zov-lsp` is a separate language server executable. The installation also creates `zovc → zov` and `sklad → zov` symlinks for existing scripts. These names are compatibility aliases, not separate compiler and package-manager binaries.
+`zov` is the compiler and local project driver. `zov pkg` handles remote packages, lockfiles, and toolchains. The installation also creates `zovc → zov` and `sklad → zov` symlinks for existing scripts. These names are compatibility aliases, not separate compiler and package-manager binaries.
 
 | Task | Command |
 | --- | --- |
@@ -67,6 +67,8 @@ The compiler path does not fetch remote dependencies. Package commands can use t
 ## Documentation and development
 
 Read the [Starlight documentation](https://entropiee12.github.io/zov-docs/) for setup, language rules, and tooling. The repository has detailed [ownership](docs/ownership.md), [standard library](docs/stdlib.md), [package commands](docs/packages.md), and [freestanding runtime](runtime/README.md) references.
+
+The [language server](https://github.com/entropiee12/zov-lsp) and [VS Code, Zed, and IntelliJ extensions](https://github.com/entropiee12/zov-extensions) are separate repositories. Install them separately for editor support. The historical `v0.9.0` release archive included the language server; the rolling nightly and subsequent builds use this split.
 
 Before a PR, run `python3 pr_ready.py` to build, run tests, package the binaries, and check the installed commands. Run `python3 pr_ready.py --sanitize` for an additional sanitizer sweep where supported. CI is the final cross-platform check.
 

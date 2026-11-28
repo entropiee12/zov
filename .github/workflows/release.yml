@@ -75,7 +75,8 @@ jobs:
           body: |
             Zov 0.9.0 ships one unified `zov` compiler and package-manager binary.
             `zovc` and `sklad` are compatibility symlinks. The archive also includes
-            `zov-lsp`, the standard library, and runtime headers.
+            the standard library, and runtime headers. Editor support lives in
+            the separate zov-lsp and zov-extensions repositories.
 
             Verify downloads against `SHA256SUMS`. See the README for installation
             and the distinction between local and networked package commands.
