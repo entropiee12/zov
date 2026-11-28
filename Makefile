@@ -1,6 +1,6 @@
 CC      ?= cc
 CFLAGS   = -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Iinclude
-SRC      = src/lexer.c src/ast.c src/parser.c src/cimport.c src/modules.c src/pkg.c src/sema.c src/borrow.c src/codegen.c src/driver.c src/main.c src/diag.c
+SRC      = src/lexer.c src/ast.c src/parser.c src/cimport.c src/modules.c src/pkg.c src/sema.c src/borrow.c src/codegen.c src/driver.c src/main.c src/diag.c src/frontend.c
 OBJ      = $(SRC:.c=.o)
 UNAME_S ?= $(shell uname -s)
 UNAME_M ?= $(shell uname -m)
@@ -66,8 +66,15 @@ zovc-bootstrap: $(filter-out src/main.o,$(OBJ)) src/main-bootstrap.o $(TCC_DEP)
 zov: $(OBJ) build/sklad.o $(TCC_DEP)
 	$(CC) $(CFLAGS) -o $@ $(OBJ) build/sklad.o $(LDLIBS)
 
-src/%.o: src/%.c include/common.h include/token.h include/ast.h $(TCC_DEP)
+src/%.o: src/%.c include/common.h include/token.h include/ast.h include/frontend.h $(TCC_DEP)
 	$(CC) $(CFLAGS) -c -o $@ $<
+
+build/frontend-api-test: tests/frontend_api.c src/frontend.c src/lexer.c src/ast.c src/diag.c include/frontend.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -o $@ tests/frontend_api.c src/frontend.c src/lexer.c src/ast.c src/diag.c -lm
+
+test-frontend-api: build/frontend-api-test
+	./build/frontend-api-test
 
 test: zovc sklad
 	sh tests/run.sh
