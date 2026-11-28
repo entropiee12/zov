@@ -3,7 +3,7 @@
 # Zov & Sklad Installer for Linux and macOS (x86_64 / aarch64)
 set -eu
 
-REPO="abit-foggy/zov"
+REPO="entropiee12/zov"
 VERSION="${ZOV_VERSION:-latest}"
 PREFIX="${PREFIX:-/usr/local}"
 INSTALL_ZOVC=1
