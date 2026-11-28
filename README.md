@@ -22,23 +22,23 @@ Zov is a safety-hardened systems programming language that compiles to strict IS
 Install both `zovc` and `sklad` (Linux & macOS `x86_64` / `aarch64`):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/abit-foggy/zov/master/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/master/install.sh | sh
 ```
 
 Install `zovc` only (offline compiler & stdlib) or `sklad` only:
 
 ```sh
 # Install only offline zovc (compiler + stdlib + runtime)
-curl -fsSL https://raw.githubusercontent.com/abit-foggy/zov/master/install.sh | sh -s -- --zovc-only
+curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/master/install.sh | sh -s -- --zovc-only
 
 # Install only sklad (package & toolchain manager)
-curl -fsSL https://raw.githubusercontent.com/abit-foggy/zov/master/install.sh | sh -s -- --sklad-only
+curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/master/install.sh | sh -s -- --sklad-only
 ```
 
 ### Build from Source
 
 ```sh
-git clone https://github.com/abit-foggy/zov.git
+git clone --recurse-submodules https://github.com/entropiee12/zov.git
 cd zov
 make
 sudo make install
@@ -74,10 +74,14 @@ sklad run
 
 ## Documentation
 
-Planned Documentation: Official language reference, ownership manual, and standard library documentation site coming soon ([Link TBD]).
+The [Starlight documentation site](https://entropiee12.github.io/zov-docs/) covers setup, tooling, language concepts, project status, and authorship.
 
 Local documentation is available in [docs/](docs/):
 - [docs/ownership.md](docs/ownership.md) — Ownership, destruction, and borrow rules
 - [docs/stdlib.md](docs/stdlib.md) — Hosted and freestanding standard library reference
 - [docs/sklad.md](docs/sklad.md) — Package and toolchain management with sklad
 - [runtime/README.md](runtime/README.md) — Freestanding runtime contract
+
+## AI usage and authorship
+
+The human maintainer designs the language, compiler direction, and related tooling, and reviews work with a chatbot or coding agent. Agents implement substantial portions of the code, tests, documentation, and repository maintenance under human direction and review. Human review is part of the process, not proof of compiler soundness or production readiness. [Read the full statement](https://entropiee12.github.io/zov-docs/about/ai-usage/).
