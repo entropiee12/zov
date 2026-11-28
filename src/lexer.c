@@ -50,11 +50,27 @@ static const Keyword keywords[] = {
     {"char", TK_CHAR_KW}, {"str", TK_STR_KW},
 };
 
+static const char *const type_suffixes[] = {
+    "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64",
+    "usize", "f32", "f64",
+};
+
 static TokenKind keyword_lookup(const char *name)
 {
     for (size_t i = 0; i < sizeof(keywords) / sizeof(keywords[0]); i++)
         if (zstr_eq(keywords[i].name, name))
             return keywords[i].kind;
+    return TK_IDENT;
+}
+
+static TokenKind keyword_lookup_span(const char *start, const char *end)
+{
+    size_t len = (size_t)(end - start);
+    for (size_t i = 0; i < sizeof(keywords) / sizeof(keywords[0]); i++) {
+        size_t keyword_len = strlen(keywords[i].name);
+        if (len == keyword_len && memcmp(start, keywords[i].name, len) == 0)
+            return keywords[i].kind;
+    }
     return TK_IDENT;
 }
 
@@ -88,13 +104,25 @@ static char peek2(Lexer *lx)
 
 void lex_init(Lexer *lx, const char *src, const char *file)
 {
+    memset(lx, 0, sizeof(*lx));
     lx->pos = src;
     lx->end = src + strlen(src);
     lx->file = str_intern_c(file);
     lx->line = 1;
     lx->bol = src;
-    memset(&lx->tok, 0, sizeof(lx->tok));
     lx->tok.suffix = str_intern_c("");
+}
+
+void lex_init_tooling(Lexer *lx, const char *src, const char *file)
+{
+    memset(lx, 0, sizeof(*lx));
+    lx->pos = src;
+    lx->end = src + strlen(src);
+    lx->file = file;
+    lx->line = 1;
+    lx->bol = src;
+    lx->tok.suffix = "";
+    lx->tooling_mode = 1;
 }
 
 static void skip_ws(Lexer *lx)
@@ -186,22 +214,26 @@ static void lex_string(Lexer *lx)
         }
         if (c == '\\') {
             uint32_t v = lex_escape(lx);
-            char b = (char)v;
-            da_push(&buf, b);
+            if (!lx->tooling_mode) {
+                char b = (char)v;
+                da_push(&buf, b);
+            }
         } else {
-            da_push(&buf, c);
+            if (!lx->tooling_mode)
+                da_push(&buf, c);
             lx->pos++;
         }
     }
     lx->tok.kind = TK_STR;
-    (void)at;
-    char *dec = zalloc(buf.len + 1);
-    if (buf.len)
-        memcpy(dec, buf.items, buf.len);
-    dec[buf.len] = '\0';
-    free(buf.items);
-    lx->tok.str_val = dec;
-    lx->tok.str_len = buf.len;
+    if (!lx->tooling_mode) {
+        char *dec = zalloc(buf.len + 1);
+        if (buf.len)
+            memcpy(dec, buf.items, buf.len);
+        dec[buf.len] = '\0';
+        free(buf.items);
+        lx->tok.str_val = dec;
+        lx->tok.str_len = buf.len;
+    }
 }
 
 static void lex_char(Lexer *lx)
@@ -227,15 +259,25 @@ static void lex_char(Lexer *lx)
 
 static int is_type_suffix(const char *s)
 {
-    static const char *const suffixes[] = {
-        "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64",
-        "usize", "f32", "f64",
-    };
     if (!*s)
         return 1;
-    for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); i++)
-        if (zstr_eq(suffixes[i], s))
+    for (size_t i = 0; i < sizeof(type_suffixes) / sizeof(type_suffixes[0]); i++)
+        if (zstr_eq(type_suffixes[i], s))
             return 1;
+    return 0;
+}
+
+static int is_type_suffix_span(const char *start, const char *end)
+{
+    size_t len = (size_t)(end - start);
+    if (len == 0)
+        return 1;
+    for (size_t i = 0;
+         i < sizeof(type_suffixes) / sizeof(type_suffixes[0]); i++) {
+        size_t n = strlen(type_suffixes[i]);
+        if (len == n && memcmp(start, type_suffixes[i], n) == 0)
+            return 1;
+    }
     return 0;
 }
 
@@ -274,11 +316,21 @@ static void lex_number(Lexer *lx)
     const char *num_end = lx->pos;
     while (is_ident(peek(lx)))
         lx->pos++;
-    const char *suf = str_intern(num_end, lx->pos);
-    if (!is_type_suffix(suf))
-        fatal_at(E0106, here(lx, at, at), "invalid numeric suffix '%s'", suf);
-    if (is_float && *suf && !(*suf == 'f'))
-        fatal_at(E0107, here(lx, at, at), "float literal with integer suffix '%s'", suf);
+    const char *suf = NULL;
+    if (!lx->tooling_mode)
+        suf = str_intern(num_end, lx->pos);
+    int has_suffix = num_end != lx->pos;
+    int valid_suffix = lx->tooling_mode
+                     ? is_type_suffix_span(num_end, lx->pos)
+                     : is_type_suffix(suf);
+    if (!valid_suffix)
+        fatal_at(E0106, here(lx, at, at), "invalid numeric suffix '%.*s'",
+                 (int)(lx->pos - num_end), num_end);
+    if (is_float && has_suffix
+        && !((lx->pos - num_end == 3) && num_end[0] == 'f'))
+        fatal_at(E0107, here(lx, at, at),
+                 "float literal with integer suffix '%.*s'",
+                 (int)(lx->pos - num_end), num_end);
 
     // digit separators are stripped before the numeric conversion
     char buf[64];
@@ -294,7 +346,7 @@ static void lex_number(Lexer *lx)
         lx->tok.kind = TK_INT;
         lx->tok.int_val = strtoull(buf, NULL, base);
     }
-    lx->tok.suffix = suf;
+    lx->tok.suffix = lx->tooling_mode ? "" : suf;
 }
 
 static void lex_ident(Lexer *lx)
@@ -302,9 +354,14 @@ static void lex_ident(Lexer *lx)
     const char *start = lx->pos;
     while (is_ident(peek(lx)))
         lx->pos++;
-    const char *name = str_intern(start, lx->pos);
-    lx->tok.kind = keyword_lookup(name);
-    lx->tok.name = name;
+    if (lx->tooling_mode) {
+        lx->tok.kind = keyword_lookup_span(start, lx->pos);
+        lx->tok.name = start;
+    } else {
+        const char *name = str_intern(start, lx->pos);
+        lx->tok.kind = keyword_lookup(name);
+        lx->tok.name = name;
+    }
 }
 
 void lex_next(Lexer *lx)
@@ -313,7 +370,7 @@ void lex_next(Lexer *lx)
     skip_ws(lx);
     Token *t = &lx->tok;
     memset(t, 0, sizeof(*t));
-    t->suffix = str_intern_c("");
+    t->suffix = lx->tooling_mode ? "" : str_intern_c("");
     t->start = lx->pos;
     t->span = here(lx, lx->pos, lx->pos);
     (void)tok_start;

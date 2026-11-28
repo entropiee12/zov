@@ -95,5 +95,21 @@ int main(void)
     assert(saw_return && saw_comment);
     assert(!zov_frontend_cursor_next(cursor, &token));
     zov_frontend_cursor_free(cursor);
+
+    const char invalid[] =
+        "export fn main() void = { return \"bad\\q\"; };";
+    cursor = zov_frontend_cursor_new(invalid, "invalid.zov");
+    assert(cursor != NULL);
+    while (zov_frontend_cursor_next(cursor, &token)) {
+        /* Consume tokens until the malformed escape is diagnosed. */
+    }
+    ZovFrontendDiagnostic diagnostic;
+    assert(zov_frontend_cursor_diagnostic(cursor, &diagnostic));
+    assert(strcmp(diagnostic.code, "E0103") == 0);
+    assert(strstr(diagnostic.message, "unknown escape sequence") != NULL);
+    assert(diagnostic.start_offset
+           == (size_t)(strstr(invalid, "\\q") - invalid));
+    assert(diagnostic.end_offset == diagnostic.start_offset + 1);
+    zov_frontend_cursor_free(cursor);
     return 0;
 }

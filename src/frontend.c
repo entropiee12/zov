@@ -25,15 +25,19 @@
  */
 
 #include "frontend.h"
+#include "diag.h"
 #include "token.h"
 
 struct ZovFrontendCursor {
     Lexer lexer;
     const char *source;
     const char *previous_end;
+    size_t source_len;
     Token current;
     int has_current;
     int yielded_eof;
+    int failed;
+    DiagTrap trap;
 };
 
 static const char *token_kind_name(TokenKind kind);
@@ -52,12 +56,9 @@ ZovFrontendCursor *zov_frontend_cursor_new(const char *source,
     if (!cursor)
         return NULL;
     cursor->source = source;
+    cursor->source_len = strlen(source);
     cursor->previous_end = source;
-    lex_init(&cursor->lexer, source, file);
-    cursor->current = cursor->lexer.tok;
-    lex_next(&cursor->lexer);
-    cursor->current = cursor->lexer.tok;
-    cursor->has_current = 1;
+    lex_init_tooling(&cursor->lexer, source, file);
     return cursor;
 }
 
@@ -69,8 +70,21 @@ void zov_frontend_cursor_free(ZovFrontendCursor *cursor)
 int zov_frontend_cursor_next(ZovFrontendCursor *cursor,
                              ZovFrontendToken *out)
 {
-    if (!cursor || !out || !cursor->has_current || cursor->yielded_eof)
+    if (!cursor || !out || cursor->failed || cursor->yielded_eof)
         return 0;
+
+    if (!cursor->has_current) {
+        diag_trap_push(&cursor->trap);
+        if (setjmp(cursor->trap.env) != 0) {
+            diag_trap_pop(&cursor->trap);
+            cursor->failed = 1;
+            return 0;
+        }
+        lex_next(&cursor->lexer);
+        diag_trap_pop(&cursor->trap);
+        cursor->current = cursor->lexer.tok;
+        cursor->has_current = 1;
+    }
 
     Token *token = &cursor->current;
     out->kind = token_kind_name(token->kind);
@@ -86,9 +100,31 @@ int zov_frontend_cursor_next(ZovFrontendCursor *cursor,
     if (token->kind == TK_EOF) {
         cursor->yielded_eof = 1;
     } else {
-        lex_next(&cursor->lexer);
-        cursor->current = cursor->lexer.tok;
+        cursor->has_current = 0;
     }
+    return 1;
+}
+
+int zov_frontend_cursor_diagnostic(const ZovFrontendCursor *cursor,
+                                   ZovFrontendDiagnostic *out)
+{
+    if (!cursor || !out || !cursor->failed)
+        return 0;
+    const Diagnostic *d = &cursor->trap.diagnostic;
+    size_t start = cursor->source_len;
+    if (d->primary.src_ptr >= cursor->source
+        && d->primary.src_ptr <= cursor->source + cursor->source_len)
+        start = (size_t)(d->primary.src_ptr - cursor->source);
+    size_t end = start + (d->primary.len > 0 ? (size_t)d->primary.len : 0);
+    if (end > cursor->source_len)
+        end = cursor->source_len;
+    out->file = d->primary.file;
+    out->code = d->code;
+    out->message = d->message;
+    out->start_offset = start;
+    out->end_offset = end;
+    out->line = d->primary.line > 0 ? (size_t)d->primary.line : 1;
+    out->column = d->primary.col > 0 ? (size_t)d->primary.col : 1;
     return 1;
 }
 

@@ -35,15 +35,15 @@ typedef struct ZovFrontendCursor ZovFrontendCursor;
 
 /*
  * Preview API: this initial version exposes tokenization only. Lexical errors
- * use the compiler's current fatal diagnostic path and terminate the process;
- * callers must not use it to embed malformed, untrusted input in a long-lived
- * host. Structured parse errors are a prerequisite for a stable public API.
+ * are returned as structured diagnostics. Parser recovery and semantic
+ * analysis are not part of this interface yet.
  *
  * Borrowed byte ranges into the source passed to zov_frontend_cursor_new.
  * Offsets are zero-based byte offsets, not Unicode code-point positions.
  * The leading-trivia range includes all original bytes skipped before this
  * token, including comments and whitespace. For EOF it includes trailing
- * trivia. Keep the source alive and unchanged until the cursor is destroyed.
+ * trivia. Keep the source and file name alive and unchanged until the cursor
+ * is destroyed.
  */
 typedef struct ZovFrontendToken {
     const char *kind;
@@ -54,6 +54,16 @@ typedef struct ZovFrontendToken {
     size_t line; /* one-based */
     size_t column; /* one-based byte column */
 } ZovFrontendToken;
+
+typedef struct ZovFrontendDiagnostic {
+    const char *file;
+    const char *code;
+    const char *message;
+    size_t start_offset;
+    size_t end_offset;
+    size_t line; /* one-based */
+    size_t column; /* one-based byte column */
+} ZovFrontendDiagnostic;
 
 /* Returns the version of this preview tooling interface. */
 int zov_frontend_api_version(void);
@@ -67,5 +77,10 @@ void zov_frontend_cursor_free(ZovFrontendCursor *cursor);
  * returns 0 after EOF has been yielded. `out` may not be NULL. */
 int zov_frontend_cursor_next(ZovFrontendCursor *cursor,
                              ZovFrontendToken *out);
+
+/* Returns 1 and fills out if lexing failed; diagnostic strings remain valid
+ * until the cursor is destroyed. */
+int zov_frontend_cursor_diagnostic(const ZovFrontendCursor *cursor,
+                                   ZovFrontendDiagnostic *out);
 
 #endif /* ZOV_FRONTEND_H */

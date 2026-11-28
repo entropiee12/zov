@@ -66,10 +66,10 @@ zovc-bootstrap: $(filter-out src/main.o,$(OBJ)) src/main-bootstrap.o $(TCC_DEP)
 zov: $(OBJ) build/sklad.o $(TCC_DEP)
 	$(CC) $(CFLAGS) -o $@ $(OBJ) build/sklad.o $(LDLIBS)
 
-src/%.o: src/%.c include/common.h include/token.h include/ast.h include/frontend.h $(TCC_DEP)
+src/%.o: src/%.c include/common.h include/token.h include/ast.h include/diag.h include/frontend.h $(TCC_DEP)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-build/frontend-api-test: tests/frontend_api.c src/frontend.c src/lexer.c src/ast.c src/diag.c include/frontend.h
+build/frontend-api-test: tests/frontend_api.c src/frontend.c src/lexer.c src/ast.c src/diag.c include/frontend.h include/diag.h include/token.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) -o $@ tests/frontend_api.c src/frontend.c src/lexer.c src/ast.c src/diag.c -lm
 

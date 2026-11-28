@@ -208,8 +208,7 @@ void fatal_at(const char *code, Span span, const char *fmt, ...)
     d.primary.len = (int)(span.end > span.start
                               ? span.end - span.start : 1);
     d.primary.src_ptr = span.start;
-    diag_emit(&d);
-    exit(1);
+    diag_raise_fatal(&d);
 }
 
 /* ---- types ---- */
