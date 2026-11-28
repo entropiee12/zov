@@ -70,7 +70,7 @@ Read the [Starlight documentation](https://entropiee12.github.io/zov-docs/) for 
 
 The [language server](https://github.com/entropiee12/zov-lsp) and [VS Code, Zed, and IntelliJ extensions](https://github.com/entropiee12/zov-extensions) are separate repositories. Install them separately for editor support. The historical `v0.9.0` release archive included the language server; the rolling nightly and subsequent builds use this split.
 
-Before a PR, run `python3 pr_ready.py` to build, run tests, package the binaries, and check the installed commands. Run `python3 pr_ready.py --sanitize` for an additional sanitizer sweep where supported. CI is the final cross-platform check.
+See the [production readiness bar](docs/production-readiness.md) for the current status and release evidence required before describing Zov as production-ready. Before a PR, run `python3 pr_ready.py` to build, run tests, package the binaries, and check the installed commands. Run `python3 pr_ready.py --sanitize` for an additional sanitizer sweep where supported. CI is the final cross-platform check.
 
 The human maintainer designs the language, compiler direction, and related tooling, and reviews proposed changes with a chatbot or coding agent. Agents implement substantial portions of code, tests, documentation, and repository work under human direction and review. Review does not establish compiler soundness or production readiness. See [AI usage and authorship](https://entropiee12.github.io/zov-docs/about/ai-usage/).
 

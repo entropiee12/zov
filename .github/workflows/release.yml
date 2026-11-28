@@ -3,11 +3,20 @@ name: Release
 on:
   push:
     tags:
-      - 'v0.9.0'
+      - 'v*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build and publish
+        required: true
+        type: string
 
 permissions:
   contents: write
+
+concurrency:
+  group: zov-release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   build-release:
@@ -22,9 +31,10 @@ jobs:
           - target: macos-aarch64
             os: macos-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout tagged source
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
           submodules: recursive
 
       - name: Build and package
@@ -44,28 +54,36 @@ jobs:
     needs: build-release
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout tagged source
         uses: actions/checkout@v4
-
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
       - name: Download all built archives
         uses: actions/download-artifact@v4
         with:
           path: all-dist
           merge-multiple: true
-
-      - name: Generate SHA256 checksums
+      - name: Generate checksums and release metadata
+        id: metadata
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           cd all-dist
           sha256sum *.tar.gz > SHA256SUMS
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           cat SHA256SUMS
-
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.9.0
-          name: Zov 0.9.0
-          prerelease: false
-          make_latest: true
+          tag_name: ${{ steps.metadata.outputs.tag }}
+          name: Zov ${{ steps.metadata.outputs.tag }}
+          prerelease: ${{ steps.metadata.outputs.prerelease }}
+          make_latest: ${{ steps.metadata.outputs.prerelease == 'false' }}
           overwrite_files: true
           fail_on_unmatched_files: true
           files: |
@@ -73,11 +91,12 @@ jobs:
             all-dist/SHA256SUMS
             install.sh
           body: |
-            Zov 0.9.0 ships one unified `zov` compiler and package-manager binary.
-            `zovc` and `sklad` are compatibility symlinks. The archive also includes
-            the standard library, and runtime headers. Editor support lives in
+            Zov ${{ steps.metadata.outputs.tag }} release built from the tagged source.
+
+            Each archive contains one `zov` compiler and package-manager binary,
+            the `zovc` and `sklad` compatibility symlinks, the standard library,
+            and runtime headers. Install language-server and editor support from
             the separate zov-lsp and zov-extensions repositories.
 
             Verify downloads against `SHA256SUMS`. See the README for installation
             and the distinction between local and networked package commands.
-
