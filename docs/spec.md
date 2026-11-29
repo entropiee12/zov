@@ -1,0 +1,196 @@
+# The Zov language specification
+
+**Spec revision:** v0.1 draft (edition 2026)
+**Describes:** compiler 0.9.0
+
+## 0. Status and authority
+
+This document is a **draft**, not a completed standard. It records the language
+behavior that the 0.9.0 compiler implements today, with references to the
+regression tests that pin each rule. Until this document reaches 1.0, the
+compiler and its tests remain the source of truth; where this draft and the
+compiler disagree, the compiler wins and the draft must be fixed.
+
+A normative "may/must" reading applies only to sections marked stable. The
+[Formalization status](#12-formalization-status) section lists what is not yet
+specified. See `docs/production-readiness.md` for how this specification
+relates to the production-ready release gate.
+
+## 1. Lexical structure
+
+- Source files are UTF-8 text with the `.zov` extension.
+- Comments run from `//` to the end of the line. There are no block comments
+  and no nested comments.
+- Identifiers match `[A-Za-z_][A-Za-z0-9_]*`. Keywords are reserved and cannot
+  be identifiers:
+  `fn let mut type struct enum match case if else for while return break
+  continue defer use as export nullable null true false resource in test
+  orelse void i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 bool char str`.
+- Integer literals are decimal or `0x`/`0X` hexadecimal, optionally suffixed
+  with a type: `u8 u16 u32 u64 usize i8 i16 i32 i64 isize` (`0x4000u32`,
+  `105u8`). Unsuffixed integer literals default to `i32` in typed contexts.
+- Float literals are decimal with a fractional part or exponent, optionally
+  suffixed `f32` or `f64` (`9.0f64`). Unsuffixed float literals default to
+  `f64`.
+- Numeric literals accept `_` digit separators (`1_000_000`,
+  `tests/19_std_math_and_separators.zov`).
+- String literals are double-quoted, support escape sequences, and support
+  `{expr}` interpolation when passed to `io::print`/`io::println`
+  (`"sum={a + b}"`).
+- Character literals are single-quoted (`'a'`) with escape sequences.
+- Statements, `match` arms, and declarations end with `;`.
+
+## 2. Modules and visibility
+
+- One source file is one module.
+- `use std::io;` imports a module's namespace; `use std::str as strlib;`
+  imports it under an alias. Imported names are reached with `::`
+  (`io::println`, `Color::Red`).
+- `use <stdio.h> as c;` imports C headers as a namespaced FFI module; the
+  header's declarations become `c::`-qualified calls.
+- Only `export`-qualified declarations are visible to importers
+  (`export fn`, `export type`).
+
+## 3. Types
+
+| Category | Forms |
+| --- | --- |
+| Boolean | `bool` with `true`/`false` |
+| Signed integers | `i8 i16 i32 i64 isize` |
+| Unsigned integers | `u8 u16 u32 u64 usize` |
+| Floats | `f32 f64` |
+| Text | `str` (borrowed view), `String` (owned) |
+| Nothing | `void` |
+| Fixed array | `[N]T` (`[4]i32`) |
+| Slice | `[]T` (`[]u8`), with `..` range indexing |
+| Pointer | `*T`, and `nullable *T` which may hold `null` |
+| Struct | `struct { field: T, ... }` |
+| Enum | `enum { A, B, C = 10 }` |
+| Tagged union | `A \| B` (`usize \| NotFound`), matched by tag |
+| Generic | `[T]` parameters on `fn` and containers (`Vec[T]`, `Map[K,V]`) |
+| Resource | `resource struct { ... }` — linear, owns its fields |
+
+`export type Name = ...;` binds a type alias at module scope. Type aliases,
+structs, and enums are declared with `export type Color = enum { ... };`
+style syntax and may be used before their declaration point in the file
+(`tests/37_type_order.zov`).
+
+## 4. Declarations
+
+```
+export fn name[T](a: T, b: &U, c: &mut V) Ret = { ... };
+fn helper(x: i32) void = { ... };
+export type Pair = struct { a: i32, b: str };
+test "descriptive name" { assert(...); };
+```
+
+- `export fn main() i32` is the hosted entry point; its return value is the
+  process exit status. `export fn kmain() void` is the freestanding entry
+  point.
+- `&T` parameters borrow (shared, copied); `&mut T` parameters borrow
+  exclusively (linear). By-value parameters take ownership.
+- `test "name" { ... }` blocks run under `zov --test` with `assert`.
+
+## 5. Statements
+
+- `let x: T = expr;` and `let mut x: T = expr;` (type may be inferred).
+- Assignment and compound assignment: `= += -= *= /= %= &= |= ^= <<= >>=`.
+- `if (cond) { ... } else if (cond) { ... } else { ... }`.
+- `while (cond) { ... }`.
+- `for (let x in 0..n)` iterates a half-open range; `for (let x in slice)`
+  iterates elements; `for (let x in expr, i in 0..n)` forms are not
+  supported — index manually.
+- `match (expr) { case pattern => stmt..., }` with patterns: literal,
+  `Enum::Variant`, union variant binding `case let i: usize`, struct-ish
+  `case NotFound`, and wildcard `_`. Matches over unions must be exhaustive
+  (`tests/neg/02_nonexhaustive_union.zov`).
+- `return expr;` (or bare `return;` for `void`).
+- `break` and `continue` apply to the innermost loop.
+- `defer stmt;` registers cleanup that runs when the block exits, in LIFO
+  order, including on early return (`tests/02_defer.zov`).
+
+## 6. Expressions
+
+- Calls `f(a, b)`, method calls `value.method(args)`, field access `v.field`.
+- Indexing `a[i]` is bounds-checked and panics on out-of-range; slicing
+  `a[start..end]`, `a[start..]`, `a[..end]`, `a[..]` is range-checked.
+- Unary: `-x`, `!b`, `~i`, `&place`, `*ptr` (deref via `(*p!).field` for
+  nullable pointers).
+- Binary, by decreasing precedence: `* / %`, `+ -`, `<< >>`, `&`, `^`, `|`,
+  `== != < <= > >=`, `&&`, `||`, then assignment forms.
+- Integer `/` and `%` trap on a zero divisor instead of invoking C undefined
+  behavior (`E1003`).
+- `expr as Type` performs a checked-downcast-style conversion where the
+  compiler tracks the pointee (`(&n) as *List`).
+- Postfix `?` propagates an error union to the caller; postfix `!` unwraps a
+  nullable and panics on `null` (`E1004`).
+- `a orelse b` evaluates `b` only when `a` holds no value; short-circuit
+  operands may not contain `?`/`orelse` that require hoisting
+  (`E0901`).
+- `null` is the empty value of `nullable *T` and union `NotFound`-style
+  variants.
+
+## 7. Ownership and borrows (summary)
+
+The full rules live in [`docs/ownership.md`](ownership.md); this section
+fixes the contract the specification version pins.
+
+- Copy classes: scalars, `bool`, `char`, enums, raw pointers, `&T`, `&mut T`
+  views of scalars, `str`, and slices of copyable data.
+- Move classes: `String`, `Vec[T]`, `Map[K,V]`, `Arena`, `resource struct`,
+  structs containing a linear field, tagged unions with a linear member.
+- `let b = a;` moves a linear value; later use of `a` is rejected (`E0503`).
+- Partial moves out of a resource container's direct field are allowed and
+  poison the container as a whole (`E0510`); deeper or non-resource moves are
+  rejected (`E0511`).
+- Returning a reference to a local is rejected (`E0512`).
+- Deterministic cleanup runs at scope exit on supported paths; there are no
+  destructor traits and no lifetime syntax.
+
+## 8. Program model
+
+- Hosted programs link the C runtime, take `argc`/`argv` implicitly, and
+  return `i32` from `main`.
+- Freestanding programs (`zov --freestanding`) target a kernel entry point
+  `kmain()`, may not allocate or touch hosted headers, and rely on the
+  kernel-provided primitives documented in `runtime/README.md`
+  (currently `memcmp`; `zov_panic` is the platform hook).
+- Panics print `error[Ecode]` with source location and exit 101.
+
+## 9. Diagnostics
+
+- Errors are `E0xxx`, warnings `W0xxx`; `zov explain E0601` prints details and
+  `zov diagnostics` lists every code.
+- `zov --check` runs the frontend only and exits 0/1 by diagnostic status.
+
+## 10. Editions and compatibility
+
+- The current edition is `2026`; `zov --edition 1999` is rejected with
+  `E0903`.
+- Manifests may pin a minimum compiler with the `zovc` field (`zov.toml`);
+  older compilers refuse the project.
+- Until spec 1.0, any syntax, semantics, or diagnostic change may occur in a
+  minor release. Removals of accepted syntax are announced in release notes
+  and shipped with a compiler-version bump of the affected tests.
+
+## 11. References
+
+- Ownership rules: [`docs/ownership.md`](ownership.md)
+- Standard library modules: [`docs/stdlib.md`](stdlib.md)
+- Package model: [`docs/packages.md`](packages.md)
+- Syntax tooling protocol: [`docs/syntax-view.md`](syntax-view.md)
+- Regression corpus: `tests/` (positive) and `tests/neg/` (rejected)
+
+## 12. Formalization status
+
+Not yet specified, tracked for future spec revisions:
+
+1. Complete EBNF grammar and operator precedence table verified against the
+   parser.
+2. Exact evaluation order for operand expressions and method receivers.
+3. Layout, size, and alignment guarantees (the ABI contract required by the
+   production-readiness gate).
+4. Borrow-checker region rules in normative form (currently prose only in
+   `docs/ownership.md`).
+5. Integer conversion and overflow rules per width.
+6. Concurrency (none exists in 0.9.0).
