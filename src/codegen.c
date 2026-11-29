@@ -117,6 +117,8 @@ typedef struct CG {
     DA(Type *) slices;
     DA(Type *) unions;
     DA(Type *) empty_unions; /* freestanding tag-only constructors */
+    DA(Type *) ctor_unions;  /* freestanding payload constructors */
+    DA(int) ctor_members;    /* member index per ctor_unions entry */
     size_t union_cap; /* registered unions at emit time; guards late additions */
     DA(const char *) enum_names; /* enums needing a name table */
     int needs_bounds;
@@ -227,6 +229,19 @@ static void emit_empty_union(CG *cg, Buf *out, Type *u, int tag)
     if (i == cg->empty_unions.len)
         da_push(&cg->empty_unions, u);
     buf_printf(out, "%s_empty(%du)", name, tag);
+}
+
+/* Payload variants need the same treatment as tag-only ones: a compound
+ * literal with designated initializers lets the C compiler zero the
+ * struct's padding with an external memset call, even at -O0.  Newer clang
+ * does exactly that, which breaks freestanding links. */
+static void register_ctor_union(CG *cg, Type *u)
+{
+    size_t i = 0;
+    while (i < cg->ctor_unions.len && !type_eq(cg->ctor_unions.items[i], u))
+        i++;
+    if (i == cg->ctor_unions.len)
+        da_push(&cg->ctor_unions, u);
 }
 
 static Type *union_ok_member(Type *u)
@@ -373,6 +388,46 @@ static void emit_expr_capture(CG *cg, Expr *e, Buf *out, Buf *pre, int cstr)
 static void emit_expr_into(CG *cg, Expr *e, Buf *out, int cstr)
 {
     emit_expr_capture(cg, e, out, cg->pre, cstr);
+}
+
+/* Binary and unary expressions always render as one parenthesized group.
+ * Report when rendered text is exactly that: a leading '(' whose match is
+ * the final character.  Anything else (a bare identifier, a call, a cast)
+ * needs parentheses added by the caller. */
+static int is_single_paren_group(const char *s)
+{
+    size_t len;
+    int depth = 0;
+    size_t i;
+    if (!s)
+        return 0;
+    len = strlen(s);
+    if (len < 2 || s[0] != '(')
+        return 0;
+    for (i = 0; i < len; i++) {
+        if (s[i] == '(') {
+            depth++;
+        } else if (s[i] == ')') {
+            depth--;
+            if (depth == 0)
+                return i + 1 == len;
+        }
+    }
+    return 0;
+}
+
+/* Emit a condition wrapped in its own parentheses.  Rendered text that is
+ * already a single group is reused as-is: wrapping it again would emit
+ * `if ((a == b))`, which trips -Wparentheses-equality in the C output. */
+static void emit_cond(CG *cg, Buf *cond)
+{
+    if (!is_single_paren_group(cond->data)) {
+        buf_puts(&*cg->cur, "(");
+        buf_append(&*cg->cur, cond);
+        buf_puts(&*cg->cur, ")");
+        return;
+    }
+    buf_append(&*cg->cur, cond);
 }
 
 /* Emit two operands left-to-right.  When the right operand needs a
@@ -1789,6 +1844,11 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
                     buf_puts(cg->pre, "return ");
                     emit_empty_union(cg, cg->pre, rt, ridx);
                     buf_puts(cg->pre, ";\n}\n");
+                } else if (cg->freestanding) {
+                    register_ctor_union(cg, rt);
+                    buf_printf(cg->pre, "return %s_v%d(%du, _q%d.u.v%lu);\n}\n",
+                               union_name(cg, rt), ridx, ridx, id,
+                               (unsigned long)i);
                 } else {
                     buf_printf(cg->pre, "return ((%s){ .tag = %du",
                                union_name(cg, rt), ridx);
@@ -1874,8 +1934,16 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
     case EX_COERCE: {
         Type *u = e->u.coerce.target;
         Type *m = u->members.items[e->coerce_tag];
-        if (cg->freestanding && !member_has_payload(m)) {
-            emit_empty_union(cg, b, u, e->coerce_tag);
+        if (cg->freestanding) {
+            if (!member_has_payload(m)) {
+                emit_empty_union(cg, b, u, e->coerce_tag);
+            } else {
+                register_ctor_union(cg, u);
+                buf_printf(b, "%s_v%d(%du, ", union_name(cg, u),
+                           e->coerce_tag, e->coerce_tag);
+                emit_expr(cg, e->u.coerce.e, 0);
+                buf_puts(b, ")");
+            }
             break;
         }
         buf_printf(b, "((%s){ .tag = %du", union_name(cg, u),
@@ -1969,9 +2037,12 @@ static int emit_stmt_body(CG *cg, Stmt *s)
         return 0;
     }
     case ST_IF: {
-        buf_puts(&*cg->cur, "if (");
-        emit_expr(cg, s->u.iff.cond, 0);
-        buf_puts(&*cg->cur, ") {\n");
+        Buf cond = {0};
+        emit_expr_into(cg, s->u.iff.cond, &cond, 0);
+        buf_puts(&*cg->cur, "if ");
+        emit_cond(cg, &cond);
+        free(cond.data);
+        buf_puts(&*cg->cur, " {\n");
         int t = emit_block(cg, s->u.iff.then_blk);
         buf_puts(&*cg->cur, "}\n");
         if (s->u.iff.else_stmt) {
@@ -2073,13 +2144,13 @@ static int emit_stmt_body(CG *cg, Stmt *s)
             /* a hoisted condition prelude must re-run on every iteration */
             buf_puts(&*cg->cur, "for (;;) {\n");
             buf_append(&*cg->cur, &cond_pre);
-            buf_puts(&*cg->cur, "if (!(");
-            buf_append(&*cg->cur, &cond);
-            buf_puts(&*cg->cur, ")) break;\n");
+            buf_puts(&*cg->cur, "if (!");
+            emit_cond(cg, &cond);
+            buf_puts(&*cg->cur, ") break;\n");
         } else {
-            buf_puts(&*cg->cur, "while (");
-            buf_append(&*cg->cur, &cond);
-            buf_puts(&*cg->cur, ") {\n");
+            buf_puts(&*cg->cur, "while ");
+            emit_cond(cg, &cond);
+            buf_puts(&*cg->cur, " {\n");
         }
         free(cond.data);
         free(cond_pre.data);
@@ -2238,7 +2309,10 @@ static void emit_fn(CG *cg, Decl *d, int proto_only)
              mangle_fn(d->regname ? d->regname : d->u.fn.name));
     if (is_main)
         buf_puts(&*cg->cur, "(int argc, char **argv)\n{\n"
-                            "zov_rt_argc = argc; zov_rt_argv = argv;\n");
+                            "zov_rt_argc = argc; zov_rt_argv = argv;\n"
+                            /* read the captured args so compilers that warn
+                             * on set-but-unused statics stay quiet */
+                            "(void)zov_rt_argc; (void)zov_rt_argv;\n");
     else {
         buf_puts(&*cg->cur, "(");
         emit_params(cg, d);
@@ -2272,6 +2346,7 @@ static void emit_test_main(CG *cg, Program *prog)
     cg->cur = &cg->body;
     buf_puts(&cg->body, "int main(int argc, char **argv)\n{\n"
                         "zov_rt_argc = argc; zov_rt_argv = argv;\n"
+                        "(void)zov_rt_argc; (void)zov_rt_argv;\n"
                         "int _zv_passed = 0;\n");
     n = 0;
     for (size_t i = 0; i < prog->decls.len; i++) {
@@ -2837,6 +2912,30 @@ char *codegen_generate_mode(Program *prog, int test_mode)
                    "    value.tag = tag;\n"
                    "    return value;\n"
                    "}\n", name, name, name);
+    }
+    /* Payload constructors zero storage the same way, then assign the
+     * active member.  static inline keeps unused variants warning-free. */
+    for (size_t i = 0; i < cg->ctor_unions.len; i++) {
+        Type *u = cg->ctor_unions.items[i];
+        const char *name = union_name(cg, u);
+        for (size_t k = 0; k < u->members.len; k++) {
+            Type *m = u->members.items[k];
+            if (!member_has_payload(m))
+                continue;
+            buf_printf(&out,
+                       "static inline %s %s_v%lu(uint32_t tag, %s v) {\n"
+                       "    %s value;\n"
+                       "    volatile unsigned char *bytes = "
+                       "(volatile unsigned char *)&value;\n"
+                       "    for (size_t i = 0; i < sizeof value; ++i) "
+                       "bytes[i] = 0;\n"
+                       "    value.tag = tag;\n"
+                       "    value.u.v%lu = v;\n"
+                       "    return value;\n"
+                       "}\n",
+                       name, name, (unsigned long)k, c_type(cg, m), name,
+                       (unsigned long)k);
+        }
     }
     /* variant-name tables, only for enums that are actually stringified */
     for (size_t i = 0; i < prog->decls.len; i++) {
