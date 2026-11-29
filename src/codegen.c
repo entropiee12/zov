@@ -234,14 +234,19 @@ static void emit_empty_union(CG *cg, Buf *out, Type *u, int tag)
 /* Payload variants need the same treatment as tag-only ones: a compound
  * literal with designated initializers lets the C compiler zero the
  * struct's padding with an external memset call, even at -O0.  Newer clang
- * does exactly that, which breaks freestanding links. */
-static void register_ctor_union(CG *cg, Type *u)
+ * does exactly that, which breaks freestanding links.  Only the variants
+ * actually constructed get a helper: an unused static one is a warning. */
+static void register_ctor_union(CG *cg, Type *u, int member)
 {
     size_t i = 0;
-    while (i < cg->ctor_unions.len && !type_eq(cg->ctor_unions.items[i], u))
+    while (i < cg->ctor_unions.len
+           && (!type_eq(cg->ctor_unions.items[i], u)
+               || cg->ctor_members.items[i] != member))
         i++;
-    if (i == cg->ctor_unions.len)
+    if (i == cg->ctor_unions.len) {
         da_push(&cg->ctor_unions, u);
+        da_push(&cg->ctor_members, member);
+    }
 }
 
 static Type *union_ok_member(Type *u)
@@ -1807,6 +1812,32 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
         break;
     }
     case EX_STRUCT_LIT:
+        if (cg->freestanding && cg->fn_ret) {
+            /* An aggregate literal that is entirely zero can lower to an
+             * external memset call even at -O0.  Inside a function, build
+             * the value with explicit stores instead.  File-scope literals
+             * stay compound literals: they are static initializers, which
+             * no compiler lowers to a libcall. */
+            int id = cg->tmp_id++;
+            buf_printf(cg->pre, "%s _sl%d;\n", c_type(cg, e->type), id);
+            buf_printf(cg->pre,
+                       "{ volatile unsigned char *_slb%d = "
+                       "(volatile unsigned char *)&_sl%d;\n"
+                       "for (size_t _sli%d = 0; _sli%d < sizeof _sl%d; "
+                       "++_sli%d) _slb%d[_sli%d] = 0; }\n",
+                       id, id, id, id, id, id, id, id);
+            for (size_t i = 0; i < e->u.stlit.fields.len; i++) {
+                Buf v = {0};
+                emit_expr_into(cg, e->u.stlit.fields.items[i].val, &v, 0);
+                buf_printf(cg->pre, "_sl%d.%s = ", id,
+                           mangle_local(e->u.stlit.fields.items[i].name));
+                buf_append(cg->pre, &v);
+                buf_puts(cg->pre, ";\n");
+                free(v.data);
+            }
+            buf_printf(b, "_sl%d", id);
+            break;
+        }
         buf_printf(b, "((%s){ ", c_type(cg, e->type));
         for (size_t i = 0; i < e->u.stlit.fields.len; i++) {
             if (i)
@@ -1845,7 +1876,7 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
                     emit_empty_union(cg, cg->pre, rt, ridx);
                     buf_puts(cg->pre, ";\n}\n");
                 } else if (cg->freestanding) {
-                    register_ctor_union(cg, rt);
+                    register_ctor_union(cg, rt, ridx);
                     buf_printf(cg->pre, "return %s_v%d(%du, _q%d.u.v%lu);\n}\n",
                                union_name(cg, rt), ridx, ridx, id,
                                (unsigned long)i);
@@ -1938,7 +1969,7 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
             if (!member_has_payload(m)) {
                 emit_empty_union(cg, b, u, e->coerce_tag);
             } else {
-                register_ctor_union(cg, u);
+                register_ctor_union(cg, u, e->coerce_tag);
                 buf_printf(b, "%s_v%d(%du, ", union_name(cg, u),
                            e->coerce_tag, e->coerce_tag);
                 emit_expr(cg, e->u.coerce.e, 0);
@@ -2914,28 +2945,24 @@ char *codegen_generate_mode(Program *prog, int test_mode)
                    "}\n", name, name, name);
     }
     /* Payload constructors zero storage the same way, then assign the
-     * active member.  static inline keeps unused variants warning-free. */
+     * active member. */
     for (size_t i = 0; i < cg->ctor_unions.len; i++) {
         Type *u = cg->ctor_unions.items[i];
         const char *name = union_name(cg, u);
-        for (size_t k = 0; k < u->members.len; k++) {
-            Type *m = u->members.items[k];
-            if (!member_has_payload(m))
-                continue;
-            buf_printf(&out,
-                       "static inline %s %s_v%lu(uint32_t tag, %s v) {\n"
-                       "    %s value;\n"
-                       "    volatile unsigned char *bytes = "
-                       "(volatile unsigned char *)&value;\n"
-                       "    for (size_t i = 0; i < sizeof value; ++i) "
-                       "bytes[i] = 0;\n"
-                       "    value.tag = tag;\n"
-                       "    value.u.v%lu = v;\n"
-                       "    return value;\n"
-                       "}\n",
-                       name, name, (unsigned long)k, c_type(cg, m), name,
-                       (unsigned long)k);
-        }
+        size_t k = (size_t)cg->ctor_members.items[i];
+        buf_printf(&out,
+                   "static %s %s_v%lu(uint32_t tag, %s v) {\n"
+                   "    %s value;\n"
+                   "    volatile unsigned char *bytes = "
+                   "(volatile unsigned char *)&value;\n"
+                   "    for (size_t i = 0; i < sizeof value; ++i) "
+                   "bytes[i] = 0;\n"
+                   "    value.tag = tag;\n"
+                   "    value.u.v%lu = v;\n"
+                   "    return value;\n"
+                   "}\n",
+                   name, name, (unsigned long)k,
+                   c_type(cg, u->members.items[k]), name, (unsigned long)k);
     }
     /* variant-name tables, only for enums that are actually stringified */
     for (size_t i = 0; i < prog->decls.len; i++) {
