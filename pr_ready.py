@@ -3,6 +3,10 @@
 
 Uses only the Python standard library. Builds and tests locally without fetching
 packages; the normal Makefile may build the checked-out TinyCC submodule.
+
+Also checks workspace hygiene: committed or present files that look like tool
+residue (zero-byte strays, editor swaps, backup/merge leftovers, OS droppings)
+fail the run before any build starts.
 """
 
 import argparse
@@ -16,10 +20,84 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 
+# File names that should never be committed or left in a checkout.
+RESIDUE_SUFFIXES = ("-", "~", ".bak", ".orig", ".rej", ".tmp", ".swp", ".part")
+RESIDUE_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
+RESIDUE_ALLOWED = {".gitkeep"}
+
 
 def run(*args, env=None):
     print("\n+", " ".join(map(str, args)), flush=True)
     return subprocess.run(args, cwd=ROOT, env=env, check=False).returncode == 0
+
+
+def is_residue(name, size):
+    """Classify one path as tool residue that must not ship in a PR."""
+    base = name.rsplit("/", 1)[-1]
+    if name in RESIDUE_ALLOWED or base in RESIDUE_ALLOWED:
+        return False
+    if base in RESIDUE_NAMES or name in RESIDUE_NAMES:
+        return True
+    for suffix in RESIDUE_SUFFIXES:
+        if base.endswith(suffix):
+            # `u.fn.body-` style strays: zero-byte or truncated tool output
+            return True
+    if size == 0:
+        # a committed empty file is almost always an accident; allow the
+        # conventional placeholder only
+        return True
+    return False
+
+
+def check_workspace_hygiene(failures):
+    """Fail on residue files and note other untracked non-ignored clutter."""
+    if not (ROOT / ".git").exists():
+        return
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=ROOT, check=False, capture_output=True
+    )
+    if listed.returncode != 0:
+        return
+    tracked = [p for p in listed.stdout.split(b"\0") if p]
+    status = subprocess.run(
+        ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
+        cwd=ROOT, check=False, capture_output=True,
+    )
+    untracked = []
+    if status.returncode == 0:
+        for entry in status.stdout.split(b"\0"):
+            if len(entry) > 3 and entry[:2] == b"??":
+                untracked.append(entry[3:].decode("utf-8", "replace"))
+
+    checked = set()
+    for raw in tracked:
+        name = raw.decode("utf-8", "replace")
+        if name in checked:
+            continue
+        checked.add(name)
+        path = ROOT / name
+        size = path.stat().st_size if path.is_file() else -1
+        if is_residue(name, size):
+            failures.append(
+                f"stray file '{name}' is committed; remove it with 'git rm'"
+            )
+    for name in untracked:
+        if name in checked:
+            continue
+        checked.add(name)
+        path = ROOT / name
+        size = path.stat().st_size if path.is_file() else -1
+        if is_residue(name, size):
+            failures.append(
+                f"stray file '{name}' in the worktree; delete it (or add to "
+                ".gitignore only if a tool legitimately recreates it)"
+            )
+        else:
+            print(
+                f"note: untracked non-ignored file present: {name} "
+                "(add to .gitignore or remove before packaging)",
+                file=sys.stderr,
+            )
 
 
 def main():
@@ -33,6 +111,12 @@ def main():
     for tool in ("make", "cc", "bash"):
         if shutil.which(tool) is None:
             failures.append(f"missing required command: {tool}")
+    if failures:
+        for failure in failures:
+            print("FAIL:", failure, file=sys.stderr)
+        return 1
+
+    check_workspace_hygiene(failures)
     if failures:
         for failure in failures:
             print("FAIL:", failure, file=sys.stderr)
