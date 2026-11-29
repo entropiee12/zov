@@ -714,7 +714,11 @@ run_freestanding() {
         >"$TMP/fs_math_pure.zov"
     printf 'use std::str as strlib;\nexport fn kmain() i32 = {\n    let t: str = strlib::trim(" hi ");\n    if (!strlib::startswith(t, "h")) { return 1; };\n    let r = strlib::findbyte(t, 105u8);\n    let n: usize = match (r) {\n        case let i: usize => i,\n        case strlib::NotFound => 9usize,\n    };\n    return n as i32;\n};\n' \
         >"$TMP/fs_str_pure.zov"
-    for fs_case in fs_math_pure fs_str_pure; do
+    # aggregate literals and union payloads must not lower to an external
+    # memset either; newer clang zero-fills them with a libcall even at -O0
+    printf 'export type Pair = struct { a: i32, b: i32, c: i32 };\nexport type Holder = struct { ptr: nullable *i32 };\nexport fn kmain() i32 = {\n    let h = Holder{ ptr = null };\n    let p = Pair{ b = 7 };\n    if (p.a != 0 || p.b != 7 || p.c != 0) { return 1; };\n    if (h.ptr != null) { return 2; };\n    let t: str = "abc";\n    let r = t[0..2];\n    if (r.len != 2usize) { return 3; };\n    return 0;\n};\n' \
+        >"$TMP/fs_aggregate_pure.zov"
+    for fs_case in fs_math_pure fs_str_pure fs_aggregate_pure; do
         run_limited "$TMP/$fs_case.c" "$TMP/$fs_case.err" \
             "$ZOV" --freestanding --emit-c "$TMP/$fs_case.zov"
         fs_status=$?
