@@ -116,6 +116,7 @@ typedef struct CG {
     int terminated; /* current block ended in an unconditional jump */
     DA(Type *) slices;
     DA(Type *) unions;
+    DA(Type *) empty_unions; /* freestanding tag-only constructors */
     size_t union_cap; /* registered unions at emit time; guards late additions */
     DA(const char *) enum_names; /* enums needing a name table */
     int needs_bounds;
@@ -215,6 +216,17 @@ static int member_has_payload(Type *m)
 {
     return m->kind != TY_VOID && !(m->kind == TY_ERR
                                    && m->base->kind == TY_VOID);
+}
+
+static void emit_empty_union(CG *cg, Buf *out, Type *u, int tag)
+{
+    const char *name = union_name(cg, u);
+    size_t i = 0;
+    while (i < cg->empty_unions.len && !type_eq(cg->empty_unions.items[i], u))
+        i++;
+    if (i == cg->empty_unions.len)
+        da_push(&cg->empty_unions, u);
+    buf_printf(out, "%s_empty(%du)", name, tag);
 }
 
 static Type *union_ok_member(Type *u)
@@ -1773,12 +1785,18 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
                 emit_defers_to_pre(cg, 0);
                 Type *rt = cg->fn_ret;
                 int ridx = rt ? cg_union_idx(rt, m) : -1;
-                buf_printf(cg->pre, "return ((%s){ .tag = %du",
-                           union_name(cg, rt), ridx);
-                if (member_has_payload(m))
-                    buf_printf(cg->pre, ", .u.v%lu = _q%d.u.v%lu",
-                               (unsigned long)ridx, id, (unsigned long)i);
-                buf_puts(cg->pre, " });\n}\n");
+                if (cg->freestanding && !member_has_payload(m)) {
+                    buf_puts(cg->pre, "return ");
+                    emit_empty_union(cg, cg->pre, rt, ridx);
+                    buf_puts(cg->pre, ";\n}\n");
+                } else {
+                    buf_printf(cg->pre, "return ((%s){ .tag = %du",
+                               union_name(cg, rt), ridx);
+                    if (member_has_payload(m))
+                        buf_printf(cg->pre, ", .u.v%lu = _q%d.u.v%lu",
+                                   (unsigned long)ridx, id, (unsigned long)i);
+                    buf_puts(cg->pre, " });\n}\n");
+                }
             }
             Type *ok = union_ok_member(t);
             if (member_has_payload(ok))
@@ -1856,6 +1874,10 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
     case EX_COERCE: {
         Type *u = e->u.coerce.target;
         Type *m = u->members.items[e->coerce_tag];
+        if (cg->freestanding && !member_has_payload(m)) {
+            emit_empty_union(cg, b, u, e->coerce_tag);
+            break;
+        }
         buf_printf(b, "((%s){ .tag = %du", union_name(cg, u),
                    e->coerce_tag);
         if (e->u.coerce.e && member_has_payload(m)) {
@@ -2802,6 +2824,20 @@ char *codegen_generate_mode(Program *prog, int test_mode)
     /* assemble final buffer: head + slice typedefs + body */
     Buf out = {0};
     buf_puts(&out, cg->head.data);
+    /* A tag-only initializer otherwise lets the C compiler zero inactive
+     * aggregate storage with an external memset call, even at -O0. */
+    for (size_t i = 0; i < cg->empty_unions.len; i++) {
+        const char *name = union_name(cg, cg->empty_unions.items[i]);
+        buf_printf(&out,
+                   "static %s %s_empty(uint32_t tag) {\n"
+                   "    %s value;\n"
+                   "    volatile unsigned char *bytes = "
+                   "(volatile unsigned char *)&value;\n"
+                   "    for (size_t i = 0; i < sizeof value; ++i) bytes[i] = 0;\n"
+                   "    value.tag = tag;\n"
+                   "    return value;\n"
+                   "}\n", name, name, name);
+    }
     /* variant-name tables, only for enums that are actually stringified */
     for (size_t i = 0; i < prog->decls.len; i++) {
         Decl *d = prog->decls.items[i];

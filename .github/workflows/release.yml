@@ -58,11 +58,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
+          submodules: recursive
       - name: Download all built archives
         uses: actions/download-artifact@v4
         with:
           path: all-dist
           merge-multiple: true
+      - name: Package corresponding source
+        run: make dist-source DISTDIR=all-dist
       - name: Generate checksums and release metadata
         id: metadata
         env:
@@ -94,9 +97,11 @@ jobs:
             Zov ${{ steps.metadata.outputs.tag }} release built from the tagged source.
 
             Each archive contains one `zov` compiler and package-manager binary,
-            the `zovc` and `sklad` compatibility symlinks, the standard library,
+            the `zovc` compatibility symlink, the standard library,
             and runtime headers. Install language-server and editor support from
             the separate zov-lsp and zov-extensions repositories.
+
+            The matching compiler and TinyCC source is in `zov-source.tar.gz`.
 
             Verify downloads against `SHA256SUMS`. See the README for installation
             and the distinction between local and networked package commands.

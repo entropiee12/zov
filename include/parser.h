@@ -31,4 +31,6 @@
 
 void parse_program(const char *src, const char *file, Program *prog);
 
+void parse_program_view(const char *src, const char *file, Program *prog, FILE *view);
+
 #endif /* ZOV_PARSER_H */

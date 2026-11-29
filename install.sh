@@ -114,6 +114,9 @@ install_archive() {
     tar -xzf "${TMPDIR}/${archive}" -C "${TMPDIR}/${pkg}"
     $need_sudo mkdir -p "${PREFIX}/bin"
     $need_sudo cp -R "${TMPDIR}/${pkg}/"* "${PREFIX}/"
+    if [ "$(readlink "${PREFIX}/bin/sklad" 2>/dev/null)" = zov ]; then
+        $need_sudo rm "${PREFIX}/bin/sklad"
+    fi
     echo "==> installed ${pkg} to ${PREFIX}"
 }
 

@@ -66,20 +66,25 @@ def main():
                 try:
                     with tarfile.open(archives[0], "r:gz") as archive:
                         members = {m.name.lstrip("./"): m for m in archive.getmembers()}
-                        for name in ("bin/zov", "bin/zovc", "bin/sklad"):
+                        for name in ("bin/zov", "bin/zovc", "share/licenses/zov/LICENSE",
+                                     "share/licenses/zov/BSD-2-Clause.txt"):
                             if name not in members:
                                 failures.append(f"archive missing {name}")
-                        for alias in ("bin/zovc", "bin/sklad"):
-                            if alias in members and not (members[alias].issym() and members[alias].linkname == "zov"):
-                                failures.append(f"{alias} is not a symlink to zov")
+                        alias = members.get("bin/zovc")
+                        if alias and not (alias.issym() and alias.linkname == "zov"):
+                            failures.append("bin/zovc is not a symlink to zov")
+                        if "bin/sklad" in members:
+                            failures.append("archive contains retired bin/sklad alias")
                 except (OSError, tarfile.TarError) as error:
                     failures.append(f"invalid archive: {error}")
                 if run("sh", "install.sh", "--from-dir", str(dist), "--prefix", str(prefix)):
-                    for alias in ("zovc", "sklad"):
-                        path = prefix / "bin" / alias
-                        if not path.is_symlink() or os.readlink(path) != "zov":
-                            failures.append(f"installed {alias} is not a symlink to zov")
-                    for command in (("zov", "--version"), ("zovc", "--version"), ("zov", "pkg", "version"), ("sklad", "version")):
+                    path = prefix / "bin" / "zovc"
+                    if not path.is_symlink() or os.readlink(path) != "zov":
+                        failures.append("installed zovc is not a symlink to zov")
+                    retired = prefix / "bin" / "sklad"
+                    if retired.exists() or retired.is_symlink():
+                        failures.append("installer produced the retired sklad alias")
+                    for command in (("zov", "--version"), ("zovc", "--version"), ("zov", "pkg", "version"), ("zovc", "pkg", "version")):
                         result = subprocess.run([str(prefix / "bin" / command[0]), *command[1:]], cwd=temp, capture_output=True, text=True)
                         if result.returncode != 0 or "0.9.0" not in result.stdout:
                             failures.append(f"installed {' '.join(command)}: {result.stderr.strip() or result.stdout.strip()}")
