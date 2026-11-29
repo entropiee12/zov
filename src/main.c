@@ -43,10 +43,10 @@
 #endif
 
 #ifndef ZOV_BOOTSTRAP
-/* The package manager is compiled from tools/sklad/main.zov into this binary. */
-int32_t zov_sklad_main(int argc, char **argv);
+/* The package manager is compiled from tools/pkg/main.zov into this binary. */
+int32_t zov_pkg_main(int argc, char **argv);
 
-static int dispatch_sklad(int argc, char **argv)
+static int dispatch_pkg(int argc, char **argv)
 {
     /* The embedded manager launches the compiler for local build work. */
     if (!getenv("ZOVC")) {
@@ -63,7 +63,7 @@ static int dispatch_sklad(int argc, char **argv)
         if (realpath(exe, resolved)) exe = resolved;
         setenv("ZOVC", exe, 0);
     }
-    return (int)zov_sklad_main(argc, argv);
+    return (int)zov_pkg_main(argc, argv);
 }
 #endif
 
@@ -278,7 +278,7 @@ static int cmd_project(const char *dir, int release, int test_mode,
         if (!semver_ge("0.9.0", pkg.min_zovc)) {
             fprintf(stderr, "zovc: manifest error: package requires zovc >= %s, "
                             "but active compiler is 0.9.0; please update zovc or "
-                            "run 'sklad toolchain'\n", pkg.min_zovc);
+                            "run 'zov pkg toolchain'\n", pkg.min_zovc);
             pkg_free(&pkg);
             return 1;
         }
@@ -314,7 +314,7 @@ static int cmd_project(const char *dir, int release, int test_mode,
                 continue;
             }
             fprintf(stderr, "zovc: error: dependency '%s' requires network access. "
-                            "Run 'sklad fetch' or 'sklad build' to fetch dependencies, "
+                            "Run 'zov pkg fetch' or 'zov pkg build' to fetch dependencies, "
                             "or map locally with --pkg\n", d->name);
             pkg_free(&pkg);
             return 1;
@@ -411,15 +411,18 @@ static void usage(const char *prog)
             prog);
 }
 
+int zov_syntax_view(void);
+
 int main(int argc, char **argv)
 {
+    if (argc == 3 && strcmp(argv[1], "syntax") == 0 &&
+        strcmp(argv[2], "--view-v1") == 0)
+        return zov_syntax_view();
 #ifndef ZOV_BOOTSTRAP
     const char *base = strrchr(argv[0], '/');
     base = base ? base + 1 : argv[0];
-    if (strcmp(base, "sklad") == 0)
-        return dispatch_sklad(argc, argv);
     if (argc >= 2 && strcmp(argv[1], "pkg") == 0)
-        return dispatch_sklad(argc - 1, argv + 1);
+        return dispatch_pkg(argc - 1, argv + 1);
 #endif
 
     const char *file = NULL;

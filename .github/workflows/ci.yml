@@ -43,7 +43,18 @@ jobs:
           ./install.sh --from-dir dist --prefix /tmp/zov-staged
           /tmp/zov-staged/bin/zov --version
           /tmp/zov-staged/bin/zovc --version
-          /tmp/zov-staged/bin/sklad version
+          /tmp/zov-staged/bin/zovc pkg version
+
+      - name: Rebuild from the corresponding source archive
+        run: |
+          make dist-source DISTDIR="$RUNNER_TEMP/zov-source-dist"
+          mkdir "$RUNNER_TEMP/zov-source-check"
+          tar -xzf "$RUNNER_TEMP/zov-source-dist/zov-source.tar.gz" -C "$RUNNER_TEMP/zov-source-check"
+          source_dir="$RUNNER_TEMP/zov-source-check/zov-source"
+          test -f "$source_dir/LICENSE"
+          test -f "$source_dir/vendor/tinycc/COPYING"
+          make -C "$source_dir" USE_LIBTCC=1
+          "$source_dir/zovc" pkg version
 
       - name: Upload Linux dist artifacts
         uses: actions/upload-artifact@v4
@@ -73,7 +84,7 @@ jobs:
           ./install.sh --from-dir dist --prefix /tmp/zov-staged
           /tmp/zov-staged/bin/zov --version
           /tmp/zov-staged/bin/zovc --version
-          /tmp/zov-staged/bin/sklad version
+          /tmp/zov-staged/bin/zovc pkg version
 
       - name: Upload macOS dist artifacts
         uses: actions/upload-artifact@v4
@@ -93,6 +104,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Download all built archives
         uses: actions/download-artifact@v4
@@ -100,6 +113,8 @@ jobs:
           path: all-dist
           merge-multiple: true
 
+      - name: Package corresponding source
+        run: make dist-source DISTDIR=all-dist
       - name: Generate SHA256 checksums
         run: |
           cd all-dist
@@ -146,7 +161,7 @@ jobs:
             Zov 0.9.0 nightly build from tested commit `${{ github.sha }}`.
 
             The archive contains one `zov` compiler/package-manager executable,
-            `zovc` and `sklad` compatibility symlinks, the standard library,
+            `zovc` compatibility symlink, the standard library,
             and the runtime headers. Editor support lives in the separate
             zov-lsp and zov-extensions repositories.
 

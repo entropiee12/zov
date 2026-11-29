@@ -41,3 +41,6 @@ zov hello.zov -o hello
 - [Issues](https://github.com/entropiee12/zov/issues)
 
 Zov is experimental. Passing CI and human review do not prove compiler soundness or make it suitable for production workloads. See the [AI usage and authorship note](https://entropiee12.github.io/zov-docs/about/ai-usage/) for how the project is designed, implemented, and reviewed.
+
+
+The compiler and embedded package manager are distributed under GPLv3. See the [licensing guide](docs/licensing.md) for the standard library, runtime, TinyCC, and release source archives.

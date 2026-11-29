@@ -17,7 +17,6 @@ cd "$(dirname "$0")/.." || {
 
 ROOT=$(pwd)
 ZOV=$ROOT/zovc
-SKLAD=$ROOT/sklad
 ZOV_STD_PATH=${ZOV_STD_PATH:-$ROOT/lib/std}
 export ZOV_STD_PATH
 ZOVC=$ZOV
@@ -1540,7 +1539,7 @@ use remote_git;
 fn main() void = {};
 EOF
     run_limited "$TMP/net.out" "$TMP/net.err" "$ZOV" build -C "$net_app"
-    if [ $? -ne 0 ] && grep -q "requires network access. Run 'sklad fetch'" "$TMP/net.err"; then
+    if [ $? -ne 0 ] && grep -q "requires network access. Run 'zov pkg fetch'" "$TMP/net.err"; then
         pass "zovc offline rejection of unmapped network dependency"
     else
         fail "zovc did not reject unmapped network dependency"
@@ -1583,9 +1582,8 @@ run_staged_install() {
 
     if [ -x "$staged_prefix/bin/zov" ] \
        && [ "$(readlink "$staged_prefix/bin/zovc")" = zov ] \
-       && [ "$(readlink "$staged_prefix/bin/sklad")" = zov ] \
        && [ -x "$staged_prefix/bin/zovc" ] \
-       && [ -x "$staged_prefix/bin/sklad" ] \
+       && [ ! -e "$staged_prefix/bin/sklad" ] && [ ! -L "$staged_prefix/bin/sklad" ] \
        && [ -f "$staged_prefix/lib/std/io.zov" ] \
        && [ -f "$staged_prefix/include/runtime/zov_rt.h" ]; then
         pass "staged make install file layout"
@@ -1607,16 +1605,16 @@ run_staged_install() {
     fi
 
     run_limited "$TMP/staged_sklad.out" "$TMP/staged_sklad.err" \
-        sh -c 'unset ZOVC; cd "$1" && exec "$2" version' sh "$iso_dir" "$staged_prefix/bin/sklad"
+        sh -c 'unset ZOVC; cd "$1" && exec "$2" pkg version' sh "$iso_dir" "$staged_prefix/bin/zov"
     if [ $? -eq 0 ] && grep -q "zov 0.9.0" "$TMP/staged_sklad.out"; then
-        pass "staged sklad binary execution"
+        pass "staged zov pkg execution"
     else
-        fail "staged sklad binary execution"
+        fail "staged zov pkg execution"
         show_file "$TMP/staged_sklad.err"
     fi
 }
 
-run_sklad_integration() {
+run_pkg_integration() {
     skhome=$TMP/sklad_home
     rm -rf "$skhome"
     mkdir -p "$skhome"
@@ -1657,7 +1655,7 @@ EOF
     rm -rf "$sklad_git_app"
     mkdir -p "$sklad_git_app"
     run_limited "$TMP/sk_init.out" "$TMP/sk_init.err" \
-        sh -c 'cd "$1" && exec "$2" init' sh "$sklad_git_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg init' sh "$sklad_git_app" "$ZOV"
     if [ $? -ne 0 ] || [ ! -f "$sklad_git_app/zov.toml" ]; then
         fail "sklad init"
         show_file "$TMP/sk_init.err"
@@ -1674,7 +1672,7 @@ export fn main() i32 = {
 EOF
 
     run_limited "$TMP/sk_add.out" "$TMP/sk_add.err" \
-        sh -c 'cd "$1" && exec "$2" add gitdep --git "file://'"$git_repo"'"' sh "$sklad_git_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg add gitdep --git "file://'"$git_repo"'"' sh "$sklad_git_app" "$ZOV"
     if [ $? -ne 0 ]; then
         fail "sklad add gitdep"
         show_file "$TMP/sk_add.err"
@@ -1682,7 +1680,7 @@ EOF
     fi
 
     run_limited "$TMP/sk_fetch.out" "$TMP/sk_fetch.err" \
-        sh -c 'cd "$1" && exec "$2" fetch' sh "$sklad_git_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$sklad_git_app" "$ZOV"
     if [ $? -eq 0 ] && [ -f "$sklad_git_app/sklad.lock" ] && grep -q 'name = "gitdep"' "$sklad_git_app/sklad.lock"; then
         pass "sklad fetch git dependency & lock generation"
     else
@@ -1691,7 +1689,7 @@ EOF
     fi
 
     run_limited "$TMP/sk_run.out" "$TMP/sk_run.err" \
-        sh -c 'cd "$1" && exec "$2" run' sh "$sklad_git_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg run' sh "$sklad_git_app" "$ZOV"
     if [ $? -eq 0 ] && grep -q "git_ans=42" "$TMP/sk_run.out"; then
         pass "sklad run with git dependency"
     else
@@ -1701,7 +1699,7 @@ EOF
 
     # 3. sklad tree
     run_limited "$TMP/sk_tree.out" "$TMP/sk_tree.err" \
-        sh -c 'cd "$1" && exec "$2" tree' sh "$sklad_git_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg tree' sh "$sklad_git_app" "$ZOV"
     if [ $? -eq 0 ] && grep -q "gitdep" "$TMP/sk_tree.out"; then
         pass "sklad tree output"
     else
@@ -1711,7 +1709,7 @@ EOF
 
     # 4. sklad build --offline uses cached dependency
     run_limited "$TMP/sk_off.out" "$TMP/sk_off.err" \
-        sh -c 'cd "$1" && exec "$2" build --offline' sh "$sklad_git_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg build --offline' sh "$sklad_git_app" "$ZOV"
     if [ $? -eq 0 ]; then
         pass "sklad build --offline cached"
     else
@@ -1743,7 +1741,7 @@ EOF
     rm -rf "$sklad_tar_app"
     mkdir -p "$sklad_tar_app"
     run_limited "$TMP/sk_tar_init.out" "$TMP/sk_tar_init.err" \
-        sh -c 'cd "$1" && exec "$2" init' sh "$sklad_tar_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg init' sh "$sklad_tar_app" "$ZOV"
     cat >"$sklad_tar_app/src/main.zov" <<'EOF'
 use tardep;
 use std::io;
@@ -1753,9 +1751,9 @@ export fn main() i32 = {
 };
 EOF
     run_limited "$TMP/sk_tar_add.out" "$TMP/sk_tar_add.err" \
-        sh -c 'cd "$1" && exec "$2" add tardep --url "file://'"$tar_file"'" --sha256 '"$tar_sha"'' sh "$sklad_tar_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg add tardep --url "file://'"$tar_file"'" --sha256 '"$tar_sha"'' sh "$sklad_tar_app" "$ZOV"
     run_limited "$TMP/sk_tar_run.out" "$TMP/sk_tar_run.err" \
-        sh -c 'cd "$1" && exec "$2" run' sh "$sklad_tar_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg run' sh "$sklad_tar_app" "$ZOV"
     if [ $? -eq 0 ] && grep -q "tar_ans=777" "$TMP/sk_tar_run.out"; then
         pass "sklad run with verified URL tarball dependency"
     else
@@ -1768,18 +1766,57 @@ EOF
     rm -rf "$sklad_tamper_app"
     mkdir -p "$sklad_tamper_app"
     run_limited "$TMP/sk_tamp_init.out" "$TMP/sk_tamp_init.err" \
-        sh -c 'cd "$1" && exec "$2" init' sh "$sklad_tamper_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg init' sh "$sklad_tamper_app" "$ZOV"
     bad_sha="0000000000000000000000000000000000000000000000000000000000000000"
     run_limited "$TMP/sk_tamp_add.out" "$TMP/sk_tamp_add.err" \
-        sh -c 'cd "$1" && exec "$2" add tardep --url "file://'"$tar_file"'" --sha256 '"$bad_sha"'' sh "$sklad_tamper_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg add tardep --url "file://'"$tar_file"'" --sha256 '"$bad_sha"'' sh "$sklad_tamper_app" "$ZOV"
     run_limited "$TMP/sk_tamp_fetch.out" "$TMP/sk_tamp_fetch.err" \
-        sh -c 'cd "$1" && exec "$2" fetch' sh "$sklad_tamper_app" "$SKLAD"
+        sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$sklad_tamper_app" "$ZOV"
     if [ $? -ne 0 ] && grep -q "checksum mismatch" "$TMP/sk_tamp_fetch.out"; then
         pass "sklad rejects tampered archive checksum"
     else
         fail "sklad did not reject tampered archive checksum"
         show_file "$TMP/sk_tamp_fetch.out"
         show_file "$TMP/sk_tamp_fetch.err"
+    fi
+}
+
+run_pkg_install() {
+    tool_source=$TMP/install_tool
+    tool_prefix="$TMP/tool install prefix"
+    mkdir -p "$tool_source/src"
+    cat >"$tool_source/zov.toml" <<'EOF'
+[package]
+name = "install_tool"
+version = "0.1.0"
+entry = "src/main.zov"
+edition = "2026"
+EOF
+    printf '%s\n' 'export fn main() i32 = { return 42; };' >"$tool_source/src/main.zov"
+    run_limited "$TMP/tool_install.out" "$TMP/tool_install.err" \
+        "$ZOV" pkg install "$tool_source" --prefix "$tool_prefix"
+    if [ "$?" -ne 0 ] || [ ! -x "$tool_prefix/bin/install_tool" ]; then
+        fail "zov pkg install builds and installs an executable"
+        show_file "$TMP/tool_install.err"
+        return
+    fi
+    "$tool_prefix/bin/install_tool"
+    if [ "$?" -ne 42 ]; then
+        fail "installed Zov package returned wrong exit status"
+        return
+    fi
+    printf '%s\n' 'invalid Zov source' >"$tool_source/src/main.zov"
+    run_limited "$TMP/tool_bad.out" "$TMP/tool_bad.err" \
+        "$ZOV" pkg install "$tool_source" --prefix "$tool_prefix"
+    if [ "$?" -eq 0 ]; then
+        fail "zov pkg install accepted invalid source"
+        return
+    fi
+    "$tool_prefix/bin/install_tool"
+    if [ "$?" -eq 42 ]; then
+        pass "zov pkg install preserves prior executable on build failure"
+    else
+        fail "zov pkg install clobbered prior executable"
     fi
 }
 
@@ -1801,9 +1838,8 @@ run_packaging_and_installer() {
     if [ $? -eq 0 ] \
        && [ -x "$both_prefix/bin/zov" ] \
        && [ "$(readlink "$both_prefix/bin/zovc")" = zov ] \
-       && [ "$(readlink "$both_prefix/bin/sklad")" = zov ] \
        && [ -x "$both_prefix/bin/zovc" ] \
-       && [ -x "$both_prefix/bin/sklad" ] \
+       && [ ! -e "$both_prefix/bin/sklad" ] && [ ! -L "$both_prefix/bin/sklad" ] \
        && [ -f "$both_prefix/lib/std/io.zov" ]; then
         pass "install.sh unified archive layout"
     else
@@ -1816,8 +1852,8 @@ run_packaging_and_installer() {
     rm -rf "$iso_both"
     mkdir -p "$iso_both"
     run_limited "$TMP/both_run.out" "$TMP/both_run.err" \
-        sh -c 'cd "$1" && exec "$2" version' sh "$iso_both" "$both_prefix/bin/sklad"
-    if [ $? -eq 0 ] && grep -q "zovc 0.9.0" "$TMP/both_run.out"; then
+        sh -c 'cd "$1" && exec "$2" pkg version' sh "$iso_both" "$both_prefix/bin/zovc"
+    if [ $? -eq 0 ] && grep -Eq "zov(c)? 0\.9\.0" "$TMP/both_run.out"; then
         pass "install.sh unified binary execution"
     else
         fail "install.sh unified binary execution"
@@ -1831,10 +1867,6 @@ run_packaging_and_installer() {
 
 require_exec "$ZOV" || {
     echo "FAIL: build zovc first (make zovc)" >&2
-    exit 1
-}
-require_exec "$SKLAD" || {
-    echo "FAIL: build sklad first (make sklad)" >&2
     exit 1
 }
 require_cmd cc || {
@@ -1984,7 +2016,8 @@ run_sanitizer
 run_sanitizer_sweep
 run_zovc_offline
 run_staged_install
-run_sklad_integration
+run_pkg_integration
+run_pkg_install
 run_packaging_and_installer
 
 # ---------------------------------------------------------------------------

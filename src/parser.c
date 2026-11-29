@@ -30,6 +30,11 @@
 typedef struct Parser {
     Lexer lx;
     Token prev;
+    const char *source;
+    FILE *view;
+    size_t depth;
+    int bounded;
+    size_t tokens;
 } Parser;
 
 static Token *tok(Parser *p)
@@ -42,8 +47,30 @@ static TokenKind kind(Parser *p)
     return p->lx.tok.kind;
 }
 
+static size_t offset(Parser *p, const char *at)
+{
+    return (size_t)(at - p->source);
+}
+
+static void enter_view(Parser *p)
+{
+    if (p->bounded && ++p->depth > 128)
+        fatal_at("LIMIT", tok(p)->span, "Parser nesting limit exceeded (128 levels).");
+}
+
+static void leave_view(Parser *p)
+{
+    if (p->bounded)
+        --p->depth;
+}
+
 static void advance(Parser *p)
 {
+    if (p->view && tok(p)->start && kind(p) != TK_EOF) {
+        if (++p->tokens > 250000)
+            fatal_at("LIMIT", tok(p)->span, "Token limit exceeded (250000 tokens).");
+        fprintf(p->view, "T %zu %zu\n", offset(p, tok(p)->start), offset(p, tok(p)->end));
+    }
     p->prev = p->lx.tok;
     lex_next(&p->lx);
 }
@@ -149,7 +176,17 @@ static Type *parse_primitive(Parser *p)
     return NULL;
 }
 
+static Type *parse_type_inner(Parser *p);
+
 static Type *parse_type(Parser *p)
+{
+    enter_view(p);
+    Type *node = parse_type_inner(p);
+    leave_view(p);
+    return node;
+}
+
+static Type *parse_type_inner(Parser *p)
 {
     switch (kind(p)) {
     case TK_BANG: {
@@ -262,6 +299,26 @@ static Type *parse_type(Parser *p)
 static Expr *parse_expr(Parser *p);
 static Expr *parse_binary(Parser *p, int min_prec);
 
+static Expr *parse_interpolation_hole(Parser *outer, Parser *inner)
+{
+    if (!outer->bounded) {
+        lex_next(&inner->lx);
+        return parse_expr(inner);
+    }
+    inner->bounded = 1;
+    inner->depth = outer->depth;
+    DiagTrap *trap = zalloc(sizeof(*trap));
+    diag_trap_push(trap);
+    if (setjmp(trap->env) != 0) {
+        diag_trap_pop(trap);
+        fatal_at(trap->diagnostic.code, tok(outer)->span, "%s", trap->message);
+    }
+    lex_next(&inner->lx);
+    Expr *hole = parse_expr(inner);
+    diag_trap_pop(trap);
+    return hole;
+}
+
 // "a{x}b" desugars to "a" + (x) + "b"; '\{' stays literal via marker 0x01
 static Expr *build_string_expr(Parser *p, const char *val, size_t len)
 {
@@ -298,10 +355,10 @@ static Expr *build_string_expr(Parser *p, const char *val, size_t len)
         src[i - inner_start] = '\0';
         Parser *sub = zalloc(sizeof(Parser));
         lex_init(&sub->lx, src, p->lx.tok.span.file);
-        lex_next(&sub->lx);
-        Expr *hole = parse_expr(sub);
+        Expr *hole = parse_interpolation_hole(p, sub);
         if (sub->lx.tok.kind != TK_EOF)
-            fatal_at(E0204, sub->lx.tok.span, "unexpected token in interpolation");
+            fatal_at(E0204, p->bounded ? tok(p)->span : sub->lx.tok.span,
+                     "unexpected token in interpolation");
         if (!chain) {
             chain = hole;
             i++;
@@ -784,7 +841,17 @@ static Expr *parse_postfix(Parser *p)
     return parse_postfix_after(p, parse_primary(p));
 }
 
+static Expr *parse_unary_inner(Parser *p);
+
 static Expr *parse_unary(Parser *p)
+{
+    enter_view(p);
+    Expr *node = parse_unary_inner(p);
+    leave_view(p);
+    return node;
+}
+
+static Expr *parse_unary_inner(Parser *p)
 {
     Span sp = tok(p)->span;
     if (at(p, TK_STAR)) {
@@ -857,7 +924,17 @@ static Expr *parse_binary(Parser *p, int min_prec)
     return parse_binary_after(p, parse_unary(p), min_prec);
 }
 
+static Expr *parse_expr_inner(Parser *p);
+
 static Expr *parse_expr(Parser *p)
+{
+    enter_view(p);
+    Expr *node = parse_expr_inner(p);
+    leave_view(p);
+    return node;
+}
+
+static Expr *parse_expr_inner(Parser *p)
 {
     Expr *lhs = parse_binary(p, 1);
     if (at(p, TK_ORELSE)) {
@@ -902,12 +979,30 @@ static Expr *parse_expr(Parser *p)
 static Block *parse_block(Parser *p);
 static Stmt *parse_stmt(Parser *p);
 
+static Block *parse_block_inner(Parser *p);
+
 static Block *parse_block(Parser *p)
 {
+    enter_view(p);
+    Block *node = parse_block_inner(p);
+    leave_view(p);
+    return node;
+}
+
+static Block *parse_block_inner(Parser *p)
+{
+    const char *opening = tok(p)->start;
     expect(p, TK_LBRACE, "'{'");
     Block *b = block_new();
-    while (!at(p, TK_RBRACE) && !at(p, TK_EOF))
-        da_push(&b->stmts, parse_stmt(p));
+    while (!at(p, TK_RBRACE) && !at(p, TK_EOF)) {
+        const char *start = tok(p)->start;
+        const char *end = tok(p)->end;
+        Stmt *stmt = parse_stmt(p);
+        da_push(&b->stmts, stmt);
+        if (p->view)
+            fprintf(p->view, "S %zu %zu %zu %d\n", offset(p, opening),
+                    offset(p, start), offset(p, end), stmt->kind == ST_RETURN);
+    }
     expect(p, TK_RBRACE, "'}'");
     return b;
 }
@@ -926,7 +1021,17 @@ static void check_defer_target(Stmt *inner)
     }
 }
 
+static Stmt *parse_if_stmt_inner(Parser *p);
+
 static Stmt *parse_if_stmt(Parser *p)
+{
+    enter_view(p);
+    Stmt *node = parse_if_stmt_inner(p);
+    leave_view(p);
+    return node;
+}
+
+static Stmt *parse_if_stmt_inner(Parser *p)
 {
     Span sp = tok(p)->span;
     advance(p); /* 'if' */
@@ -934,8 +1039,14 @@ static Stmt *parse_if_stmt(Parser *p)
     Stmt *s = stmt_new(ST_IF, sp);
     s->u.iff.cond = parse_expr(p);
     expect(p, TK_RPAREN, "')' after condition");
+    const char *then_open = tok(p)->start;
     s->u.iff.then_blk = parse_block(p);
+    const char *then_close = p->prev.start;
+    if (p->view)
+        fprintf(p->view, "B %zu %zu %zu\n", offset(p, then_open),
+                offset(p, then_close), s->u.iff.then_blk->stmts.len);
     if (at(p, TK_ELSE)) {
+        const char *else_token = tok(p)->start;
         advance(p);
         if (at(p, TK_IF)) {
             s->u.iff.else_stmt = parse_if_stmt(p);
@@ -943,13 +1054,31 @@ static Stmt *parse_if_stmt(Parser *p)
             Stmt *eb = stmt_new(ST_BLOCK, tok(p)->span);
             eb->u.block = parse_block(p);
             s->u.iff.else_stmt = eb;
+            if (p->view) {
+                fprintf(p->view, "B %zu %zu %zu\n", offset(p, eb->span.start),
+                        offset(p, p->prev.start), eb->u.block->stmts.len);
+                fprintf(p->view, "I %zu %zu %zu %zu %zu\n",
+                        offset(p, then_open), offset(p, then_close),
+                        offset(p, else_token), offset(p, eb->span.start),
+                        offset(p, p->prev.start));
+            }
         }
     }
     eat_semi(p);
     return s;
 }
 
+static Stmt *parse_stmt_inner(Parser *p);
+
 static Stmt *parse_stmt(Parser *p)
+{
+    enter_view(p);
+    Stmt *node = parse_stmt_inner(p);
+    leave_view(p);
+    return node;
+}
+
+static Stmt *parse_stmt_inner(Parser *p)
 {
     Span sp = tok(p)->span;
     switch (kind(p)) {
@@ -996,7 +1125,11 @@ static Stmt *parse_stmt(Parser *p)
         Stmt *s = stmt_new(ST_WHILE, sp);
         s->u.whilee.cond = parse_expr(p);
         expect(p, TK_RPAREN, "')' after condition");
+        const char *opening = tok(p)->start;
         s->u.whilee.body = parse_block(p);
+        if (p->view)
+            fprintf(p->view, "B %zu %zu %zu\n", offset(p, opening),
+                    offset(p, p->prev.start), s->u.whilee.body->stmts.len);
         eat_semi(p);
         return s;
     }
@@ -1044,10 +1177,15 @@ static Stmt *parse_stmt(Parser *p)
             s->u.foreach.iter = first;
         }
         expect(p, TK_RPAREN, "')' after range");
+        const char *opening = tok(p)->start;
+        Block *body = parse_block(p);
         if (s->kind == ST_FOR_EACH)
-            s->u.foreach.body = parse_block(p);
+            s->u.foreach.body = body;
         else
-            s->u.forr.body = parse_block(p);
+            s->u.forr.body = body;
+        if (p->view)
+            fprintf(p->view, "B %zu %zu %zu\n", offset(p, opening),
+                    offset(p, p->prev.start), body->stmts.len);
         eat_semi(p);
         return s;
     }
@@ -1326,9 +1464,12 @@ static Decl *parse_fn_decl(Parser *p, Span sp, int exported)
     return d;
 }
 
-void parse_program(const char *src, const char *file, Program *prog)
+static void parse_program_impl(const char *src, const char *file, Program *prog, FILE *view)
 {
     Parser *p = zalloc(sizeof(Parser));
+    p->source = src;
+    p->view = view;
+    p->bounded = view != NULL;
     lex_init(&p->lx, src, file);
     advance(p);
     while (!at(p, TK_EOF)) {
@@ -1367,4 +1508,15 @@ void parse_program(const char *src, const char *file, Program *prog)
                          "found %s", tok_desc(p));
         }
     }
+}
+
+
+void parse_program(const char *src, const char *file, Program *prog)
+{
+    parse_program_impl(src, file, prog, NULL);
+}
+
+void parse_program_view(const char *src, const char *file, Program *prog, FILE *view)
+{
+    parse_program_impl(src, file, prog, view);
 }

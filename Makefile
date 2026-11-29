@@ -1,6 +1,6 @@
 CC      ?= cc
 CFLAGS   = -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Iinclude
-SRC      = src/lexer.c src/ast.c src/parser.c src/cimport.c src/modules.c src/pkg.c src/sema.c src/borrow.c src/codegen.c src/driver.c src/main.c src/diag.c src/frontend.c
+SRC      = src/lexer.c src/ast.c src/parser.c src/cimport.c src/modules.c src/pkg.c src/sema.c src/borrow.c src/codegen.c src/driver.c src/main.c src/diag.c src/frontend.c src/syntax_cli.c
 OBJ      = $(SRC:.c=.o)
 UNAME_S ?= $(shell uname -s)
 UNAME_M ?= $(shell uname -m)
@@ -31,19 +31,19 @@ else
 TCC_DEP   =
 endif
 
-all: zov zovc sklad
+all: zov zovc
 
-# Compatibility entry points refer to the same executable.
-zovc sklad: zov
+# The compiler name is an alias of the unified executable.
+zovc: zov
 	ln -sf zov $@
 
-build/sklad.c: zovc-bootstrap tools/sklad/main.zov $(wildcard lib/std/*.zov)
+build/pkg.c: zovc-bootstrap tools/pkg/main.zov $(wildcard lib/std/*.zov)
 	@mkdir -p build
-	./zovc-bootstrap --emit-c tools/sklad/main.zov > $@.tmp
+	./zovc-bootstrap --emit-c tools/pkg/main.zov > $@.tmp
 	mv $@.tmp $@
 
-build/sklad.o: build/sklad.c
-	$(CC) -std=c99 -w -Dmain=zov_sklad_main -c -o $@ $<
+build/pkg.o: build/pkg.c
+	$(CC) -std=c99 -w -Dmain=zov_pkg_main -c -o $@ $<
 
 # Upstream tcc builds with relaxed flags; zovc's strict flags do not apply.
 $(TCC_STAMP):
@@ -63,8 +63,8 @@ src/main-bootstrap.o: src/main.c include/common.h include/token.h include/ast.h 
 zovc-bootstrap: $(filter-out src/main.o,$(OBJ)) src/main-bootstrap.o $(TCC_DEP)
 	$(CC) $(CFLAGS) -o $@ $(filter-out src/main.o,$(OBJ)) src/main-bootstrap.o $(LDLIBS)
 
-zov: $(OBJ) build/sklad.o $(TCC_DEP)
-	$(CC) $(CFLAGS) -o $@ $(OBJ) build/sklad.o $(LDLIBS)
+zov: $(OBJ) build/pkg.o $(TCC_DEP)
+	$(CC) $(CFLAGS) -o $@ $(OBJ) build/pkg.o $(LDLIBS)
 
 src/%.o: src/%.c include/common.h include/token.h include/ast.h include/diag.h include/frontend.h $(TCC_DEP)
 	$(CC) $(CFLAGS) -c -o $@ $<
@@ -76,7 +76,7 @@ build/frontend-api-test: tests/frontend_api.c src/frontend.c src/lexer.c src/ast
 test-frontend-api: build/frontend-api-test
 	./build/frontend-api-test
 
-test: zovc sklad
+test: zovc
 	sh tests/run.sh
 
 # OS and architecture detection for release packaging
@@ -107,11 +107,11 @@ TARGET  ?= $(DETECTED_OS)-$(DETECTED_ARCH)
 DISTDIR ?= dist
 
 # Install one toolchain binary and compatibility command names.
-install: zov zovc sklad
+install: zov zovc
 	install -d "$(BINDIR)" "$(STDLIBDIR)" "$(RUNTIMEDIR)"
 	install -m 755 zov "$(BINDIR)/zov"
 	ln -sf zov "$(BINDIR)/zovc"
-	ln -sf zov "$(BINDIR)/sklad"
+	@if [ "$$(readlink "$(BINDIR)/sklad")" = zov ]; then rm "$(BINDIR)/sklad"; fi
 	cp -R lib/std/. "$(STDLIBDIR)/"
 	cp -R runtime/. "$(RUNTIMEDIR)/"
 	@echo "Zov installed successfully to $(PREFIX)"
@@ -119,9 +119,19 @@ install: zov zovc sklad
 dist: zov
 	@mkdir -p "$(DISTDIR)/staging"
 	$(MAKE) install PREFIX="$(abspath $(DISTDIR))/staging" USE_LIBTCC=$(USE_LIBTCC)
+	install -d "$(DISTDIR)/staging/share/licenses/zov"
+	install -m 644 LICENSE LICENSES/BSD-2-Clause.txt docs/licensing.md "$(DISTDIR)/staging/share/licenses/zov/"
+ifeq ($(USE_LIBTCC),1)
+	install -d "$(DISTDIR)/staging/share/licenses/zov/tinycc"
+	install -m 644 "$(TCC_DIR)/COPYING" "$(TCC_DIR)/RELICENSING" "$(DISTDIR)/staging/share/licenses/zov/tinycc/"
+endif
 	tar -czf "$(DISTDIR)/zov-$(TARGET).tar.gz" -C "$(DISTDIR)/staging" .
 	@rm -rf "$(DISTDIR)/staging"
 	@echo "Created $(DISTDIR)/zov-$(TARGET).tar.gz"
+
+.PHONY: dist-source
+dist-source:
+	sh tools/dist-source.sh "$(DISTDIR)"
 
 clean:
 	rm -rf zov zovc zovc-bootstrap sklad build $(OBJ) src/main-bootstrap.o .zov-test-bin $(DISTDIR) .tcc-built
