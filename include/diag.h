@@ -26,6 +26,7 @@
 #define ZOV_DIAG_H
 
 #include "common.h"
+#include <setjmp.h>
 
 typedef enum {
     DIAG_ERR,
@@ -167,6 +168,19 @@ typedef struct {
     DiagLoc secondary;   /* secondary.file != NULL means present */
     const char *help;
 } Diagnostic;
+
+/* Internal, single-threaded fatal-diagnostic trap for allocation-free
+ * frontend scans. The caller owns the trap storage until it is popped. */
+typedef struct DiagTrap {
+    jmp_buf env;
+    Diagnostic diagnostic;
+    char message[1024];
+    struct DiagTrap *previous;
+} DiagTrap;
+
+void diag_trap_push(DiagTrap *trap);
+void diag_trap_pop(DiagTrap *trap);
+void ZOV_NORETURN diag_raise_fatal(Diagnostic *diagnostic);
 
 void diag_emit(Diagnostic *d);
 void diag_set_color(int enabled);

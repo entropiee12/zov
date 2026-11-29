@@ -581,6 +581,35 @@ const char *diag_suggest_symbol(const char *input, const char **candidates,
 
 /* ---- fatal wrapper ---- */
 
+static DiagTrap *g_diag_trap;
+
+void diag_trap_push(DiagTrap *trap)
+{
+    memset(trap, 0, sizeof(*trap));
+    trap->previous = g_diag_trap;
+    g_diag_trap = trap;
+}
+
+void diag_trap_pop(DiagTrap *trap)
+{
+    if (g_diag_trap == trap)
+        g_diag_trap = trap->previous;
+}
+
+void diag_raise_fatal(Diagnostic *diagnostic)
+{
+    if (g_diag_trap) {
+        DiagTrap *trap = g_diag_trap;
+        trap->diagnostic = *diagnostic;
+        snprintf(trap->message, sizeof(trap->message), "%s",
+                 diagnostic->message ? diagnostic->message : "error");
+        trap->diagnostic.message = trap->message;
+        longjmp(trap->env, 1);
+    }
+    diag_emit(diagnostic);
+    exit(1);
+}
+
 void ZOV_NORETURN diag_fatal_at(const char *code, Span span,
                                 const char *label, Span *sec,
                                 const char *seclabel, const char *help,
@@ -613,8 +642,7 @@ void ZOV_NORETURN diag_fatal_at(const char *code, Span span,
         d.secondary.src_ptr = sec->start;
     }
     d.help = help;
-    diag_emit(&d);
-    exit(1);
+    diag_raise_fatal(&d);
 }
 
 void ZOV_NORETURN diag_fatal_global(const char *code, const char *fmt, ...)

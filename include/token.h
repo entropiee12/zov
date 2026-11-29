@@ -80,9 +80,11 @@ typedef struct Lexer {
     size_t line;
     const char *bol; /* pointer to first column of current line */
     Token tok;
+    int tooling_mode; /* avoids compiler-owned allocations in token-only scans */
 } Lexer;
 
 void lex_init(Lexer *lx, const char *src, const char *file);
+void lex_init_tooling(Lexer *lx, const char *src, const char *file);
 void lex_next(Lexer *lx);
 
 #endif /* ZOV_TOKEN_H */

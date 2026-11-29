@@ -469,6 +469,27 @@ EOF
     pass "$base"
 }
 
+run_frontend_api() {
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+        -I"$ROOT/include" \
+        "$ROOT/tests/frontend_api.c" "$ROOT/src/frontend.c" \
+        "$ROOT/src/lexer.c" "$ROOT/src/ast.c" "$ROOT/src/diag.c" \
+        -lm -o "$TMP/frontend-api-test" \
+        >"$TMP/frontend-api-build.out" 2>"$TMP/frontend-api-build.err"; then
+        fail "frontend token/trivia API (build failed)"
+        show_file "$TMP/frontend-api-build.err"
+        return
+    fi
+    run_limited "$TMP/frontend-api.out" "$TMP/frontend-api.err" \
+        "$TMP/frontend-api-test"
+    if [ "$?" -eq 0 ]; then
+        pass "frontend token/trivia API"
+    else
+        fail "frontend token/trivia API (test failed)"
+        show_file "$TMP/frontend-api.err"
+    fi
+}
+
 run_check() {
     run_limited "$TMP/check.out" "$TMP/check.err" \
         "$ZOV" --check "$ROOT/tests/01_arith.zov"
@@ -1947,6 +1968,7 @@ done
 # Frontend, C driver, freestanding, sanitizers
 # ---------------------------------------------------------------------------
 
+run_frontend_api
 run_check
 run_import_diagnostic
 run_diagnostic_registry
