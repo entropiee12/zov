@@ -5,11 +5,18 @@ OBJ      = $(SRC:.c=.o)
 UNAME_S ?= $(shell uname -s)
 UNAME_M ?= $(shell uname -m)
 
-ifeq ($(UNAME_S),Darwin)
+ifeq ($(OS),Windows_NT)
   USE_LIBTCC ?= 0
+  EXEEXT = .exe
 else
-  USE_LIBTCC ?= 1
+  EXEEXT =
+  ifeq ($(UNAME_S),Darwin)
+    USE_LIBTCC ?= 0
+  else
+    USE_LIBTCC ?= 1
+  endif
 endif
+ZOV_EXE = zov$(EXEEXT)
 
 PREFIX   ?= /usr/local
 BINDIR   ?= $(PREFIX)/bin
@@ -36,7 +43,11 @@ all: zov zovc
 
 # The compiler name is an alias of the unified executable.
 zovc: zov
+ifeq ($(OS),Windows_NT)
+	cp -f $(ZOV_EXE) zovc$(EXEEXT)
+else
 	ln -sf zov $@
+endif
 
 build/pkg.c: zovc-bootstrap tools/pkg/main.zov $(wildcard lib/std/*.zov)
 	@mkdir -p build
@@ -65,7 +76,7 @@ zovc-bootstrap: $(filter-out src/main.o,$(OBJ)) src/main-bootstrap.o $(TCC_DEP)
 	$(CC) $(CFLAGS) -o $@ $(filter-out src/main.o,$(OBJ)) src/main-bootstrap.o $(LDLIBS)
 
 zov: $(OBJ) build/pkg.o $(TCC_DEP)
-	$(CC) $(CFLAGS) -o $@ $(OBJ) build/pkg.o $(LDLIBS)
+	$(CC) $(CFLAGS) -o $(ZOV_EXE) $(OBJ) build/pkg.o $(LDLIBS)
 
 src/%.o: src/%.c include/common.h include/token.h include/ast.h include/diag.h include/frontend.h $(TCC_DEP)
 	$(CC) $(CFLAGS) -c -o $@ $<
@@ -110,8 +121,12 @@ DISTDIR ?= dist
 # Install one toolchain binary and compatibility command names.
 install: zov zovc
 	install -d "$(BINDIR)" "$(STDLIBDIR)" "$(RUNTIMEDIR)"
-	install -m 755 zov "$(BINDIR)/zov"
+	install -m 755 $(ZOV_EXE) "$(BINDIR)/zov$(EXEEXT)"
+ifeq ($(OS),Windows_NT)
+	cp -f $(ZOV_EXE) "$(BINDIR)/zovc$(EXEEXT)"
+else
 	ln -sf zov "$(BINDIR)/zovc"
+endif
 	@if [ "$$(readlink "$(BINDIR)/sklad")" = zov ]; then rm "$(BINDIR)/sklad"; fi
 	cp -R lib/std/. "$(STDLIBDIR)/"
 	cp -R runtime/. "$(RUNTIMEDIR)/"

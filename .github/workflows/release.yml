@@ -34,6 +34,8 @@ jobs:
             os: macos-latest
           - target: macos-x86_64
             os: macos-15-intel
+          - target: windows-x86_64
+            os: windows-latest
     steps:
       - name: Checkout tagged source
         uses: actions/checkout@v4
@@ -41,13 +43,40 @@ jobs:
           ref: ${{ github.event.inputs.tag || github.ref }}
           submodules: recursive
 
+      - name: Setup MSYS2 and MinGW-w64
+        if: matrix.target == 'windows-x86_64'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: mingw64
+          update: true
+          install: mingw-w64-x86_64-gcc make tar gzip coreutils gawk grep sed findutils bash
+
       - name: Build and package
+        if: matrix.target != 'windows-x86_64'
         run: |
           make
           make dist TARGET=${{ matrix.target }}
 
+      - name: Build and package (Windows)
+        if: matrix.target == 'windows-x86_64'
+        shell: msys2 {0}
+        env:
+          CC: x86_64-w64-mingw32-gcc
+          ZOV_CC: x86_64-w64-mingw32-gcc
+        run: |
+          make
+          make dist TARGET=windows-x86_64
+
       - name: Verify archive installation and hello world
+        if: matrix.target != 'windows-x86_64'
         run: bash tools/check-release-install.sh "${{ matrix.target }}" dist "$RUNNER_TEMP/zov-install-check"
+
+      - name: Verify archive installation and hello world (Windows)
+        if: matrix.target == 'windows-x86_64'
+        shell: msys2 {0}
+        env:
+          ZOV_CC: x86_64-w64-mingw32-gcc
+        run: bash tools/check-release-install.sh windows-x86_64 dist "$RUNNER_TEMP/zov-install-check"
 
       - name: Upload dist artifacts
         uses: actions/upload-artifact@v4

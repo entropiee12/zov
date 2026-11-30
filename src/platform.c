@@ -34,6 +34,10 @@
 #include <sys/stat.h>
 #include <stdlib.h>
 #endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#include <string.h>
+#endif
 
 ssize_t zov_executable_path(char *buf, size_t cap)
 {
@@ -45,6 +49,11 @@ ssize_t zov_executable_path(char *buf, size_t cap)
         return -1;
     buf[n] = '\0';
     return (ssize_t)n;
+#elif defined(__APPLE__)
+    uint32_t size = (uint32_t)cap;
+    if (_NSGetExecutablePath(buf, &size) != 0)
+        return -1;
+    return (ssize_t)strlen(buf);
 #else
     ssize_t n = readlink("/proc/self/exe", buf, cap - 1);
     if (n >= 0)
