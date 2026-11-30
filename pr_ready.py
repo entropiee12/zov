@@ -8,6 +8,7 @@ packages; the normal Makefile may build the checked-out TinyCC submodule.
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,42 @@ ROOT = Path(__file__).resolve().parent
 def run(*args, env=None):
     print("\n+", " ".join(map(str, args)), flush=True)
     return subprocess.run(args, cwd=ROOT, env=env, check=False).returncode == 0
+
+
+# Assemble the home prefixes so this source does not match its own rule.
+HOME_PATH = re.compile(
+    r"(?<![A-Za-z0-9_./\\])(?:"
+    + "/" + r"(?:home|Users)/[^/\s'\"`<>]+"
+    + "|" + "/" + r"root/"
+    + r"|[A-Za-z]:[/\\]+(?:Users|Documents and Settings)[/\\]+[^/\\\s'\"`<>]+"
+    + r")",
+    re.IGNORECASE,
+)
+
+
+def check_local_paths():
+    files = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--exclude-standard"],
+        cwd=ROOT, capture_output=True, check=True,
+    ).stdout
+    found = False
+    for name in sorted(set(files.split(b"\0")) - {b""}):
+        relative = os.fsdecode(name)
+        path = ROOT / relative
+        if path.is_symlink():
+            lines = [os.readlink(path)]
+        elif path.is_file():
+            data = path.read_bytes()
+            if b"\0" in data:
+                continue
+            lines = data.decode("utf-8", errors="replace").splitlines()
+        else:
+            continue
+        for number, line in enumerate(lines, 1):
+            if HOME_PATH.search(line):
+                print(f"{relative}:{number}: hardcoded home directory path", file=sys.stderr)
+                found = True
+    return not found
 
 
 def main():
@@ -40,6 +77,15 @@ def main():
 
     if (ROOT / ".git").exists() and not run("git", "diff", "--check"):
         failures.append("git diff --check")
+    if (ROOT / ".git").exists():
+        try:
+            if not check_local_paths():
+                return 1
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"FAIL: could not scan tracked files: {error}", file=sys.stderr)
+            return 1
+    else:
+        print("Skipping tracked file path checks outside a Git checkout.")
     if not run(*make_args, "all"):
         failures.append("build")
         print("FAIL: build; cannot run binary checks", file=sys.stderr)
@@ -66,8 +112,8 @@ def main():
                 try:
                     with tarfile.open(archives[0], "r:gz") as archive:
                         members = {m.name.lstrip("./"): m for m in archive.getmembers()}
-                        for name in ("bin/zov", "bin/zovc", "share/licenses/zov/LICENSE",
-                                     "share/licenses/zov/BSD-2-Clause.txt"):
+                        for name in ("bin/zov", "bin/zovc", "share/licenses/zov/LICENSE_GPLv3",
+                                     "share/licenses/zov/LICENSE_BSD-2"):
                             if name not in members:
                                 failures.append(f"archive missing {name}")
                         alias = members.get("bin/zovc")

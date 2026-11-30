@@ -8,7 +8,7 @@ Zov is **experimental and not yet recommended for production services**. Version
 
 A stable release may be described as production-ready only after every applicable item below is complete and the evidence is recorded for the exact release commit.
 
-- [ ] **Language contract:** a versioned specification defines supported syntax, types, ownership and borrow rules, ABI, target behavior, and compatibility policy.
+- [ ] **Language contract:** a versioned specification defines supported syntax, types, ownership and borrow rules, ABI, target behavior, and compatibility policy. (Draft in progress: [`docs/spec.md`](spec.md), spec v0.1 — ABI and normative borrow rules are not yet specified.)
 - [ ] **Compiler correctness:** an independent review of the frontend, type/borrow checks, and C99 code generation has resolved soundness findings; known limitations are public.
 - [ ] **Regression coverage:** each supported language feature and known bug has a focused regression case; negative tests check diagnostics as well as rejection.
 - [ ] **Runtime and library:** safety assumptions, allocation and I/O failures, resource cleanup, platform requirements, and unsupported behavior are documented and reviewed.
