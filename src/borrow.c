@@ -1984,9 +1984,20 @@ static void note_use_range(Borrow *b, Stmt *s)
         note_use_stmt(b, s->u.forr.body->stmts.items[i]);
 }
 
+/* The borrow checker restores its entry snapshot after a loop. Until
+ * cleanup has per-edge loop facts, never carry an outer binding's cleanup
+ * proof across a loop. New owners declared inside the body can still
+ * qualify at that body's fallthrough. */
+static void invalidate_loop_cleanup(Borrow *b)
+{
+    for (size_t i = 0; i < b->vars.len; i++)
+        b->vars.items[i].cleanup_proven_origin = 0;
+}
+
 static int b_foreach(Borrow *b, Stmt *s)
 {
     tick(b);
+    invalidate_loop_cleanup(b);
     bx_expr(b, s->u.foreach.iter);
     /* the container is shared-borrowed for the whole loop lifetime */
     const char *root = resolve_root(b, s->u.foreach.iter);
@@ -2027,6 +2038,7 @@ static int b_foreach(Borrow *b, Stmt *s)
 static int b_range(Borrow *b, Stmt *s)
 {
     tick(b);
+    invalidate_loop_cleanup(b);
     bx_expr(b, s->u.forr.start);
     bx_expr(b, s->u.forr.end);
     size_t nvars = b->vars.len;
@@ -2173,6 +2185,7 @@ static int b_stmt(Borrow *b, Stmt *s)
         return outs[0].diverged && outs[1].diverged;
     }
     case ST_WHILE: {
+        invalidate_loop_cleanup(b);
         bx_expr(b, s->u.whilee.cond);
         size_t nvars = b->vars.len;
         BVar *base = nvars ? malloc(nvars * sizeof(BVar)) : NULL;
