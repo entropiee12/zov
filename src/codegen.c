@@ -1541,15 +1541,17 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
         if (e->u.orelse.jump) {
             Stmt *j = e->u.orelse.jump;
             if (j->kind == ST_RETURN) {
-                emit_defers_to_pre(cg, 0);
-                buf_puts(cg->pre, "return ");
-                if (j->u.ret) {
-                    Buf rv = {0};
-                    emit_expr_into(cg, j->u.ret, &rv, 0);
-                    buf_append(cg->pre, &rv);
-                    free(rv.data);
-                }
-                buf_puts(cg->pre, ";\n");
+                Buf *saved_cur = cg->cur;
+                Buf *saved_pre = cg->pre;
+                int saved_terminated = cg->terminated;
+                Buf local_pre = {0};
+                cg->cur = saved_pre;
+                cg->pre = &local_pre;
+                emit_stmt(cg, j);
+                cg->cur = saved_cur;
+                cg->pre = saved_pre;
+                cg->terminated = saved_terminated;
+                free(local_pre.data);
             } else if (j->kind == ST_BREAK) {
                 emit_defers_to_pre(
                     cg, cg->loop_marks.items[cg->loop_marks.len - 1]);
