@@ -772,6 +772,30 @@ static int cleanup_proven_initializer(const Expr *expr)
            (expr->builtin_str_ctor == 1 || expr->builtin_str_ctor == 2);
 }
 
+static void collect_cleanup_owners(Borrow *b, size_t base,
+                                   const Stmt ***owners, size_t *count)
+{
+    (*owners) = NULL;
+    (*count) = 0;
+    {
+        for (size_t i = b->vars.len; i > base; --i) {
+            const BVar *v = &b->vars.items[i - 1];
+            if (!v->cleanup_proven_origin || !v->declaration || !v->ty || !ty_is_move(b, v->ty, 0) ||
+                v->ty->kind == TY_MUTREF || v->ty->kind == TY_REF ||
+                v->moved || v->freed || v->maybe_moved || v->maybe_freed ||
+                v->maybe_fields || v->nmoved_fields || v->nfreed_fields ||
+                v->defer_used || v->defer_free)
+                continue;
+            if (!(*owners))
+                (*owners) =
+                    zalloc((i - base) * sizeof(*(*owners)));
+            (*owners)[(*count)++] = v->declaration;
+        }
+    }
+}
+
+static void record_fallback_return(Borrow *b, Expr *e);
+
 static void bx_assign(Borrow *b, Expr *e)
 {    bx_expr(b, e->u.assign.rhs);
     Expr *lhs = e->u.assign.lhs;
@@ -1545,7 +1569,7 @@ static void bx_expr(Borrow *b, Expr *e)
         bx_expr(b, e->u.orelse.lhs);
         bx_expr(b, e->u.orelse.val);
         if (e->u.orelse.jump && e->u.orelse.jump->kind == ST_RETURN)
-            bx_expr(b, e->u.orelse.jump->u.ret);
+            record_fallback_return(b, e);
         return;
     case EX_SLICE: {
         /* slicing takes a shared read of the root for sub's lifetime */
@@ -1569,6 +1593,7 @@ static void bx_expr(Borrow *b, Expr *e)
         return;
     case EX_TRY:
         bx_expr(b, e->u.tryy);
+        collect_cleanup_owners(b, 0, &e->failure_owners, &e->failure_owner_count);
         return;
     case EX_UNWRAP:
         bx_expr(b, e->u.unwrap);
@@ -1736,6 +1761,16 @@ static void restore_branch(Borrow *b, BVar *base, size_t nvars,
     b->loans.len = nloans;
     if (nloans)
         memcpy(b->loans.items, base_loans, nloans * sizeof(Loan));
+}
+
+static void record_fallback_return(Borrow *b, Expr *e)
+{
+    size_t nvars = b->vars.len;
+    BranchOut success = capture_branch(b, nvars);
+    bx_expr(b, e->u.orelse.jump->u.ret);
+    collect_cleanup_owners(b, 0, &e->failure_owners, &e->failure_owner_count);
+    restore_branch(b, success.vars, nvars, success.loans, success.nloans);
+    release_branch(&success);
 }
 
 static int holder_in_base(BVar *base, size_t nvars, const char *holder)
@@ -2243,21 +2278,9 @@ static int b_block(Borrow *b, Block *blk)
     }
     blk->fallthrough_owners = NULL;
     blk->fallthrough_owner_count = 0;
-    if (!diverged) {
-        for (size_t i = b->vars.len; i > base; --i) {
-            const BVar *v = &b->vars.items[i - 1];
-            if (!v->cleanup_proven_origin || !v->declaration || !v->ty || !ty_is_move(b, v->ty, 0) ||
-                v->ty->kind == TY_MUTREF || v->ty->kind == TY_REF ||
-                v->moved || v->freed || v->maybe_moved || v->maybe_freed ||
-                v->maybe_fields || v->nmoved_fields || v->nfreed_fields ||
-                v->defer_used || v->defer_free)
-                continue;
-            if (!blk->fallthrough_owners)
-                blk->fallthrough_owners =
-                    zalloc((i - base) * sizeof(*blk->fallthrough_owners));
-            blk->fallthrough_owners[blk->fallthrough_owner_count++] = v->declaration;
-        }
-    }
+    if (!diverged)
+        collect_cleanup_owners(b, base, &blk->fallthrough_owners,
+                               &blk->fallthrough_owner_count);
     return diverged;
 }
 
