@@ -24,6 +24,12 @@ export ZOVC
 PATH="$ROOT:$PATH"
 export PATH
 
+# The red-zone switch is x86-64-only; other host architectures reject it.
+CC_ARCH_FLAGS=
+case "$(uname -m)" in
+    x86_64|amd64) CC_ARCH_FLAGS="-mno-red-zone" ;;
+esac
+
 TMP=${ZOV_TEST_TMP:-${TMPDIR:-/tmp}/zov-tests.$$}
 case $TMP in
     /|'') echo "FAIL: refusing unsafe test temp directory '$TMP'" >&2; exit 1 ;;
@@ -682,7 +688,7 @@ run_freestanding() {
     pass "16_freestanding emit"
 
     run_limited "$TMP/fscc.out" "$TMP/fscc.err" \
-        cc -ffreestanding -nostdlib -mno-red-zone -fno-pie -std=c99 \
+        cc -ffreestanding -nostdlib $CC_ARCH_FLAGS -fno-pie -std=c99 \
         -pedantic-errors -Wall -Wextra -Werror -c "$TMP/fs.c" -o "$TMP/fs.o"
     status=$?
     if [ "$status" -ne 0 ]; then
@@ -746,7 +752,7 @@ run_freestanding() {
             return
         fi
         if ! run_limited "$TMP/$fs_case.cc.out" "$TMP/$fs_case.cc.err" \
-            cc -ffreestanding -nostdlib -mno-red-zone -fno-pie -std=c99 \
+            cc -ffreestanding -nostdlib $CC_ARCH_FLAGS -fno-pie -std=c99 \
             -pedantic-errors -Wall -Wextra -Werror -c "$TMP/$fs_case.c" \
             -o "$TMP/$fs_case.o"; then
             fail "freestanding $fs_case object compile"
