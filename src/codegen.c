@@ -122,6 +122,7 @@ typedef struct CG {
     Buf *pre;   /* active prelude target */
     DA(DeferEntry) defers;
     DA(CleanupSlot) cleanup_slots;
+    int needs_cleanup_rearm;
     DA(CleanupScope) cleanup_scopes;
     DA(size_t) loop_cleanup_marks;
     DA(int) loop_ids;      /* label id per active loop */
@@ -1116,9 +1117,8 @@ static void emit_call_args(CG *cg, Expr *e, int extern_cstr)
     free(texts);
 }
 
-static int cleanup_flag(CG *cg, const Expr *expr)
+static int cleanup_flag(CG *cg, const Stmt *owner)
 {
-    const Stmt *owner = expr->cleanup_consumed;
     if (owner && owner->cleanup_conditional)
         for (size_t i = cg->cleanup_slots.len; i > 0; --i)
             if (cg->cleanup_slots.items[i - 1].declaration == owner)
@@ -1161,7 +1161,7 @@ static void emit_call(CG *cg, Expr *e)
         if (e->builtin_str_method == 1) {
             cg->needs_string_init = 1;
             cg->needs_string_free = 1;
-            int flag = cleanup_flag(cg, recv);
+            int flag = cleanup_flag(cg, recv->cleanup_consumed);
             if (flag >= 0)
                 buf_printf(cg->cur, "(zov_live_%d = 0, ", flag);
             buf_puts(cg->cur, "zov_string_free(&(");
@@ -1250,7 +1250,7 @@ static void emit_call(CG *cg, Expr *e)
             buf_puts(&*cg->cur, "((void)0)");
             return;
         }
-        int flag = cleanup_flag(cg, arg);
+        int flag = cleanup_flag(cg, arg->cleanup_consumed);
         if (flag >= 0)
             buf_printf(cg->cur, "(zov_live_%d = 0, ", flag);
         buf_printf(cg->cur, "%s(&(", drop_fn_name(cg, t));
@@ -1310,7 +1310,7 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
         buf_puts(b, "NULL");
         break;
     case EX_IDENT: {
-        int flag = cleanup_flag(cg, e);
+        int flag = cleanup_flag(cg, e->cleanup_consumed);
         if (flag >= 0)
             buf_printf(b, "(zov_live_%d = 0, %s)", flag, mangle_local(e->u.ident));
         else
@@ -1348,6 +1348,11 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
             buf_puts(b, ")");
             break;
         }
+        int flag = cleanup_flag(cg, e->cleanup_reinitialized);
+        if (flag >= 0) {
+            cg->needs_cleanup_rearm = 1;
+            buf_printf(b, "zov_rearm_string(&zov_live_%d, (", flag);
+        }
         if (e->assign_destroy && e->u.assign.lhs->type
             && type_needs_drop(cg, e->u.assign.lhs->type, 0)) {
             buf_printf(b, "%s(&(",
@@ -1356,11 +1361,13 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
             buf_puts(b, "), ");
             emit_expr(cg, e->u.assign.rhs, 0);
             buf_puts(b, ")");
-            break;
+        } else {
+            emit_expr(cg, e->u.assign.lhs, 0);
+            buf_puts(b, " = ");
+            emit_expr(cg, e->u.assign.rhs, 0);
         }
-        emit_expr(cg, e->u.assign.lhs, 0);
-        buf_puts(b, " = ");
-        emit_expr(cg, e->u.assign.rhs, 0);
+        if (flag >= 0)
+            buf_puts(b, "))");
         break;
     }
     case EX_BINARY: {
@@ -3388,6 +3395,12 @@ char *codegen_generate_mode(Program *prog, int test_mode)
     /* after prototypes: drop helpers may call a type's free() method */
     emit_drop_defs(cg, &out);
     emit_assign_defs(cg, &out);
+    if (cg->needs_cleanup_rearm)
+        buf_puts(&out,
+                 "static zov_type_String zov_rearm_string(int *live, zov_type_String value) {\n"
+                 "    *live = 1;\n"
+                 "    return value;\n"
+                 "}\n");
     buf_puts(&out, cg->body.data);
     char *result = malloc(out.len + 1);
     if (!result)

@@ -179,6 +179,7 @@ typedef struct Expr {
     const struct Stmt **failure_owners;
     size_t failure_owner_count;
     const struct Stmt *cleanup_consumed;
+    const struct Stmt *cleanup_reinitialized;
     int builtin_drop;      /* EX_CALL to std::mem::drop: explicit destruction */
 } Expr;
 

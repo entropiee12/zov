@@ -807,7 +807,8 @@ static void collect_cleanup_owners(Borrow *b, size_t base,
 static void record_fallback_return(Borrow *b, Expr *e);
 
 static void bx_assign(Borrow *b, Expr *e)
-{    bx_expr(b, e->u.assign.rhs);
+{
+    bx_expr(b, e->u.assign.rhs);
     Expr *lhs = e->u.assign.lhs;
     const char *cleanup_root = resolve_root(b, lhs);
     BVar *cleanup_var = cleanup_root ? var_find(b, cleanup_root) : NULL;
@@ -838,6 +839,11 @@ static void bx_assign(Borrow *b, Expr *e)
          * destroy and the assignment reinitializes it. */
         if (!bv->moved && !bv->freed && ty_is_move(b, bv->ty, 0))
             e->assign_destroy = 1;
+        if (bv->declaration && !bv->declaration->cleanup_address_taken &&
+            !e->comp_op && cleanup_proven_initializer(e->u.assign.rhs)) {
+            bv->cleanup_proven_origin = 1;
+            e->cleanup_reinitialized = bv->declaration;
+        }
         bv->moved = 0; /* fresh value: MOVED -> OWNED reinitialization */
         bv->freed = 0;
         bv->maybe_moved = 0;
