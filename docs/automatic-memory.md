@@ -18,6 +18,22 @@ The first implementation preserves existing storage choices and allocator failur
 - Initially reject mixed initialization at a join where the existing checker cannot prove a single state. Add runtime cleanup flags only when the compiler can update them correctly on every relevant edge. Preserve restrictions on moving indexed elements and on ending ownership while loans are active.
 - Aborts and traps do not unwind. Freestanding cleanup uses only supported operations and explicit platform hooks. Reject owning constructs that require unavailable runtime support.
 
+## Consuming free methods
+
+Keep existing by-value free methods as the type's custom destructor. Explicit free calls, mem::drop, overwrite destruction, and automatic scope cleanup use the same ownership rules. A deferred consuming free reserves the place under the existing borrow checker rules. When the defer runs it consumes the owner, so the subsequent automatic cleanup skips that place.
+
+A custom destructor receives the intact value exactly once. Its receiver is exempt from implicit cleanup in that invocation, including cleanup of its fields. The method body remains responsible for releasing or transferring what it owns, and it must not dispatch destruction back to the same receiver. Other local owners in the method receive normal automatic cleanup. A field move that would leave a custom destructor with a partial receiver is rejected until the type can be made intact again under a supported rule. Plain aggregates without a custom destructor can eventually clean up their remaining initialized fields independently.
+
+## Acceptance examples
+
+| Scenario | Expected behavior |
+| --- | --- |
+| Outer defer, inner defer, and an owner in each scope | Inner defer, inner owner, outer defer, outer owner |
+| Return or orelse return whose operand has a side effect | Operand evaluated once before cleanup, then the saved value is returned |
+| Deferred consuming free and automatic cleanup for the same owner | The method runs once at the defer, and automatic cleanup skips the owner |
+| A custom free method owns a receiver and creates a separate local owner | The method handles its receiver, and the local owner receives normal cleanup |
+| Move an owned field out of a value requiring an intact destructor receiver | Reject the move in the initial implementation |
+
 ## Implementation order
 
 1. Define backend-independent cleanup actions from checked ownership state. Handle definitely live whole owners and explicit consuming operations first. Reuse existing destruction helpers.
