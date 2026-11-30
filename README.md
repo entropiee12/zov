@@ -40,7 +40,8 @@ zov hello.zov -o hello
 - [Releases](https://github.com/entropiee12/zov/releases)
 - [Issues](https://github.com/entropiee12/zov/issues)
 
-Zov is experimental. Passing CI and human review do not prove compiler soundness or make it suitable for production workloads. See the [AI usage and authorship note](https://entropiee12.github.io/zov-docs/about/ai-usage/) for how the project is designed, implemented, and reviewed.
+- **Status** — Experimental. CI and review do not establish production readiness.
+- **Authorship** — [AI usage and authorship](https://entropiee12.github.io/zov-docs/about/ai-usage/)
+- **License** — GPLv3 for the compiler and embedded package manager. See the [licensing guide](docs/licensing.md) for other components.
 
-
-The compiler and embedded package manager are distributed under GPLv3. See the [licensing guide](docs/licensing.md) for the standard library, runtime, TinyCC, and release source archives.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and pull request standards.
