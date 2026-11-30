@@ -6,7 +6,7 @@ Read the [README](README.md) for setup and repository-specific commands. Create 
 
 Run `make test`. Follow the CI workflow for sanitizer and packaging checks when those paths change.
 
-Before opening or updating a pull request, run `python3 /path/to/zov/pr_ready.py` from a Zov compiler checkout. Use this repository’s pinned compiler for its own checks. If the pin predates the shared script, run the script on the current compiler checkout and record both revisions.
+Before opening or updating a pull request, run `./pr_ready.py` from the repository root. It checks tracked files for hardcoded home directory paths before building and testing.
 
 ## Pull request standard
 
