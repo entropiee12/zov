@@ -175,7 +175,7 @@ typedef struct Expr {
     Type *hash_ty;         /* EX_CALL to hash_val[T](): the key type */
     int builtin_env_kind;  /* 1 argscount, 2 argat, 3 env_has, 4 env_get */
     int str_raw_builtin;   /* zov_str_from_raw(ptr, len) -> str */
-    /* Analysis-only candidates on propagation out of the function. */
+    /* Analysis-only candidates on an orelse jump or try failure. */
     const struct Stmt **failure_owners;
     size_t failure_owner_count;
     int builtin_drop;      /* EX_CALL to std::mem::drop: explicit destruction */

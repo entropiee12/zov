@@ -64,6 +64,7 @@ typedef struct Borrow {
     DA(BVar) vars;
     DA(Loan) loans;
     int pos;
+    size_t cleanup_loop_base;
     int read_only; /* String operands of concat/print are borrowed, not moved */
     DA(struct UseRec) uses; /* pre-scanned last-use position per name */
 } Borrow;
@@ -1568,8 +1569,13 @@ static void bx_expr(Borrow *b, Expr *e)
     case EX_ORELSE:
         bx_expr(b, e->u.orelse.lhs);
         bx_expr(b, e->u.orelse.val);
-        if (e->u.orelse.jump && e->u.orelse.jump->kind == ST_RETURN)
-            record_fallback_return(b, e);
+        if (e->u.orelse.jump) {
+            if (e->u.orelse.jump->kind == ST_RETURN)
+                record_fallback_return(b, e);
+            else
+                collect_cleanup_owners(b, b->cleanup_loop_base,
+                                       &e->failure_owners, &e->failure_owner_count);
+        }
         return;
     case EX_SLICE: {
         /* slicing takes a shared read of the root for sub's lifetime */
@@ -2052,7 +2058,10 @@ static int b_foreach(Borrow *b, Stmt *s)
     for (size_t i = 0; i < nvars; i++)
         base[i] = b->vars.items[i];
     var_add(b, s->u.foreach.name, s->u.foreach.ty, 0);
+    size_t saved_loop_base = b->cleanup_loop_base;
+    b->cleanup_loop_base = nvars;
     b_block(b, s->u.foreach.body);
+    b->cleanup_loop_base = saved_loop_base;
     keep_outer_loans(b, base, nvars);
     for (size_t i = 0; i < nvars && i < b->vars.len; i++)
         if (!base[i].moved && b->vars.items[i].moved)
@@ -2081,7 +2090,10 @@ static int b_range(Borrow *b, Stmt *s)
     for (size_t i = 0; i < nvars; i++)
         base[i] = b->vars.items[i];
     var_add(b, s->u.forr.name, s->u.forr.ty, 0);
+    size_t saved_loop_base = b->cleanup_loop_base;
+    b->cleanup_loop_base = nvars;
     b_block(b, s->u.forr.body);
+    b->cleanup_loop_base = saved_loop_base;
     keep_outer_loans(b, base, nvars);
     for (size_t i = 0; i < nvars && i < b->vars.len; i++)
         if (!base[i].moved && b->vars.items[i].moved)
@@ -2226,7 +2238,10 @@ static int b_stmt(Borrow *b, Stmt *s)
         BVar *base = nvars ? malloc(nvars * sizeof(BVar)) : NULL;
         for (size_t i = 0; i < nvars; i++)
             base[i] = b->vars.items[i];
+        size_t saved_loop_base = b->cleanup_loop_base;
+        b->cleanup_loop_base = nvars;
         b_block(b, s->u.whilee.body);
+        b->cleanup_loop_base = saved_loop_base;
         keep_outer_loans(b, base, nvars);
         /* moving inside a loop without reinitialization poisons the
          * next iteration */
