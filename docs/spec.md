@@ -390,25 +390,27 @@ right-associative and sits below every binary operator.
   `tests/neg/44_unsigned_literal_overflow.zov`).
 - **`as` casts.** `expr as T` converts between integer widths and between
   floats and integers, and between pointer spellings (`(&n) as *List`).
-  Conversions between representable values (e.g. `u8 as u64`) are well
-  defined. Narrowing casts are not range-checked at run time; their exact
-  truncation rule is listed in §16 as remaining formalization work.
+  The observed (now normative) rules on the 0.9.0 backend:
+  - integer narrowing wraps modulo 2^N (`260 as u8` is `4`);
+  - signed-to-wider-unsigned keeps the bit pattern (`-1 as u64` is
+    `18446744073709551615`);
+  - float-to-integer truncates toward zero (`3.9 as i32` is `3`);
+  - widening and same-width casts are exact.
 - **Arithmetic.** `+ - * / %` emit the C99 operator directly; only `/` and
   `%` trap (on a zero divisor, `E1003`). Unsigned wraparound is defined
-  (§8); signed overflow follows the C99 platform and is not trapped.
+  (§8). Signed overflow is not trapped; on current platforms it wraps
+  (`2147483647 + 1` yields `-2147483648`), matching the C99 platform
+  behavior — implementations that would trap must keep this documented.
 
 ## 16. Formalization status
 
 Not yet specified, tracked for future spec revisions:
 
-1. Narrowing-cast truncation rule and signed-overflow wrapping rule in
-   normative form (§15 states what traps and what follows C, but the exact
-   conversion semantics per width are not pinned).
-2. Guaranteed byte-exact struct layout across compilers (§8 defers to the
+1. Guaranteed byte-exact struct layout across compilers (§8 defers to the
    platform C ABI).
-3. An automated grammar check (the §14 EBNF is machine-derived and
+2. An automated grammar check (the §14 EBNF is machine-derived and
    corpus-checked, but not mechanically verified against the parser).
-4. Manual-only ownership claims that no negative test pins yet — notably
+3. Manual-only ownership claims that no negative test pins yet — notably
    `E0515` (deferred cleanup pins against moves) — must be test-pinned
    before entering the normative rules.
-5. Concurrency (none exists in 0.9.0).
+4. Concurrency (none exists in 0.9.0).
