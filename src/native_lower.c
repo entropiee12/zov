@@ -1,0 +1,209 @@
+#include "native_lower.h"
+
+typedef DA(NirBlock) BlockList;
+typedef DA(NirInstruction) InstructionList;
+
+typedef struct {
+    const Program *program;
+    const Decl *function;
+    NirLowerError *error;
+    BlockList blocks;
+} Lower;
+
+static bool reject(Lower *lower, Span span, const char *message)
+{
+    if (lower->error)
+        *lower->error = (NirLowerError){span, message};
+    return false;
+}
+
+static bool is_i32(const Type *type)
+{
+    return type && type->kind == TY_I32;
+}
+
+/* Return a value only when every intermediate operation fits in i32. */
+static bool constant_i32(const Expr *expr, int32_t *value)
+{
+    if (!expr || !is_i32(expr->type))
+        return false;
+    if (expr->kind == EX_INT && expr->u.ilit.v <= INT32_MAX) {
+        *value = (int32_t)expr->u.ilit.v;
+        return true;
+    }
+    if (expr->kind != EX_BINARY)
+        return false;
+    TokenKind op = expr->u.binary.op;
+    if (op != TK_PLUS && op != TK_MINUS)
+        return false;
+    int32_t lhs, rhs;
+    if (!constant_i32(expr->u.binary.lhs, &lhs) ||
+        !constant_i32(expr->u.binary.rhs, &rhs))
+        return false;
+    int64_t result = op == TK_PLUS ? (int64_t)lhs + rhs : (int64_t)lhs - rhs;
+    if (result < INT32_MIN || result > INT32_MAX)
+        return false;
+    *value = (int32_t)result;
+    return true;
+}
+
+static bool expression(Lower *lower, InstructionList *instructions,
+                       const Expr *expr, NirType type, size_t *value)
+{
+    const Decl *fn = lower->function;
+    NirInstruction ins = {0};
+    if (!expr->type || expr->type->kind != (type == NIR_BOOL ? TY_BOOL : TY_I32))
+        return reject(lower, expr->span, "unsupported native expression type");
+
+    if (type == NIR_BOOL) {
+        if (expr->kind != EX_BINARY ||
+            (expr->u.binary.op != TK_LT && expr->u.binary.op != TK_EQ))
+            return reject(lower, expr->span, "native conditions require an i32 comparison");
+        ins.opcode = expr->u.binary.op == TK_LT ? NIR_LT_I32 : NIR_EQ_I32;
+        ins.arg_count = 2;
+        if (!expression(lower, instructions, expr->u.binary.lhs, NIR_I32, &ins.args[0]) ||
+            !expression(lower, instructions, expr->u.binary.rhs, NIR_I32, &ins.args[1]))
+            return false;
+    } else if (constant_i32(expr, &ins.immediate)) {
+        ins.opcode = NIR_CONST_I32;
+    } else if (expr->kind == EX_IDENT) {
+        for (size_t i = 0; i < fn->u.fn.params.len; ++i)
+            if (zstr_eq(fn->u.fn.params.items[i].name, expr->u.ident)) {
+                *value = i;
+                return true;
+            }
+        return reject(lower, expr->span, "native value must be a function parameter");
+    } else if (expr->kind == EX_CALL) {
+        const Expr *callee = expr->u.call.callee;
+        if (callee->kind != EX_IDENT || expr->method_call || expr->u.call.args.len > NIR_MAX_ARGS)
+            return reject(lower, expr->span, "unsupported native call");
+        size_t index = 0;
+        bool found = false;
+        for (size_t i = 0; i < lower->program->decls.len; ++i) {
+            const Decl *target = lower->program->decls.items[i];
+            if (target->kind != DL_FN)
+                continue;
+            if (zstr_eq(target->u.fn.name, callee->u.ident)) {
+                found = true;
+                break;
+            }
+            ++index;
+        }
+        if (!found)
+            return reject(lower, expr->span, "native calls require a local function");
+        ins.opcode = NIR_CALL;
+        ins.callee = index;
+        ins.arg_count = expr->u.call.args.len;
+        for (size_t i = 0; i < ins.arg_count; ++i)
+            if (!expression(lower, instructions, expr->u.call.args.items[i], NIR_I32, &ins.args[i]))
+                return false;
+    } else {
+        return reject(lower, expr->span, "unsupported native expression or unproven i32 arithmetic");
+    }
+    *value = fn->u.fn.params.len + instructions->len;
+    da_push(instructions, ins);
+    return true;
+}
+
+static bool statement(Lower *lower, const Stmt *stmt, size_t *index);
+
+static bool body(Lower *lower, const Block *block, Span span, size_t *index)
+{
+    if (!block || block->stmts.len != 1)
+        return reject(lower, span, "native blocks require one return or terminal conditional");
+    return statement(lower, block->stmts.items[0], index);
+}
+
+static bool statement(Lower *lower, const Stmt *stmt, size_t *index)
+{
+    if (stmt->kind == ST_BLOCK)
+        return body(lower, stmt->u.block, stmt->span, index);
+
+    NirBlock block = {0};
+    InstructionList instructions = {0};
+    *index = lower->blocks.len;
+    da_push(&lower->blocks, block);
+    if (stmt->kind == ST_RETURN && stmt->u.ret) {
+        block.end.kind = NIR_RETURN;
+        if (!expression(lower, &instructions, stmt->u.ret, NIR_I32, &block.end.value))
+            goto failure;
+    } else if (stmt->kind == ST_IF && stmt->u.iff.else_stmt) {
+        block.end.kind = NIR_BRANCH;
+        if (!expression(lower, &instructions, stmt->u.iff.cond, NIR_BOOL, &block.end.value) ||
+            !body(lower, stmt->u.iff.then_blk, stmt->span, &block.end.next.target) ||
+            !statement(lower, stmt->u.iff.else_stmt, &block.end.otherwise.target))
+            goto failure;
+    } else {
+        reject(lower, stmt->span, "native lowering requires a return or an if with an else");
+        goto failure;
+    }
+    block.instructions = instructions.items;
+    block.instruction_count = instructions.len;
+    lower->blocks.items[*index] = block;
+    return true;
+
+failure:
+    free(instructions.items);
+    return false;
+}
+
+static void free_blocks(const NirBlock *blocks, size_t count)
+{
+    for (size_t i = 0; i < count; ++i)
+        free((void *)blocks[i].instructions);
+    free((void *)blocks);
+}
+
+void nir_lower_free(NirProgram *program)
+{
+    for (size_t i = 0; i < program->function_count; ++i)
+        free_blocks(program->functions[i].blocks, program->functions[i].block_count);
+    free((void *)program->functions);
+    *program = (NirProgram){0};
+}
+
+bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *error)
+{
+    Lower lower = {.program = program, .error = error};
+    DA(NirFunction) functions = {0};
+    *out = (NirProgram){0};
+    if (error)
+        *error = (NirLowerError){0};
+    if (program->freestanding)
+        return reject(&lower, (Span){0}, "native lowering requires hosted mode");
+
+    for (size_t i = 0; i < program->decls.len; ++i) {
+        const Decl *fn = program->decls.items[i];
+        lower.function = fn;
+        if (fn->kind != DL_FN || fn->modname || fn->u.fn.recv ||
+            fn->u.fn.tparams.len || !is_i32(fn->u.fn.ret) ||
+            fn->u.fn.params.len > NIR_MAX_ARGS) {
+            reject(&lower, fn->span, "native lowering requires local i32 functions");
+            goto failure;
+        }
+        for (size_t j = 0; j < fn->u.fn.params.len; ++j)
+            if (!is_i32(fn->u.fn.params.items[j].ty)) {
+                reject(&lower, fn->u.fn.params.items[j].span, "native parameters must be i32");
+                goto failure;
+            }
+        size_t entry;
+        if (!body(&lower, fn->u.fn.body, fn->span, &entry))
+            goto failure;
+        NirFunction function = {fn->u.fn.params.len, lower.blocks.items, lower.blocks.len};
+        da_push(&functions, function);
+        lower.blocks = (BlockList){0};
+    }
+    *out = (NirProgram){functions.items, functions.len};
+    NirError ir_error;
+    if (!nir_verify(out, &ir_error)) {
+        nir_lower_free(out);
+        return reject(&lower, (Span){0}, ir_error.message);
+    }
+    return true;
+
+failure:
+    free_blocks(lower.blocks.items, lower.blocks.len);
+    *out = (NirProgram){functions.items, functions.len};
+    nir_lower_free(out);
+    return false;
+}
