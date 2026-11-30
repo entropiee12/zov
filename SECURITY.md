@@ -1,13 +1,25 @@
-# Security policy
+# Zov security policy
 
-## Supported versions
+If you think you’ve found a vulnerability in the Zov compiler or its embedded package manager, [report it privately on GitHub](https://github.com/entropiee12/zov/security/advisories/new). You can report a suspected issue even if you’re unsure of its impact.
 
-Report issues that affect the latest stable Zov compiler or the current development branch. Include the affected release or commit and whether a current build reproduces the issue, if you have checked.
+## Versions to report
 
-## Reporting a vulnerability
+| Version | What to include |
+| --- | --- |
+| Latest stable release | The release tag and how you installed it |
+| Current development branch | The commit SHA and how you built it |
 
-Use GitHub’s [private vulnerability reporting form](https://github.com/entropiee12/zov/security/advisories/new). Keep sensitive details, proof-of-concept inputs, and credentials out of public issues and pull requests. If the form is unavailable, contact the maintainer privately to arrange a reporting channel before sharing details.
+If you found the issue on an older release, include that version and say whether you were able to check a current build.
 
-Include the affected compiler version, platform, command and flags, expected and observed behavior, and the smallest input needed to reproduce the issue. Remove secrets and personal data from logs. If the impact is unclear, describe what you observed so the maintainer can triage it.
+## What to include
 
-Use the public issue tracker for ordinary compiler bugs and feature requests. Coordinate disclosure with the maintainer so a fix or mitigation can be prepared.
+- Your operating system, architecture, Zov version, and C backend if known.
+- The command and flags you used, what you expected, and what happened.
+- A minimal input or relevant logs, if you can share them safely through the private report. Remove credentials and personal data first.
+- The potential impact and any conditions needed to trigger the issue, if known.
+
+If GitHub’s private form is unavailable, contact the maintainer privately to arrange another reporting channel before sending details. Keep sensitive information out of public issues and pull requests.
+
+## Disclosure
+
+Coordinate public disclosure with the maintainer so there’s time to investigate and prepare a fix or mitigation. Use the [public issue tracker](https://github.com/entropiee12/zov/issues) for ordinary bugs and feature requests.
