@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 /*
- * Copyright (c) 2026 foggy (abit-foggy)
+ * Copyright (c) 2026 entropiee and contributors
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
