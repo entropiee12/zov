@@ -522,6 +522,29 @@ run_cleanup_provenance() {
     fi
 }
 
+run_optional_cleanup() {
+    if ! run_limited "$TMP/optional_cleanup_generated.h" "$TMP/optional-cleanup.err" \
+        "$ZOV" --emit-c "$ROOT/tests/64_optional_cleanup.zov"; then
+        fail "optional cleanup (C emission failed)"
+        show_file "$TMP/optional-cleanup.err"
+        return
+    fi
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -I"$TMP" \
+        "$ROOT/tests/optional_cleanup_counts.c" -o "$TMP/optional-cleanup-test" \
+        >"$TMP/optional-cleanup-build.out" 2>"$TMP/optional-cleanup-build.err"; then
+        fail "optional cleanup (build failed)"
+        show_file "$TMP/optional-cleanup-build.err"
+        return
+    fi
+    if run_limited "$TMP/optional-cleanup.out" "$TMP/optional-cleanup.err" \
+        "$TMP/optional-cleanup-test"; then
+        pass "optional cleanup allocation counts"
+    else
+        fail "optional cleanup allocation counts"
+        show_file "$TMP/optional-cleanup.err"
+    fi
+}
+
 run_check() {
     run_limited "$TMP/check.out" "$TMP/check.err" \
         "$ZOV" --check "$ROOT/tests/01_arith.zov"
@@ -2057,6 +2080,7 @@ done
 run_frontend_api
 run_native_ir
 run_cleanup_provenance
+run_optional_cleanup
 run_check
 run_import_diagnostic
 run_diagnostic_registry

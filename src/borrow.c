@@ -40,6 +40,7 @@ typedef struct BVar {
     int maybe_fields; /* a field was moved/freed on only some paths */
     int is_param;
     int defer_used;
+    int defer_cleanup_unknown;
     int defer_free; /* a deferred cleanup calls free() on this binding */
     /* Released owned fields: h.name.free() must poison later h.name uses
      * without poisoning unrelated fields. */
@@ -791,7 +792,7 @@ static void collect_cleanup_owners(Borrow *b, size_t base,
                 v->ty->kind == TY_MUTREF || v->ty->kind == TY_REF ||
                 ((v->moved || v->freed) && !v->maybe_moved && !v->maybe_freed) ||
                 v->maybe_fields || v->nmoved_fields || v->nfreed_fields ||
-                v->defer_used || v->defer_free)
+                v->defer_cleanup_unknown || v->defer_free)
                 continue;
             if (!(*owners))
                 (*owners) =
@@ -805,6 +806,7 @@ static void collect_cleanup_owners(Borrow *b, size_t base,
 }
 
 static void record_fallback_return(Borrow *b, Expr *e);
+static void bx_optional_expr(Borrow *b, Expr *e);
 
 static void bx_assign(Borrow *b, Expr *e)
 {
@@ -1565,7 +1567,10 @@ static void bx_expr(Borrow *b, Expr *e)
         if (stringish)
             b->read_only = 1;
         bx_expr(b, e->u.binary.lhs);
-        bx_expr(b, e->u.binary.rhs);
+        if (e->u.binary.op == TK_ANDAND || e->u.binary.op == TK_OROR)
+            bx_optional_expr(b, e->u.binary.rhs);
+        else
+            bx_expr(b, e->u.binary.rhs);
         b->read_only = prev;
         return;
     }
@@ -1585,7 +1590,7 @@ static void bx_expr(Borrow *b, Expr *e)
         return;
     case EX_ORELSE:
         bx_expr(b, e->u.orelse.lhs);
-        bx_expr(b, e->u.orelse.val);
+        bx_optional_expr(b, e->u.orelse.val);
         if (e->u.orelse.jump) {
             if (e->u.orelse.jump->kind == ST_RETURN)
                 record_fallback_return(b, e);
@@ -1659,27 +1664,34 @@ static void check_return_escape(Borrow *b, Expr *raw)
 static int b_block(Borrow *b, Block *blk);
 static int b_stmt(Borrow *b, Stmt *s);
 
-static void scan_defer_idents(Borrow *b, Expr *e)
+static void scan_defer_expr(Borrow *b, Expr *e, int reads_only)
 {
     if (!e)
         return;
     switch (e->kind) {
     case EX_IDENT: {
         BVar *bv = var_find(b, e->u.ident);
-        if (bv)
+        if (bv) {
             bv->defer_used = 1;
+            if (!reads_only)
+                bv->defer_cleanup_unknown = 1;
+        }
         return;
     }
-    case EX_UNARY: scan_defer_idents(b, e->u.unary.e); return;
-    case EX_DEREF: scan_defer_idents(b, e->u.deref); return;
-    case EX_FIELD: scan_defer_idents(b, e->u.field.base); return;
-    case EX_BINARY:
-        scan_defer_idents(b, e->u.binary.lhs);
-        scan_defer_idents(b, e->u.binary.rhs);
+    case EX_UNARY: scan_defer_expr(b, e->u.unary.e, 0); return;
+    case EX_DEREF: scan_defer_expr(b, e->u.deref, 0); return;
+    case EX_FIELD: scan_defer_expr(b, e->u.field.base, 0); return;
+    case EX_BINARY: {
+        TokenKind op = e->u.binary.op;
+        int compare = op == TK_EQ || op == TK_NEQ || op == TK_LT ||
+                      op == TK_LE || op == TK_GT || op == TK_GE;
+        scan_defer_expr(b, e->u.binary.lhs, compare);
+        scan_defer_expr(b, e->u.binary.rhs, compare);
         return;
+    }
     case EX_ASSIGN:
-        scan_defer_idents(b, e->u.assign.lhs);
-        scan_defer_idents(b, e->u.assign.rhs);
+        scan_defer_expr(b, e->u.assign.lhs, 0);
+        scan_defer_expr(b, e->u.assign.rhs, 0);
         return;
     case EX_CALL:
         if (e->builtin_str_method == 1 && e->str_recv
@@ -1693,15 +1705,24 @@ static void scan_defer_idents(Borrow *b, Expr *e)
                 bv->defer_free = 1;
             }
         }
+        if (e->str_recv)
+            scan_defer_expr(b, e->str_recv,
+                            e->builtin_str_method == 3 ||
+                            (reads_only && e->builtin_str_method == 2));
         for (size_t i = 0; i < e->u.call.args.len; i++)
-            scan_defer_idents(b, e->u.call.args.items[i]);
+            scan_defer_expr(b, e->u.call.args.items[i], 0);
         return;
     case EX_INDEX:
-        scan_defer_idents(b, e->u.index.base);
-        scan_defer_idents(b, e->u.index.index);
+        scan_defer_expr(b, e->u.index.base, 0);
+        scan_defer_expr(b, e->u.index.index, 0);
         return;
     default: return;
     }
+}
+
+static void scan_defer_idents(Borrow *b, Expr *e)
+{
+    scan_defer_expr(b, e, 0);
 }
 
 static void scan_defer_stmt(Borrow *b, Stmt *s);
@@ -1952,6 +1973,7 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
          * the ones that returned early */
         for (size_t oi = 0; oi < nout; oi++) {
             merged.defer_used |= outs[oi].vars[vi].defer_used;
+            merged.defer_cleanup_unknown |= outs[oi].vars[vi].defer_cleanup_unknown;
             merged.defer_free |= outs[oi].vars[vi].defer_free;
             merged.cleanup_proven_origin &= outs[oi].vars[vi].cleanup_proven_origin;
         }
@@ -1962,6 +1984,23 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
         b->vars.items[i] = base[i];
     merge_branch_loans(b, base, nvars, outs, live, nlive);
     free(live);
+}
+
+/* The left operand has already run. Join the skipped and evaluated paths. */
+static void bx_optional_expr(Borrow *b, Expr *e)
+{
+    if (!e)
+        return;
+    size_t nvars = b->vars.len;
+    BranchOut base = capture_branch(b, nvars);
+    BranchOut outs[2];
+    outs[0] = capture_branch(b, nvars);
+    bx_expr(b, e);
+    outs[1] = capture_branch(b, nvars);
+    merge_branches(b, base.vars, nvars, base.nloans, outs, 2);
+    release_branch(&outs[1]);
+    release_branch(&outs[0]);
+    release_branch(&base);
 }
 
 /* Walk one alternative from the current (pre-branch) state. */

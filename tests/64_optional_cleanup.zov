@@ -1,0 +1,42 @@
+export type Missing = !void;
+
+fn consume(s: String) bool = { s.free(); return true; };
+fn consume_int(s: String) i32 = { s.free(); return 1; };
+
+fn maybe(ok: bool) (i32 | Missing) = {
+    if (ok) { return 4; };
+    return Missing;
+};
+
+fn short_path(flag: bool) void = {
+    let s = String::from("and");
+    let _result = flag && consume(s);
+};
+
+fn or_path(flag: bool) void = {
+    let s = String::from("or");
+    let _result = flag || consume(s);
+};
+
+fn fallback(ok: bool) void = {
+    let s = String::from("fallback");
+    let _result = maybe(ok) orelse consume_int(s);
+};
+
+fn defer_cases() void = {
+    let inspected = String::from("deferred");
+    defer assert(inspected == "deferred");
+    let released = String::from("explicit");
+    defer released.free();
+};
+
+export fn main() i32 = {
+    short_path(false);
+    short_path(true);
+    or_path(false);
+    or_path(true);
+    fallback(false);
+    fallback(true);
+    defer_cases();
+    return 0;
+};
