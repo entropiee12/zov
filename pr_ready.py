@@ -112,8 +112,8 @@ def main():
                 try:
                     with tarfile.open(archives[0], "r:gz") as archive:
                         members = {m.name.lstrip("./"): m for m in archive.getmembers()}
-                        for name in ("bin/zov", "bin/zovc", "share/licenses/zov/LICENSE",
-                                     "share/licenses/zov/BSD-2-Clause.txt"):
+                        for name in ("bin/zov", "bin/zovc", "share/licenses/zov/LICENSE_GPLv3",
+                                     "share/licenses/zov/LICENSE_BSD-2"):
                             if name not in members:
                                 failures.append(f"archive missing {name}")
                         alias = members.get("bin/zovc")
