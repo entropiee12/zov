@@ -30,5 +30,5 @@ static void count_free(void *ptr)
 int main(void)
 {
     assert(fixture_main(0, NULL) == 0);
-    assert(allocations == 8 && releases == 8);
+    assert(allocations == 19 && releases == 19);
 }

@@ -30,6 +30,28 @@ fn defer_cases() void = {
     defer released.free();
 };
 
+fn fresh() String = { return String::from("initial"); };
+
+fn join_origins(flag: bool) void = {
+    let mut owner = fresh();
+    if (flag) { owner = String::from("left"); }
+    else { owner = String::from("right"); };
+    assert(owner.len() > 0);
+};
+
+fn join_consumed(first: bool, second: bool) void = {
+    let mut owner = String::from("original");
+    if (first) {
+        if (second) { owner.free(); } else { consume(owner); };
+    } else { owner.free(); };
+    owner = String::from("replacement");
+};
+
+fn deferred_cast() void = {
+    let owner = String::from("cast");
+    defer assert((consume_int(owner) as i64) == 1);
+};
+
 export fn main() i32 = {
     short_path(false);
     short_path(true);
@@ -38,5 +60,11 @@ export fn main() i32 = {
     fallback(false);
     fallback(true);
     defer_cases();
+    join_origins(false);
+    join_origins(true);
+    join_consumed(false, false);
+    join_consumed(true, false);
+    join_consumed(true, true);
+    deferred_cast();
     return 0;
 };

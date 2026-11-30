@@ -1664,6 +1664,8 @@ static void check_return_escape(Borrow *b, Expr *raw)
 static int b_block(Borrow *b, Block *blk);
 static int b_stmt(Borrow *b, Stmt *s);
 
+static void scan_defer_stmt(Borrow *b, Stmt *s);
+
 static void scan_defer_expr(Borrow *b, Expr *e, int reads_only)
 {
     if (!e)
@@ -1716,6 +1718,39 @@ static void scan_defer_expr(Borrow *b, Expr *e, int reads_only)
         scan_defer_expr(b, e->u.index.base, 0);
         scan_defer_expr(b, e->u.index.index, 0);
         return;
+    case EX_CAST: scan_defer_expr(b, e->u.cast.e, 0); return;
+    case EX_TRY: scan_defer_expr(b, e->u.tryy, 0); return;
+    case EX_UNWRAP: scan_defer_expr(b, e->u.unwrap, 0); return;
+    case EX_COERCE: scan_defer_expr(b, e->u.coerce.e, 0); return;
+    case EX_GENERIC: scan_defer_expr(b, e->u.generic.base, 0); return;
+    case EX_SLICE:
+        scan_defer_expr(b, e->u.slice.base, 0);
+        scan_defer_expr(b, e->u.slice.start, 0);
+        scan_defer_expr(b, e->u.slice.end, 0);
+        return;
+    case EX_ORELSE:
+        scan_defer_expr(b, e->u.orelse.lhs, 0);
+        scan_defer_expr(b, e->u.orelse.val, 0);
+        if (e->u.orelse.jump)
+            scan_defer_stmt(b, e->u.orelse.jump);
+        return;
+    case EX_ARR_LIT:
+        for (size_t i = 0; i < e->u.elems.len; i++)
+            scan_defer_expr(b, e->u.elems.items[i], 0);
+        return;
+    case EX_STRUCT_LIT:
+        for (size_t i = 0; i < e->u.stlit.fields.len; i++)
+            scan_defer_expr(b, e->u.stlit.fields.items[i].val, 0);
+        return;
+    case EX_MATCH:
+        scan_defer_expr(b, e->u.match.scrutinee, 0);
+        for (size_t i = 0; i < e->u.match.arms.len; i++) {
+            MatchArm *arm = &e->u.match.arms.items[i];
+            scan_defer_expr(b, arm->val, 0);
+            if (arm->jump)
+                scan_defer_stmt(b, arm->jump);
+        }
+        return;
     default: return;
     }
 }
@@ -1724,8 +1759,6 @@ static void scan_defer_idents(Borrow *b, Expr *e)
 {
     scan_defer_expr(b, e, 0);
 }
-
-static void scan_defer_stmt(Borrow *b, Stmt *s);
 
 static void scan_defer_block(Borrow *b, Block *blk)
 {
@@ -1749,6 +1782,15 @@ static void scan_defer_stmt(Borrow *b, Stmt *s)
             else
                 scan_defer_block(b, s->u.iff.else_stmt->u.block);
         }
+        break;
+    case ST_FOR_RANGE:
+        scan_defer_idents(b, s->u.forr.start);
+        scan_defer_idents(b, s->u.forr.end);
+        scan_defer_block(b, s->u.forr.body);
+        break;
+    case ST_FOR_EACH:
+        scan_defer_idents(b, s->u.foreach.iter);
+        scan_defer_block(b, s->u.foreach.body);
         break;
     case ST_WHILE:
         scan_defer_idents(b, s->u.whilee.cond);
@@ -1896,9 +1938,11 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
         BVar merged = base[vi];
         int nmoved = 0;
         int nfreed = 0;
+        int nconsumed = 0;
         int conditional = 0;
         for (size_t oi = 0; oi < nlive; oi++) {
             BVar *v = &outs[live[oi]].vars[vi];
+            nconsumed += (v->moved || v->freed) ? 1 : 0;
             conditional |= v->maybe_moved || v->maybe_freed;
             nmoved += v->moved ? 1 : 0;
             nfreed += v->freed ? 1 : 0;
@@ -1926,8 +1970,10 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
             merged.maybe_freed = (nfreed > 0 && nfreed < (int)nlive);
             /* different branches can move vs free the same value: both
              * leave it uninitialized, so overwrite is still safe */
-            if (!conditional && nmoved > 0 && nfreed > 0 && nmoved + nfreed == (int)nlive)
+            if (!conditional && nconsumed == (int)nlive) {
                 merged.maybe_moved = 0;
+                merged.maybe_freed = 0;
+            }
             clear_moved_fields(&merged);
             clear_freed_fields(&merged);
             merged.maybe_fields = 0;
@@ -1969,13 +2015,13 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
                 }
             }
         }
-        /* deferred cleanup registration executes on every path, including
-         * the ones that returned early */
-        for (size_t oi = 0; oi < nout; oi++) {
-            merged.defer_used |= outs[oi].vars[vi].defer_used;
-            merged.defer_cleanup_unknown |= outs[oi].vars[vi].defer_cleanup_unknown;
-            merged.defer_free |= outs[oi].vars[vi].defer_free;
-            merged.cleanup_proven_origin &= outs[oi].vars[vi].cleanup_proven_origin;
+        merged.cleanup_proven_origin = 1;
+        for (size_t oi = 0; oi < nlive; oi++) {
+            BVar *v = &outs[live[oi]].vars[vi];
+            merged.defer_used |= v->defer_used;
+            merged.defer_cleanup_unknown |= v->defer_cleanup_unknown;
+            merged.defer_free |= v->defer_free;
+            merged.cleanup_proven_origin &= v->cleanup_proven_origin;
         }
         base[vi] = merged;
     }
