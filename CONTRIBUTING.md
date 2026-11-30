@@ -6,7 +6,7 @@ Read the [README](README.md) for setup and repository-specific commands. Create 
 
 Run `make test`. Follow the CI workflow for sanitizer and packaging checks when those paths change.
 
-Before opening or updating a pull request, run `./pr_ready.py` from the repository root. It checks tracked files for hardcoded home directory paths before building and testing.
+Before opening or updating a pull request, run `./pr_ready.py` from the repository root.
 
 ## Pull request standard
 
