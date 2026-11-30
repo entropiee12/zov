@@ -48,6 +48,12 @@ test -f "$prefix/lib/std/io.zov"
 test -f "$prefix/include/runtime/zov_rt.h"
 test -f "$prefix/share/licenses/zov/LICENSE_GPLv3"
 test -f "$prefix/share/licenses/zov/LICENSE_BSD-2"
+case "$target" in
+    linux-*)
+        test -f "$prefix/lib/zov/tinycc/libtcc1.a"
+        test -f "$prefix/lib/zov/tinycc/include/stddef.h"
+        ;;
+esac
 
 # Exercise the installed commands without inheriting a developer's Zov setup.
 run_clean() {
