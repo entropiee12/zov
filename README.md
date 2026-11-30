@@ -2,7 +2,8 @@
 
 [![CI](https://github.com/entropiee12/zov/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/entropiee12/zov/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/entropiee12/zov)](https://github.com/entropiee12/zov/releases)
-[![License](https://img.shields.io/github/license/entropiee12/zov)](LICENSE)
+[![Compiler and package manager: GPLv3 only](https://img.shields.io/badge/compiler%20%26%20package%20manager-GPLv3%20only-blue)](LICENSE)
+[![Standard library and runtime headers: BSD-2-Clause](https://img.shields.io/badge/std%20%26%20runtime%20headers-BSD--2--Clause-blue)](BSD-2-Clause.txt)
 [![Documentation](https://img.shields.io/badge/docs-Starlight-845EF7)](https://entropiee12.github.io/zov-docs/)
 
 Zov is an experimental systems programming language that compiles to ISO C99. Its toolchain includes ownership and borrow checks, project builds, and package management.
@@ -42,6 +43,11 @@ zov hello.zov -o hello
 
 - **Status** — Experimental. CI and review do not establish production readiness.
 - **Authorship** — [AI usage and authorship](https://entropiee12.github.io/zov-docs/about/ai-usage/)
-- **License** — GPLv3 for the compiler and embedded package manager. See the [licensing guide](docs/licensing.md) for other components.
+## Licensing by component
+
+- **Compiler and embedded package manager** are licensed under [GPLv3 only](LICENSE).
+- **Standard library and runtime headers** are licensed under [BSD-2-Clause](BSD-2-Clause.txt).
+
+See the [licensing guide](docs/licensing.md) for TinyCC notices and terms that apply to compiled programs.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and pull request standards.
