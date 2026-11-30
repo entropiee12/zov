@@ -132,7 +132,7 @@ def main():
                         failures.append("installer produced the retired sklad alias")
                     for command in (("zov", "--version"), ("zovc", "--version"), ("zov", "pkg", "version"), ("zovc", "pkg", "version")):
                         result = subprocess.run([str(prefix / "bin" / command[0]), *command[1:]], cwd=temp, capture_output=True, text=True)
-                        if result.returncode != 0 or "0.9.0" not in result.stdout:
+                        if result.returncode != 0 or "0.10.0" not in result.stdout:
                             failures.append(f"installed {' '.join(command)}: {result.stderr.strip() or result.stdout.strip()}")
                 else:
                     failures.append("local archive installer")
