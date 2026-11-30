@@ -3,15 +3,12 @@
 
 Uses only the Python standard library. Builds and tests locally without fetching
 packages; the normal Makefile may build the checked-out TinyCC submodule.
-
-Also checks workspace hygiene: committed or present files that look like tool
-residue (zero-byte strays, editor swaps, backup/merge leftovers, OS droppings)
-fail the run before any build starts.
 """
 
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -20,15 +17,28 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 
-# File names that should never be committed or left in a checkout.
-RESIDUE_SUFFIXES = ("-", "~", ".bak", ".orig", ".rej", ".tmp", ".swp", ".part")
-RESIDUE_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
-RESIDUE_ALLOWED = {".gitkeep"}
-
 
 def run(*args, env=None):
     print("\n+", " ".join(map(str, args)), flush=True)
     return subprocess.run(args, cwd=ROOT, env=env, check=False).returncode == 0
+
+
+# Assemble the home prefixes so this source does not match its own rule.
+HOME_PATH = re.compile(
+    r"(?<![A-Za-z0-9_./\\])(?:"
+    + "/" + r"(?:home|Users)/[^/\s'\"`<>]+"
+    + "|" + "/" + r"root/"
+    + r"|[A-Za-z]:[/\\]+(?:Users|Documents and Settings)[/\\]+[^/\\\s'\"`<>]+"
+    + r")",
+    re.IGNORECASE,
+)
+
+
+# File names that should never be committed or left in a checkout: tool
+# residue (zero-byte strays, editor swaps, backup/merge leftovers, OS droppings).
+RESIDUE_SUFFIXES = ("-", "~", ".bak", ".orig", ".rej", ".tmp", ".swp", ".part")
+RESIDUE_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
+RESIDUE_ALLOWED = {".gitkeep"}
 
 
 def is_residue(name, size):
@@ -40,64 +50,110 @@ def is_residue(name, size):
         return True
     for suffix in RESIDUE_SUFFIXES:
         if base.endswith(suffix):
-            # `u.fn.body-` style strays: zero-byte or truncated tool output
             return True
-    if size == 0:
-        # a committed empty file is almost always an accident; allow the
-        # conventional placeholder only
-        return True
-    return False
+    return size == 0  # a committed empty file is almost always an accident
 
 
-def check_workspace_hygiene(failures):
+def check_workspace_hygiene():
     """Fail on residue files and note other untracked non-ignored clutter."""
-    if not (ROOT / ".git").exists():
-        return
     listed = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=ROOT, check=False, capture_output=True
-    )
-    if listed.returncode != 0:
-        return
-    tracked = [p for p in listed.stdout.split(b"\0") if p]
+        ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True,
+    ).stdout
     status = subprocess.run(
         ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
-        cwd=ROOT, check=False, capture_output=True,
-    )
-    untracked = []
-    if status.returncode == 0:
-        for entry in status.stdout.split(b"\0"):
-            if len(entry) > 3 and entry[:2] == b"??":
-                untracked.append(entry[3:].decode("utf-8", "replace"))
+        cwd=ROOT, capture_output=True, check=True,
+    ).stdout
+    tracked = [p for p in listed.split(b"\0") if p]
+    untracked = [e[3:] for e in status.split(b"\0") if len(e) > 3 and e[:2] == b"??"]
 
     checked = set()
-    for raw in tracked:
-        name = raw.decode("utf-8", "replace")
+    found = False
+    for raw in tracked + untracked:
+        name = os.fsdecode(raw)
         if name in checked:
             continue
         checked.add(name)
         path = ROOT / name
         size = path.stat().st_size if path.is_file() else -1
         if is_residue(name, size):
-            failures.append(
-                f"stray file '{name}' is committed; remove it with 'git rm'"
-            )
-    for name in untracked:
+            where = "committed" if name in [os.fsdecode(t) for t in tracked] else "in the worktree"
+            print(f"FAIL: stray file '{name}' is {where}; remove it", file=sys.stderr)
+            found = True
+    return not found
+
+
+# File names that should never be committed or left in a checkout: tool
+# residue (zero-byte strays, editor swaps, backup/merge leftovers, OS droppings).
+RESIDUE_SUFFIXES = ("-", "~", ".bak", ".orig", ".rej", ".tmp", ".swp", ".part")
+RESIDUE_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
+RESIDUE_ALLOWED = {".gitkeep"}
+
+
+def is_residue(name, size):
+    """Classify one path as tool residue that must not ship in a PR."""
+    base = name.rsplit("/", 1)[-1]
+    if name in RESIDUE_ALLOWED or base in RESIDUE_ALLOWED:
+        return False
+    if base in RESIDUE_NAMES or name in RESIDUE_NAMES:
+        return True
+    for suffix in RESIDUE_SUFFIXES:
+        if base.endswith(suffix):
+            return True
+    return size == 0  # a committed empty file is almost always an accident
+
+
+def check_workspace_hygiene():
+    """Fail on residue files and note other untracked non-ignored clutter."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True,
+    ).stdout
+    status = subprocess.run(
+        ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
+        cwd=ROOT, capture_output=True, check=True,
+    ).stdout
+    tracked = [p for p in listed.split(b"\0") if p]
+    untracked = [e[3:] for e in status.split(b"\0") if len(e) > 3 and e[:2] == b"??"]
+    tracked_names = {os.fsdecode(t) for t in tracked}
+
+    checked = set()
+    found = False
+    for raw in tracked + untracked:
+        name = os.fsdecode(raw)
         if name in checked:
             continue
         checked.add(name)
         path = ROOT / name
         size = path.stat().st_size if path.is_file() else -1
         if is_residue(name, size):
-            failures.append(
-                f"stray file '{name}' in the worktree; delete it (or add to "
-                ".gitignore only if a tool legitimately recreates it)"
-            )
+            where = "committed" if name in tracked_names else "in the worktree"
+            print(f"FAIL: stray file '{name}' is {where}; remove it", file=sys.stderr)
+            found = True
+    return not found
+
+
+def check_local_paths():
+    files = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--exclude-standard"],
+        cwd=ROOT, capture_output=True, check=True,
+    ).stdout
+    found = False
+    for name in sorted(set(files.split(b"\0")) - {b""}):
+        relative = os.fsdecode(name)
+        path = ROOT / relative
+        if path.is_symlink():
+            lines = [os.readlink(path)]
+        elif path.is_file():
+            data = path.read_bytes()
+            if b"\0" in data:
+                continue
+            lines = data.decode("utf-8", errors="replace").splitlines()
         else:
-            print(
-                f"note: untracked non-ignored file present: {name} "
-                "(add to .gitignore or remove before packaging)",
-                file=sys.stderr,
-            )
+            continue
+        for number, line in enumerate(lines, 1):
+            if HOME_PATH.search(line):
+                print(f"{relative}:{number}: hardcoded home directory path", file=sys.stderr)
+                found = True
+    return not found
 
 
 def main():
@@ -116,14 +172,31 @@ def main():
             print("FAIL:", failure, file=sys.stderr)
         return 1
 
-    check_workspace_hygiene(failures)
-    if failures:
-        for failure in failures:
-            print("FAIL:", failure, file=sys.stderr)
-        return 1
-
     if (ROOT / ".git").exists() and not run("git", "diff", "--check"):
         failures.append("git diff --check")
+    if (ROOT / ".git").exists():
+        try:
+            if not check_local_paths():
+                return 1
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"FAIL: could not scan tracked files: {error}", file=sys.stderr)
+            return 1
+    else:
+        print("Skipping tracked file path checks outside a Git checkout.")
+    if (ROOT / ".git").exists():
+        try:
+            if not check_workspace_hygiene():
+                return 1
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"FAIL: could not scan the worktree: {error}", file=sys.stderr)
+            return 1
+    if (ROOT / ".git").exists():
+        try:
+            if not check_workspace_hygiene():
+                return 1
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"FAIL: could not scan the worktree: {error}", file=sys.stderr)
+            return 1
     if not run(*make_args, "all"):
         failures.append("build")
         print("FAIL: build; cannot run binary checks", file=sys.stderr)
@@ -150,8 +223,8 @@ def main():
                 try:
                     with tarfile.open(archives[0], "r:gz") as archive:
                         members = {m.name.lstrip("./"): m for m in archive.getmembers()}
-                        for name in ("bin/zov", "bin/zovc", "share/licenses/zov/LICENSE",
-                                     "share/licenses/zov/BSD-2-Clause.txt"):
+                        for name in ("bin/zov", "bin/zovc", "share/licenses/zov/LICENSE_GPLv3",
+                                     "share/licenses/zov/LICENSE_BSD-2"):
                             if name not in members:
                                 failures.append(f"archive missing {name}")
                         alias = members.get("bin/zovc")
