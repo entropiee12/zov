@@ -17,6 +17,7 @@ LIBDIR   ?= $(PREFIX)/lib
 INCDIR   ?= $(PREFIX)/include
 STDLIBDIR = $(LIBDIR)/std
 RUNTIMEDIR = $(INCDIR)/runtime
+TCCRUNTIMEDIR = $(LIBDIR)/zov/tinycc
 
 TCC_DIR   = vendor/tinycc
 TCC_STAMP = .tcc-built
@@ -114,6 +115,11 @@ install: zov zovc
 	@if [ "$$(readlink "$(BINDIR)/sklad")" = zov ]; then rm "$(BINDIR)/sklad"; fi
 	cp -R lib/std/. "$(STDLIBDIR)/"
 	cp -R runtime/. "$(RUNTIMEDIR)/"
+ifeq ($(USE_LIBTCC),1)
+	install -d "$(TCCRUNTIMEDIR)/include"
+	install -m 644 "$(TCC_DIR)/libtcc1.a" "$(TCCRUNTIMEDIR)/"
+	install -m 644 "$(TCC_DIR)/include/"*.h "$(TCC_DIR)/tcclib.h" "$(TCCRUNTIMEDIR)/include/"
+endif
 	@echo "Zov installed successfully to $(PREFIX)"
 
 dist: zov
