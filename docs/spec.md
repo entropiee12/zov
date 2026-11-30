@@ -12,7 +12,7 @@ compiler and its tests remain the source of truth; where this draft and the
 compiler disagree, the compiler wins and the draft must be fixed.
 
 A normative "may/must" reading applies only to sections marked stable. The
-[Formalization status](#14-formalization-status) section lists what is not yet
+[Formalization status](#16-formalization-status) section lists what is not yet
 specified. See `docs/production-readiness.md` for how this specification
 relates to the production-ready release gate.
 
@@ -28,7 +28,8 @@ relates to the production-ready release gate.
   orelse void i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 bool char str`.
 - Integer literals are decimal or `0x`/`0X` hexadecimal, optionally suffixed
   with a type: `u8 u16 u32 u64 usize i8 i16 i32 i64 isize` (`0x4000u32`,
-  `105u8`). Unsuffixed integer literals default to `i32` in typed contexts.
+  `105u8`). Unsuffixed integer literals are range-checked against the
+  context's type and default to `i32` (see §15).
 - Float literals are decimal with a fractional part or exponent, optionally
   suffixed `f32` or `f64` (`9.0f64`). Unsuffixed float literals default to
   `f64`.
@@ -117,7 +118,8 @@ test "descriptive name" { assert(...); };
 - Unary: `-x`, `!b`, `~i`, `&place`, `*ptr` (deref via `(*p!).field` for
   nullable pointers).
 - Binary, by decreasing precedence: `* / %`, `+ -`, `<< >>`, `&`, `^`, `|`,
-  `== != < <= > >=`, `&&`, `||`, then assignment forms.
+  `== != < <= > >=`, `&&`, `||`, then assignment forms (formalized with
+  associativity in the §14 grammar).
 - Integer `/` and `%` trap on a zero divisor instead of invoking C undefined
   behavior (`E1003`).
 - `expr as Type` performs a checked-downcast-style conversion where the
@@ -235,17 +237,122 @@ tested by `tests/23_eval_order.zov` and `tests/15_capstone_interpreter.zov`:
 - Syntax tooling protocol: [`docs/syntax-view.md`](syntax-view.md)
 - Regression corpus: `tests/` (positive) and `tests/neg/` (rejected)
 
-## 14. Formalization status
+## 14. Grammar (EBNF)
+
+A machine-derived draft of the 0.9.0 parser's grammar, written from
+`src/parser.c` and cross-checked against the positive and negative test
+corpora. Lexical rules are in §1. Terminals in quotes are keywords or
+operators; `ε` is the empty production.
+
+```
+program     = { decl } ;
+decl        = [ "export" ] ( use | typed | fn | test ) ;
+
+use         = "use" ( cheader | modpath ) [ "as" ident ] ";" ;
+cheader     = "<" { any-char-except-">" } ">" | string ;
+modpath     = ident { "::" segment } ;                /* "as" required for headers */
+
+typed       = "type" ident [ tparams ] "=" [ "resource" ] body ";" ;
+body        = enum | struct | type ;
+enum        = "enum" "{" [ variant { "," variant } [ "," ] ] "}" ;
+struct      = "struct" "{" [ field { "," field } [ "," ] ] "}" ;
+variant     = ident [ "=" [ "-" ] int-lit ] ;         /* else implicit: prev+1 */
+field       = ident ":" type ;
+tparams     = "[" ident { "," ident } [ "," ] "]" ;
+fn          = "fn" [ "(" ident ":" type ")" ] ident [ tparams ]
+              "(" [ param { "," param } [ "," ] ] ")" ret "=" block ";" ;
+param       = ident ":" type ;
+ret         = type | ε ;                              /* ε = void */
+test        = "test" string block ;
+
+type        = "!" type                                /* error payload */
+            | "(" type { "|" type } ")"               /* tagged union */
+            | "nullable" "*" type
+            | "*" type
+            | "&" [ "mut" ] type
+            | "[" [ expr ] "]" type                   /* [N]T, []T */
+            | prim
+            | ident [ "[" type { "," type } "]" ] ;
+prim        = "void" | "i8" | "i16" | "i32" | "i64" | "isize"
+            | "u8" | "u16" | "u32" | "u64" | "usize"
+            | "f32" | "f64" | "bool" | "char" | "str" ;
+
+block       = "{" { stmt } "}" ;
+stmt        = let | defer | if | while | for | return | break | continue
+            | block | expr ";" ;
+let         = "let" [ "mut" ] ident [ ":" type ] [ "=" expr ] ";" ;
+defer       = "defer" stmt ;
+if          = "if" "(" expr ")" block [ "else" ( if | block ) ] [ ";" ] ;
+while       = "while" "(" expr ")" block [ ";" ] ;
+for         = "for" "(" "let" ident "in" expr [ ".." [ expr ] ] ")" block [ ";" ] ;
+return      = "return" [ expr ] ";" ;
+
+expr        = assign ;
+assign      = orexpr [ "=" assign ] ;                 /* right-assoc */
+orexpr      = binexpr [ "orelse" ( expr | "return" | "break" | "continue" ) ] ;
+binexpr     = unary { binop unary } ;                 /* §6 precedence, left-assoc */
+unary       = ( "-" | "!" | "~" | "&" [ "mut" ] | "*" ) unary | postfix ;
+postfix     = primary { "(" [ expr { "," expr } [ "," ] ] ")"  /* call */
+                       | "[" ( expr | slice ) "]"           /* index, slice */
+                       | "." ident                          /* field */
+                       | "::" ident                         /* qualified name */
+                       | "as" type                          /* cast */
+                       | "?" | "!" } ;
+slice       = [ expr ] ".." [ expr ] ;                /* a[i..j], a[i..], a[..j], a[..] */
+primary     = lit | ident | "(" expr ")" | "[" [ expr { "," expr } [ "," ] ] "]"
+            | match | structlit ;
+structlit   = ident [ "[" type { "," type } "]" ] "{" [ fieldinit { "," fieldinit } [ "," ] ] "}" ;
+fieldinit   = ident "=" expr ;
+match       = "match" "(" expr ")" "{" { arm } "}" ;
+arm         = "case" pattern "=>" ( expr | jump | block ) [ "," ] ;
+pattern     = "null" | "_" | lit | ident "::" ident | "let" ident ":" type | ident ;
+jump        = ( "return" [ expr ] | "break" | "continue" ) ;  /* no ';' in arms */
+lit         = int-lit | float-lit | str-lit | char-lit | "true" | "false" | "null" ;
+```
+
+Notes:
+
+- `;` terminates statements, `match` arms, blocks used as statements, and
+  declarations; a trailing comma is allowed where the productions show
+  `[ "," ]`.
+- Block-bodied `match` arms are legal only when the match is a statement.
+- `orelse`'s `return`/`break`/`continue` fallback takes no `;`.
+- Generic brackets on functions (`fn f[T](...)`) mirror the `tparams` form.
+
+Precedence and associativity (informal in §6) are exactly the Pratt tiers
+of `bin_prec`: `||` < `&&` < `|` < `^` < `&` < `==`/`!=` < relational <
+`<<`/`>>` < `+`/`-` < `*`/`/`/`%`, all left-associative; assignment is
+right-associative and sits below every binary operator.
+
+## 15. Integer conversions, overflow, and traps
+
+- **Literal typing.** A suffixed literal has the suffix's type. An
+  unsuffixed integer or float literal is range-checked against its context
+  when the context fixes a type (a `let` annotation, parameter, or field),
+  and defaults to `i32`/`f64` when free-standing. A literal outside the
+  context type's range is rejected (`E0701`,
+  `tests/neg/43_int_literal_overflow.zov`,
+  `tests/neg/44_unsigned_literal_overflow.zov`).
+- **`as` casts.** `expr as T` converts between integer widths and between
+  floats and integers, and between pointer spellings (`(&n) as *List`).
+  Conversions between representable values (e.g. `u8 as u64`) are well
+  defined. Narrowing casts are not range-checked at run time; their exact
+  truncation rule is listed in §16 as remaining formalization work.
+- **Arithmetic.** `+ - * / %` emit the C99 operator directly; only `/` and
+  `%` trap (on a zero divisor, `E1003`). Unsigned wraparound is defined
+  (§8); signed overflow follows the C99 platform and is not trapped.
+
+## 16. Formalization status
 
 Not yet specified, tracked for future spec revisions:
 
-1. Complete EBNF grammar and operator precedence table verified against the
-   parser (§6 gives the precedence order only informally).
-2. Borrow-checker region rules in normative form (currently prose only in
+1. Borrow-checker region rules in normative form (currently prose only in
    `docs/ownership.md`).
-3. Integer conversion and overflow rules per width (suffix-dependent
-   literal assignment, `as` casts between widths, unsigned wraparound
-   points are drafted in §8 but the conversion rules are not normative).
-4. Guaranteed byte-exact struct layout across compilers (§8 defers to the
+2. Narrowing-cast truncation rule and signed-overflow wrapping rule in
+   normative form (§15 states what traps and what follows C, but the exact
+   conversion semantics per width are not pinned).
+3. Guaranteed byte-exact struct layout across compilers (§8 defers to the
    platform C ABI).
+4. An automated grammar check (the §14 EBNF is machine-derived and
+   corpus-checked, but not mechanically verified against the parser).
 5. Concurrency (none exists in 0.9.0).
