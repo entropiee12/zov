@@ -111,7 +111,7 @@ Freeing or dropping while a borrow of the place is live is rejected
 (`E0502`), as is freeing a moved field (`E0503`). Calling `free()` on a
 field reached through a reference is rejected (`E0605`): the owner would
 not know the field was released. Free the owning binding instead. A
-freeing a value that a deferred cleanup already frees is rejected (`E0515`,
+Freeing a value that a deferred cleanup already frees is rejected (`E0515`,
 `tests/neg/96_defer_free_conflict.zov`).
 
 ## Structs
