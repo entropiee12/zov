@@ -375,6 +375,46 @@ static void emit_expr_into(CG *cg, Expr *e, Buf *out, int cstr)
     emit_expr_capture(cg, e, out, cg->pre, cstr);
 }
 
+/* Binary and unary expressions always render as one parenthesized group.
+ * Report when rendered text is exactly that: a leading '(' whose match is
+ * the final character.  Anything else (a bare identifier, a call, a cast)
+ * needs parentheses added by the caller. */
+static int is_single_paren_group(const char *s)
+{
+    size_t len;
+    int depth = 0;
+    size_t i;
+    if (!s)
+        return 0;
+    len = strlen(s);
+    if (len < 2 || s[0] != '(')
+        return 0;
+    for (i = 0; i < len; i++) {
+        if (s[i] == '(') {
+            depth++;
+        } else if (s[i] == ')') {
+            depth--;
+            if (depth == 0)
+                return i + 1 == len;
+        }
+    }
+    return 0;
+}
+
+/* Emit a condition wrapped in its own parentheses.  Rendered text that is
+ * already a single group is reused as-is: wrapping it again would emit
+ * `if ((a == b))`, which trips -Wparentheses-equality in the C output. */
+static void emit_cond(CG *cg, Buf *cond)
+{
+    if (!is_single_paren_group(cond->data)) {
+        buf_puts(&*cg->cur, "(");
+        buf_append(&*cg->cur, cond);
+        buf_puts(&*cg->cur, ")");
+        return;
+    }
+    buf_append(&*cg->cur, cond);
+}
+
 /* Emit two operands left-to-right.  When the right operand needs a
  * statement prelude, the left operand is spilled to a temp first so its
  * side effects stay ahead of the hoisted statements. */
@@ -1969,9 +2009,12 @@ static int emit_stmt_body(CG *cg, Stmt *s)
         return 0;
     }
     case ST_IF: {
-        buf_puts(&*cg->cur, "if (");
-        emit_expr(cg, s->u.iff.cond, 0);
-        buf_puts(&*cg->cur, ") {\n");
+        Buf cond = {0};
+        emit_expr_into(cg, s->u.iff.cond, &cond, 0);
+        buf_puts(&*cg->cur, "if ");
+        emit_cond(cg, &cond);
+        free(cond.data);
+        buf_puts(&*cg->cur, " {\n");
         int t = emit_block(cg, s->u.iff.then_blk);
         buf_puts(&*cg->cur, "}\n");
         if (s->u.iff.else_stmt) {
@@ -2073,13 +2116,13 @@ static int emit_stmt_body(CG *cg, Stmt *s)
             /* a hoisted condition prelude must re-run on every iteration */
             buf_puts(&*cg->cur, "for (;;) {\n");
             buf_append(&*cg->cur, &cond_pre);
-            buf_puts(&*cg->cur, "if (!(");
-            buf_append(&*cg->cur, &cond);
-            buf_puts(&*cg->cur, ")) break;\n");
+            buf_puts(&*cg->cur, "if (!");
+            emit_cond(cg, &cond);
+            buf_puts(&*cg->cur, ") break;\n");
         } else {
-            buf_puts(&*cg->cur, "while (");
-            buf_append(&*cg->cur, &cond);
-            buf_puts(&*cg->cur, ") {\n");
+            buf_puts(&*cg->cur, "while ");
+            emit_cond(cg, &cond);
+            buf_puts(&*cg->cur, " {\n");
         }
         free(cond.data);
         free(cond_pre.data);

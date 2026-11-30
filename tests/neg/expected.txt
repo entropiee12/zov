@@ -96,3 +96,4 @@
 93_foreach_owned_element.zov|3|5|E0518|cannot iterate owned elements by value
 94_missing_semicolon_line.zov|3|14|E0201|expected ';' after let
 95_missing_semicolon_expr.zov|6|13|E0201|expected ';' after expression
+96_defer_free_conflict.zov|6|5|E0515|a deferred cleanup already frees it

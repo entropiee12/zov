@@ -5,7 +5,7 @@ use std::map as map;
 export fn main() i32 = {
     let mut m = map::new[String, String]();
     m.insert(String::from("PATH"), String::from("/bin"));
-    m.insert(String::from("HOME"), String::from("/home/zov"));
+    m.insert(String::from("HOME"), String::from("/var/zov"));
 
     {
         let r = m.findstr("PATH");
