@@ -1116,6 +1116,16 @@ static void emit_call_args(CG *cg, Expr *e, int extern_cstr)
     free(texts);
 }
 
+static int cleanup_flag(CG *cg, const Expr *expr)
+{
+    const Stmt *owner = expr->cleanup_consumed;
+    if (owner && owner->cleanup_conditional)
+        for (size_t i = cg->cleanup_slots.len; i > 0; --i)
+            if (cg->cleanup_slots.items[i - 1].declaration == owner)
+                return cg->cleanup_slots.items[i - 1].id;
+    return -1;
+}
+
 static void emit_call(CG *cg, Expr *e)
 {
     Expr *callee = e->u.call.callee;
@@ -1151,9 +1161,15 @@ static void emit_call(CG *cg, Expr *e)
         if (e->builtin_str_method == 1) {
             cg->needs_string_init = 1;
             cg->needs_string_free = 1;
-            buf_puts(&*cg->cur, "zov_string_free(&(");
-            emit_expr(cg, recv, 0);
-            buf_puts(&*cg->cur, "))");
+            int flag = cleanup_flag(cg, recv);
+            if (flag >= 0)
+                buf_printf(cg->cur, "(zov_live_%d = 0, ", flag);
+            buf_puts(cg->cur, "zov_string_free(&(");
+            if (flag >= 0)
+                buf_puts(cg->cur, mangle_local(recv->u.ident));
+            else
+                emit_expr(cg, recv, 0);
+            buf_puts(cg->cur, flag >= 0 ? ")))" : "))");
         } else if (e->builtin_str_method == 3) {
             cg->needs_string_view = 1;
             buf_puts(&*cg->cur, "((size_t)zov_string_view(");
@@ -1234,9 +1250,15 @@ static void emit_call(CG *cg, Expr *e)
             buf_puts(&*cg->cur, "((void)0)");
             return;
         }
-        buf_printf(&*cg->cur, "%s(&(", drop_fn_name(cg, t));
-        emit_expr(cg, arg, 0);
-        buf_puts(&*cg->cur, "))");
+        int flag = cleanup_flag(cg, arg);
+        if (flag >= 0)
+            buf_printf(cg->cur, "(zov_live_%d = 0, ", flag);
+        buf_printf(cg->cur, "%s(&(", drop_fn_name(cg, t));
+        if (flag >= 0)
+            buf_puts(cg->cur, mangle_local(arg->u.ident));
+        else
+            emit_expr(cg, arg, 0);
+        buf_puts(cg->cur, flag >= 0 ? ")))" : "))");
         return;
     }
     if (e->builtin_assert) {
@@ -1287,9 +1309,14 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
     case EX_NULL:
         buf_puts(b, "NULL");
         break;
-    case EX_IDENT:
-        buf_puts(b, mangle_local(e->u.ident));
+    case EX_IDENT: {
+        int flag = cleanup_flag(cg, e);
+        if (flag >= 0)
+            buf_printf(b, "(zov_live_%d = 0, %s)", flag, mangle_local(e->u.ident));
+        else
+            buf_puts(b, mangle_local(e->u.ident));
         break;
+    }
     case EX_NS_IDENT:
         if (e->variant_c) {
             buf_puts(b, e->variant_c);
@@ -2019,6 +2046,8 @@ static void emit_scope_exits(CG *cg, size_t scope_base,
                 if (owners[k] != slot.declaration)
                     continue;
                 Type *type = slot.declaration->u.let.ty;
+                if (slot.declaration->cleanup_conditional)
+                    buf_printf(cg->cur, "if (zov_live_%d) ", slot.id);
                 buf_printf(cg->cur, "%s(zov_owner_%d);\n",
                            drop_fn_name(cg, type), slot.id);
                 break;
@@ -2320,6 +2349,8 @@ static int emit_block(CG *cg, Block *blk)
         da_push(&cg->cleanup_slots, slot);
         buf_printf(cg->cur, "void *zov_owner_%d = &%s;\n(void)zov_owner_%d;\n",
                    slot.id, mangle_local(stmt->u.let.name), slot.id);
+        if (stmt->cleanup_conditional)
+            buf_printf(cg->cur, "int zov_live_%d = 1;\n", slot.id);
     }
     if (!term)
         emit_scope_exits(cg, cg->cleanup_scopes.len - 1,

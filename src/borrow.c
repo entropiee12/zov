@@ -789,7 +789,7 @@ static void collect_cleanup_owners(Borrow *b, size_t base,
             if (!v->cleanup_proven_origin || !v->declaration ||
                 v->declaration->cleanup_address_taken || !v->ty || !ty_is_move(b, v->ty, 0) ||
                 v->ty->kind == TY_MUTREF || v->ty->kind == TY_REF ||
-                v->moved || v->freed || v->maybe_moved || v->maybe_freed ||
+                ((v->moved || v->freed) && !v->maybe_moved && !v->maybe_freed) ||
                 v->maybe_fields || v->nmoved_fields || v->nfreed_fields ||
                 v->defer_used || v->defer_free)
                 continue;
@@ -797,6 +797,8 @@ static void collect_cleanup_owners(Borrow *b, size_t base,
                 (*owners) =
                     zalloc((i - base) * sizeof(*(*owners)));
             v->declaration->cleanup_candidate = 1;
+            if (v->maybe_moved || v->maybe_freed)
+                v->declaration->cleanup_conditional = 1;
             (*owners)[(*count)++] = v->declaration;
         }
     }
@@ -945,6 +947,7 @@ static void check_free_receiver(Borrow *b, Expr *recv)
         if (bv->nmoved_fields > 0)
             bfatal(E0510, recv->span,
                    "cannot free '%s': a field was already moved", root);
+        recv->cleanup_consumed = bv->declaration;
         bv->freed = 1;
         clear_freed_fields(bv);
         clear_moved_fields(bv);
@@ -1454,6 +1457,7 @@ static void bx_expr(Borrow *b, Expr *e)
                 bfatal(E0502, e->span,
                        "cannot move '%s': it is still borrowed by '%s'",
                        bv->name, rl->holder);
+            e->cleanup_consumed = bv->declaration;
             bv->moved = 1;
             return;
         }
@@ -1865,12 +1869,14 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
         BVar merged = base[vi];
         int nmoved = 0;
         int nfreed = 0;
+        int conditional = 0;
         for (size_t oi = 0; oi < nlive; oi++) {
             BVar *v = &outs[live[oi]].vars[vi];
+            conditional |= v->maybe_moved || v->maybe_freed;
             nmoved += v->moved ? 1 : 0;
             nfreed += v->freed ? 1 : 0;
         }
-        if (nmoved == (int)nlive && nfreed == 0) {
+        if (!conditional && nmoved == (int)nlive && nfreed == 0) {
             merged.moved = 1;
             merged.freed = 0;
             merged.maybe_moved = 0;
@@ -1878,7 +1884,7 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
             merged.maybe_fields = 0;
             clear_moved_fields(&merged);
             clear_freed_fields(&merged);
-        } else if (nfreed == (int)nlive && nmoved == 0) {
+        } else if (!conditional && nfreed == (int)nlive && nmoved == 0) {
             merged.moved = 0;
             merged.freed = 1;
             merged.maybe_moved = 0;
@@ -1889,11 +1895,11 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
         } else {
             merged.moved = nmoved > 0;
             merged.freed = nfreed > 0;
-            merged.maybe_moved = (nmoved > 0 && nmoved < (int)nlive);
+            merged.maybe_moved = conditional || (nmoved > 0 && nmoved < (int)nlive);
             merged.maybe_freed = (nfreed > 0 && nfreed < (int)nlive);
             /* different branches can move vs free the same value: both
              * leave it uninitialized, so overwrite is still safe */
-            if (nmoved > 0 && nfreed > 0 && nmoved + nfreed == (int)nlive)
+            if (!conditional && nmoved > 0 && nfreed > 0 && nmoved + nfreed == (int)nlive)
                 merged.maybe_moved = 0;
             clear_moved_fields(&merged);
             clear_freed_fields(&merged);
@@ -2192,8 +2198,6 @@ static int b_stmt(Borrow *b, Stmt *s)
                           !source->nfreed_fields;
         bx_expr(b, init);
         int transferred = source_live && source->moved;
-        if (transferred)
-            source->cleanup_proven_origin = 0;
         Type *lt = s->u.let.ty ? s->u.let.ty : init->type;
         BVar *local = var_add(b, s->u.let.name, lt, s->u.let.mut);
         local->declaration = s;

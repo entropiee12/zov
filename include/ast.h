@@ -178,6 +178,7 @@ typedef struct Expr {
     /* Analysis-only candidates on an orelse jump or try failure. */
     const struct Stmt **failure_owners;
     size_t failure_owner_count;
+    const struct Stmt *cleanup_consumed;
     int builtin_drop;      /* EX_CALL to std::mem::drop: explicit destruction */
 } Expr;
 
@@ -219,6 +220,7 @@ typedef struct Stmt {
     /* Cleanup consumers must skip this declaration even on earlier edges. */
     int cleanup_address_taken;
     int cleanup_candidate;
+    int cleanup_conditional;
     const struct Stmt **exit_owners;
     size_t exit_owner_count;
     union {

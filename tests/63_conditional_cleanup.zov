@@ -1,0 +1,23 @@
+use <stdio.h> as c;
+use std::mem;
+
+fn consume(value: String) void = {
+    value.free();
+};
+
+fn probe(first: bool, second: bool) void = {
+    let released = String::from("free");
+    if (first) { released.free(); };
+    let dropped = String::from("drop");
+    if (first) { mem::drop(dropped); };
+    let moved = String::from("move");
+    if (first) { if (second) { consume(moved); }; };
+};
+
+export fn main() i32 = {
+    probe(false, false);
+    probe(true, false);
+    probe(true, true);
+    c::puts("conditional cleanup passed");
+    return 0;
+};

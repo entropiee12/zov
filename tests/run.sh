@@ -1981,6 +1981,7 @@ run_stdout 26_nullable_wildcard tests/26_nullable_wildcard.zov tests/26_nullable
 run_stdout 27_return_defer_order tests/27_return_defer_order.zov tests/27_return_defer_order.expected
 run_stdout 61_scope_cleanup tests/61_scope_cleanup.zov tests/61_scope_cleanup.expected
 run_stdout 62_cleanup_exits tests/62_cleanup_exits.zov tests/62_cleanup_exits.expected
+run_stdout 63_conditional_cleanup tests/63_conditional_cleanup.zov tests/63_conditional_cleanup.expected
 if run_limited "$TMP/cleanup-exits.c" "$TMP/cleanup-exits.err" \
     "$ZOV" --emit-c "$ROOT/tests/62_cleanup_exits.zov" &&
     awk '
