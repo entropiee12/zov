@@ -28,8 +28,11 @@
 
 #include "cimport.h"
 #include "common.h"
+#include "platform.h"
 
+#ifndef _WIN32
 #include <sys/wait.h>
+#endif
 
 typedef struct CTok {
     const char *s;
@@ -88,14 +91,21 @@ void cimport_add_include_dir(const char *dir)
 static char *preprocess(const char *path, int angle)
 {
     const char *incs = g_incdirs_cmd.items ? g_incdirs_cmd.items : "";
+    const char *cc = zov_cc();
     char cmd[1024];
-    if (angle)
+    if (angle) {
+#ifdef _WIN32
+        snprintf(cmd, sizeof(cmd), "%s -E -P -dD -x c -include %s nul",
+                 cc, path);
+#else
         snprintf(cmd, sizeof(cmd),
-                 "printf '#include <%s>\\n' | cc -E -P -dD -x c - %s",
-                 path, incs);
-    else
-        snprintf(cmd, sizeof(cmd), "cc -E -P -dD -x c %s '%s'", incs,
+                 "printf '#include <%s>\\n' | %s -E -P -dD -x c - %s",
+                 path, cc, incs);
+#endif
+    } else {
+        snprintf(cmd, sizeof(cmd), "%s -E -P -dD -x c %s \"%s\"", cc, incs,
                  path);
+    }
     if ((int)strlen(cmd) >= (int)sizeof(cmd))
         return NULL;
     FILE *out = popen(cmd, "r");

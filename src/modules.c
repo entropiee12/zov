@@ -29,6 +29,7 @@
 #include "modules.h"
 #include "parser.h"
 #include "pkg.h"
+#include "platform.h"
 
 #include <unistd.h>
 #ifdef __APPLE__
@@ -96,14 +97,7 @@ static int std_root(char *out, size_t cap)
     if (access(out, F_OK) == 0)
         return 1;
     char exe[1024];
-    ssize_t n = -1;
-#ifdef __APPLE__
-    uint32_t bufsize = (uint32_t)sizeof(exe);
-    if (_NSGetExecutablePath(exe, &bufsize) == 0)
-        n = (ssize_t)strlen(exe);
-#else
-    n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-#endif
+    ssize_t n = zov_executable_path(exe, sizeof(exe));
     if (n > 0) {
         exe[n] = '\0';
         char *slash = strrchr(exe, '/');

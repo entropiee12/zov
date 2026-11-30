@@ -34,12 +34,21 @@
 #include "sema.h"
 #include "borrow.h"
 #include "codegen.h"
+#include "platform.h"
 
+#ifndef _WIN32
 #include <sys/wait.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
+#endif
+
+#ifdef _WIN32
+#define ZOV_DEFAULT_OUT "a.exe"
+#else
+#define ZOV_DEFAULT_OUT "a.out"
 #endif
 
 #ifndef ZOV_BOOTSTRAP
@@ -53,15 +62,11 @@ static int dispatch_pkg(int argc, char **argv)
         char self[4096];
         char resolved[4096];
         const char *exe = argv[0];
-#if defined(__linux__)
-        ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
-        if (n > 0) { self[n] = '\0'; exe = self; }
-#elif defined(__APPLE__)
-        uint32_t n = (uint32_t)sizeof(self);
-        if (_NSGetExecutablePath(self, &n) == 0) exe = self;
-#endif
-        if (realpath(exe, resolved)) exe = resolved;
-        setenv("ZOVC", exe, 0);
+        ssize_t n = zov_executable_path(self, sizeof(self));
+        if (n > 0)
+            exe = self;
+        if (zov_realpath(exe, resolved)) exe = resolved;
+        zov_setenv("ZOVC", exe);
     }
     return (int)zov_pkg_main(argc, argv);
 }
@@ -175,11 +180,11 @@ static void mkdirs(const char *path)
     for (char *p = tmp + 1; *p; p++) {
         if (*p == '/') {
             *p = '\0';
-            mkdir(tmp, 0755);
+            zov_mkdir(tmp, 0755);
             *p = '/';
         }
     }
-    mkdir(tmp, 0755);
+    zov_mkdir(tmp, 0755);
 }
 
 static void write_file_if_absent(const char *path, const char *text)
@@ -407,7 +412,7 @@ static void usage(const char *prog)
             "  --version    print the compiler version\n"
             "  explain <CODE>     explain a diagnostic code\n"
             "  diagnostics        list every diagnostic code\n"
-            "  -o <path>    output executable path (default a.out)\n",
+            "  -o <path>    output executable path (default " ZOV_DEFAULT_OUT ")\n",
             prog);
 }
 
@@ -426,7 +431,7 @@ int main(int argc, char **argv)
 #endif
 
     const char *file = NULL;
-    const char *out = "a.out";
+    const char *out = ZOV_DEFAULT_OUT;
     int emit_c = 0;
     int force_cc = 0;
     int test_mode = 0;

@@ -1,0 +1,88 @@
+/*
+ * Copyright (c) 2026 entropiee and contributors
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+
+#include "platform.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#include <direct.h>
+#include <stdlib.h>
+#else
+#include <unistd.h>
+#include <sys/stat.h>
+#include <stdlib.h>
+#endif
+
+ssize_t zov_executable_path(char *buf, size_t cap)
+{
+    if (!buf || cap == 0)
+        return -1;
+#ifdef _WIN32
+    DWORD n = GetModuleFileNameA(NULL, buf, (DWORD)cap);
+    if (n == 0 || (size_t)n >= cap)
+        return -1;
+    buf[n] = '\0';
+    return (ssize_t)n;
+#else
+    ssize_t n = readlink("/proc/self/exe", buf, cap - 1);
+    if (n >= 0)
+        buf[n] = '\0';
+    return n;
+#endif
+}
+
+int zov_setenv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    return _putenv_s(name, value);
+#else
+    return setenv(name, value, 0);
+#endif
+}
+
+int zov_mkdir(const char *path, unsigned mode)
+{
+#ifdef _WIN32
+    (void)mode;
+    return _mkdir(path);
+#else
+    return mkdir(path, (mode_t)mode);
+#endif
+}
+
+char *zov_realpath(const char *path, char *resolved)
+{
+#ifdef _WIN32
+    return _fullpath(resolved, path, _MAX_PATH);
+#else
+    return realpath(path, resolved);
+#endif
+}
+
+const char *zov_cc(void)
+{
+    const char *cc = getenv("ZOV_CC");
+    return cc && *cc ? cc : "cc";
+}

@@ -30,11 +30,22 @@
 
 #include "driver.h"
 #include "common.h"
+#include "platform.h"
 
+#ifndef _WIN32
 #include <sys/wait.h>
+#endif
+#ifndef _WIN32
 #include <sys/utsname.h>
+#endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
+#endif
+
+#ifdef _WIN32
+#define SHQ "\""
+#else
+#define SHQ "'"
 #endif
 
 #ifdef USE_LIBTCC
@@ -46,14 +57,7 @@ static const char *tcc_runtime_dir(void)
     static char resolved[1024];
     if (access("vendor/tinycc/include", F_OK) == 0)
         return "vendor/tinycc";
-    ssize_t n = -1;
-#ifdef __APPLE__
-    uint32_t bufsize = (uint32_t)sizeof(resolved);
-    if (_NSGetExecutablePath(resolved, &bufsize) == 0)
-        n = (ssize_t)strlen(resolved);
-#else
-    n = readlink("/proc/self/exe", resolved, sizeof(resolved) - 1);
-#endif
+    ssize_t n = zov_executable_path(resolved, sizeof(resolved));
     if (n > 0) {
         resolved[n] = '\0';
         char *slash = strrchr(resolved, '/');
@@ -80,21 +84,22 @@ static int compile_via_cc_ex(const char *c_src, const char *out_path,
 {
     char cmd[2048];
     const char *cc_mode = release
-                              ? "cc -x c -std=c99 -O3 -DNDEBUG"
-                              : "cc -x c -std=c99 -O0 -g"
+                              ? " -x c -std=c99 -O3 -DNDEBUG"
+                              : " -x c -std=c99 -O0 -g"
                                 " -Wno-unused-variable"
                                 " -Wno-unused-function"
                                 " -Wno-unused-but-set-variable";
-    size_t off = (size_t)snprintf(cmd, sizeof(cmd), "%s", cc_mode);
+    size_t off = (size_t)snprintf(cmd, sizeof(cmd), "%s%s", zov_cc(),
+                                  cc_mode);
     for (size_t i = 0; i < ninclude && off < sizeof(cmd) - 256; i++)
         off += (size_t)snprintf(cmd + off, sizeof(cmd) - off,
-                                " -I'%s'", include_dirs[i]);
+                                " -I" SHQ "%s" SHQ, include_dirs[i]);
     for (size_t i = 0; i < nlinks && off < sizeof(cmd) - 256; i++)
         off += (size_t)snprintf(cmd + off, sizeof(cmd) - off,
                                 " -l%s", links[i]);
     // std::math and the C library both resolve through libm
     off += (size_t)snprintf(cmd + off, sizeof(cmd) - off,
-                            " -lm -o '%s' -", out_path);
+                            " -lm -o " SHQ "%s" SHQ " -", out_path);
     if (off >= sizeof(cmd)) {
         failure("link command too long");
         return 1;
@@ -164,12 +169,18 @@ static int compile_via_tcc_ex(const char *c_src, const char *out_path,
 static int freestanding_is_x86_64(void)
 {
     const char *arch = getenv("ZOV_TARGET_ARCH");
+#ifndef _WIN32
     struct utsname u;
     if (!arch && uname(&u) == 0)
         arch = u.machine;
+#else
+    if (!arch)
+        arch = getenv("PROCESSOR_ARCHITECTURE");
+#endif
     if (!arch)
         return 0;
-    return strcmp(arch, "x86_64") == 0 || strcmp(arch, "amd64") == 0;
+    return strcmp(arch, "x86_64") == 0 || strcmp(arch, "amd64") == 0
+           || strcmp(arch, "AMD64") == 0;
 }
 
 /* Freestanding backend flags; -c emits a linkable kernel object. */
@@ -186,7 +197,7 @@ static int compile_via_cc_fs(const char *c_src, const char *out_path)
     if (to_object)
         off += (size_t)snprintf(cmd + off, sizeof(cmd) - off, " -c");
     off += (size_t)snprintf(cmd + off, sizeof(cmd) - off,
-                            " -o '%s' -", out_path);
+                            " -o " SHQ "%s" SHQ " -", out_path);
     if (off >= sizeof(cmd)) {
         failure("freestanding link command too long");
         return 1;
@@ -265,7 +276,11 @@ static int cc_via_tcc(int argc, char **argv)
     tcc_add_sysinclude_path(tcc,
                             "/usr/lib/gcc/x86_64-linux-gnu/14/include");
 
+#ifdef _WIN32
+    const char *out = "a.exe";
+#else
     const char *out = "a.out";
+#endif
     int output_type = TCC_OUTPUT_EXE;
     const char *files[256];
     const char *libs[64];
@@ -353,11 +368,11 @@ static int cc_via_tcc(int argc, char **argv)
 
 static int cc_via_cc_pipe(int argc, char **argv)
 {
-    char cmd[4096] = "cc";
-    size_t off = 2;
+    char cmd[4096];
+    size_t off = (size_t)snprintf(cmd, sizeof(cmd), "%s", zov_cc());
     for (int i = 0; i < argc && off < sizeof(cmd) - 256; i++)
         off += (size_t)snprintf(cmd + off, sizeof(cmd) - off,
-                                " '%s'", argv[i]);
+                                " " SHQ "%s" SHQ, argv[i]);
     FILE *p = popen(cmd, "w");
     if (!p)
         return 1;
