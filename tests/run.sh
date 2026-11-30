@@ -730,7 +730,11 @@ run_freestanding() {
         >"$TMP/fs_math_pure.zov"
     printf 'use std::str as strlib;\nexport fn kmain() i32 = {\n    let t: str = strlib::trim(" hi ");\n    if (!strlib::startswith(t, "h")) { return 1; };\n    let r = strlib::findbyte(t, 105u8);\n    let n: usize = match (r) {\n        case let i: usize => i,\n        case strlib::NotFound => 9usize,\n    };\n    return n as i32;\n};\n' \
         >"$TMP/fs_str_pure.zov"
-    for fs_case in fs_math_pure fs_str_pure; do
+    # aggregate literals and union payloads must not lower to an external
+    # memset either; newer clang zero-fills them with a libcall even at -O0
+    printf 'export type Pair = struct { a: i32, b: i32, c: i32 };\nexport type Holder = struct { ptr: nullable *i32 };\nexport fn kmain() i32 = {\n    let h = Holder{ ptr = null };\n    let p = Pair{ b = 7 };\n    if (p.a != 0 || p.b != 7 || p.c != 0) { return 1; };\n    if (h.ptr != null) { return 2; };\n    let t: str = "abc";\n    let r = t[0..2];\n    if (r.len != 2usize) { return 3; };\n    return 0;\n};\n' \
+        >"$TMP/fs_aggregate_pure.zov"
+    for fs_case in fs_math_pure fs_str_pure fs_aggregate_pure; do
         run_limited "$TMP/$fs_case.c" "$TMP/$fs_case.err" \
             "$ZOV" --freestanding --emit-c "$TMP/$fs_case.zov"
         fs_status=$?
@@ -1426,7 +1430,7 @@ run_zovc_offline() {
     mkdir -p "$offdir"
     run_limited "$TMP/init.out" "$TMP/init.err" "$ZOV" init -C "$offdir"
     if [ $? -eq 0 ] && [ -f "$offdir/zov.toml" ] && [ -f "$offdir/src/main.zov" ]; then
-        if grep -q 'edition = "2026"' "$offdir/zov.toml" && grep -q 'zovc = "0.9.0"' "$offdir/zov.toml"; then
+        if grep -q 'edition = "2026"' "$offdir/zov.toml" && grep -q 'zovc = "0.10.0"' "$offdir/zov.toml"; then
             pass "zovc init offline manifest"
         else
             fail "zovc init generated manifest missing expected metadata"
@@ -1613,7 +1617,7 @@ run_staged_install() {
     mkdir -p "$iso_dir"
     run_limited "$TMP/staged_zovc.out" "$TMP/staged_zovc.err" \
         sh -c 'cd "$1" && exec "$2" --version' sh "$iso_dir" "$staged_prefix/bin/zovc"
-    if [ $? -eq 0 ] && grep -q "zovc 0.9.0" "$TMP/staged_zovc.out"; then
+    if [ $? -eq 0 ] && grep -q "zovc 0.10.0" "$TMP/staged_zovc.out"; then
         pass "staged zovc binary execution"
     else
         fail "staged zovc binary execution"
@@ -1622,7 +1626,7 @@ run_staged_install() {
 
     run_limited "$TMP/staged_sklad.out" "$TMP/staged_sklad.err" \
         sh -c 'unset ZOVC; cd "$1" && exec "$2" pkg version' sh "$iso_dir" "$staged_prefix/bin/zov"
-    if [ $? -eq 0 ] && grep -q "zov 0.9.0" "$TMP/staged_sklad.out"; then
+    if [ $? -eq 0 ] && grep -q "zov 0.10.0" "$TMP/staged_sklad.out"; then
         pass "staged zov pkg execution"
     else
         fail "staged zov pkg execution"
@@ -1869,7 +1873,7 @@ run_packaging_and_installer() {
     mkdir -p "$iso_both"
     run_limited "$TMP/both_run.out" "$TMP/both_run.err" \
         sh -c 'cd "$1" && exec "$2" pkg version' sh "$iso_both" "$both_prefix/bin/zovc"
-    if [ $? -eq 0 ] && grep -Eq "zov(c)? 0\.9\.0" "$TMP/both_run.out"; then
+    if [ $? -eq 0 ] && grep -Eq "zov(c)? 0\.10\.0" "$TMP/both_run.out"; then
         pass "install.sh unified binary execution"
     else
         fail "install.sh unified binary execution"

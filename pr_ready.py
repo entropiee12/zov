@@ -176,7 +176,7 @@ def run_checks(options, report):
             try:
                 result = subprocess.run([str(prefix / "bin" / command[0]), *command[1:]],
                                         cwd=temp, capture_output=True, text=True)
-                passed = result.returncode == 0 and "0.9.0" in result.stdout
+                passed = result.returncode == 0 and "0.10.0" in result.stdout
                 if not passed:
                     print(result.stderr.strip() or result.stdout.strip(), file=sys.stderr)
             except OSError as error:
