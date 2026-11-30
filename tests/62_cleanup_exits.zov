@@ -1,0 +1,33 @@
+use <stdio.h> as c;
+export type Missing = !void;
+export fn missing() (i32 | Missing) = { return Missing; };
+export fn recover() (i32 | Missing) = {
+    let _outer = String::from("outer");
+    defer c::puts("outer defer");
+    {
+        let _inner = String::from("inner");
+        defer c::puts("inner defer");
+        let n = missing()?;
+        return n;
+    };
+    return 1;
+};
+export fn fallback() i32 = {
+    let _owner = String::from("return");
+    defer c::puts("fallback defer");
+    let n = missing() orelse return 3;
+    return n;
+};
+export fn main() i32 = {
+    let _result = recover();
+    if (fallback() != 3) { return 1; };
+    for (let _i in 0..2) {
+        let _owner = String::from("continue");
+        let _n = missing() orelse continue;
+    };
+    while (true) {
+        let _owner = String::from("break");
+        break;
+    };
+    return 0;
+};

@@ -796,6 +796,7 @@ static void collect_cleanup_owners(Borrow *b, size_t base,
             if (!(*owners))
                 (*owners) =
                     zalloc((i - base) * sizeof(*(*owners)));
+            v->declaration->cleanup_candidate = 1;
             (*owners)[(*count)++] = v->declaration;
         }
     }
@@ -2266,10 +2267,13 @@ static int b_stmt(Borrow *b, Stmt *s)
     case ST_RETURN: {
         check_return_escape(b, s->u.ret);
         bx_expr(b, s->u.ret);
+        collect_cleanup_owners(b, 0, &s->exit_owners, &s->exit_owner_count);
         return 1;
     }
     case ST_BREAK:
     case ST_CONTINUE:
+        collect_cleanup_owners(b, b->cleanup_loop_base,
+                               &s->exit_owners, &s->exit_owner_count);
         return 1;
     case ST_FOR_RANGE:
         return b_range(b, s);

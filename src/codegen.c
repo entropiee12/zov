@@ -93,6 +93,16 @@ typedef struct DeferEntry {
     Stmt *stmt;
 } DeferEntry;
 
+typedef struct CleanupSlot {
+    const Stmt *declaration;
+    int id;
+} CleanupSlot;
+
+typedef struct CleanupScope {
+    size_t defer_base;
+    size_t slot_base;
+} CleanupScope;
+
 typedef struct CG {
     Buf head; /* includes, struct typedefs */
     Buf protos; /* function prototypes (after union typedefs) */
@@ -111,7 +121,9 @@ typedef struct CG {
     Buf prebuf; /* statement-local prelude for hoisted expressions */
     Buf *pre;   /* active prelude target */
     DA(DeferEntry) defers;
-    DA(size_t) loop_marks; /* defer-stack base per active loop */
+    DA(CleanupSlot) cleanup_slots;
+    DA(CleanupScope) cleanup_scopes;
+    DA(size_t) loop_cleanup_marks;
     DA(int) loop_ids;      /* label id per active loop */
     int terminated; /* current block ended in an unconditional jump */
     DA(Type *) slices;
@@ -370,7 +382,8 @@ static void emit_expr(CG *cg, Expr *e, int cstr);
 static int emit_block(CG *cg, Block *blk);
 static int emit_stmt(CG *cg, Stmt *s);
 static int emit_stmt_body(CG *cg, Stmt *s);
-static void emit_defers_down_to(CG *cg, size_t base);
+static void emit_scope_exits(CG *cg, size_t scope_base,
+                             const Stmt **owners, size_t count);
 
 /* Emit e's C text into out while routing any hoisted prelude to pre. */
 static void buf_append(Buf *dst, Buf *src);
@@ -482,14 +495,14 @@ static void emit_view_text(CG *cg, Expr *e, Buf *text, Buf *out)
 }
 
 /* Emit defers into the active prelude (used by conditional returns). */
-static void emit_defers_to_pre(CG *cg, size_t base)
+static void emit_cleanup_to_pre(CG *cg, const Expr *edge)
 {
     Buf *saved_cur = cg->cur;
     Buf *saved_pre = cg->pre;
     Buf local_pre = {0};
     cg->cur = cg->pre;
     cg->pre = &local_pre;
-    emit_defers_down_to(cg, base);
+    emit_scope_exits(cg, 0, edge->failure_owners, edge->failure_owner_count);
     cg->cur = saved_cur;
     cg->pre = saved_pre;
     free(local_pre.data);
@@ -1540,35 +1553,17 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
         buf_puts(cg->pre, ") {\n");
         if (e->u.orelse.jump) {
             Stmt *j = e->u.orelse.jump;
-            if (j->kind == ST_RETURN) {
-                Buf *saved_cur = cg->cur;
-                Buf *saved_pre = cg->pre;
-                int saved_terminated = cg->terminated;
-                Buf local_pre = {0};
-                cg->cur = saved_pre;
-                cg->pre = &local_pre;
-                emit_stmt(cg, j);
-                cg->cur = saved_cur;
-                cg->pre = saved_pre;
-                cg->terminated = saved_terminated;
-                free(local_pre.data);
-            } else if (j->kind == ST_BREAK) {
-                emit_defers_to_pre(
-                    cg, cg->loop_marks.items[cg->loop_marks.len - 1]);
-                if (cg->switch_depth > 0)
-                    buf_printf(cg->pre, "goto zov_brk_%d;\n",
-                               cg->loop_ids.items[cg->loop_ids.len - 1]);
-                else
-                    buf_puts(cg->pre, "break;\n");
-            } else {
-                emit_defers_to_pre(
-                    cg, cg->loop_marks.items[cg->loop_marks.len - 1]);
-                if (cg->switch_depth > 0)
-                    buf_printf(cg->pre, "goto zov_cont_%d;\n",
-                               cg->loop_ids.items[cg->loop_ids.len - 1]);
-                else
-                    buf_puts(cg->pre, "continue;\n");
-            }
+            Stmt jump = *j;
+            jump.exit_owners = e->failure_owners;
+            jump.exit_owner_count = e->failure_owner_count;
+            Buf *saved_cur = cg->cur;
+            Buf *saved_pre = cg->pre;
+            int saved_terminated = cg->terminated;
+            cg->cur = saved_pre;
+            emit_stmt(cg, &jump);
+            cg->cur = saved_cur;
+            cg->pre = saved_pre;
+            cg->terminated = saved_terminated;
         } else {
             Buf val = {0};
             emit_expr_into(cg, e->u.orelse.val, &val, 0);
@@ -1870,7 +1865,7 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
                 buf_printf(cg->pre, "if (_q%d.tag == %luu) {\n", id,
                            (unsigned long)i);
                 // reuse the lexical defer stack: errors unroll LIFO
-                emit_defers_to_pre(cg, 0);
+                emit_cleanup_to_pre(cg, e);
                 Type *rt = cg->fn_ret;
                 int ridx = rt ? cg_union_idx(rt, m) : -1;
                 if (cg->freestanding && !member_has_payload(m)) {
@@ -1900,7 +1895,7 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
             buf_append(cg->pre, &val);
             buf_puts(cg->pre, ";\n");
             buf_printf(cg->pre, "if (_q%d == NULL) {\n", id);
-            emit_defers_to_pre(cg, 0);
+            emit_cleanup_to_pre(cg, e);
             buf_puts(cg->pre, "return NULL;\n}\n");
             buf_printf(b, "_q%d", id);
         }
@@ -1998,15 +1993,39 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
 static int emit_block(CG *cg, Block *blk);
 static int emit_stmt(CG *cg, Stmt *s);
 
-static void emit_defers_down_to(CG *cg, size_t base)
+static void emit_defers_range(CG *cg, size_t top, size_t base)
 {
-    for (size_t i = cg->defers.len; i > base; i--) {
+    for (size_t i = top; i > base; i--) {
         Stmt *ds = cg->defers.items[i - 1].stmt;
         buf_puts(&*cg->cur, "{ ");
         cg->terminated = 0;
         emit_stmt(cg, ds);
         cg->terminated = 0;
         buf_puts(&*cg->cur, " }\n");
+    }
+}
+
+static void emit_scope_exits(CG *cg, size_t scope_base,
+                             const Stmt **owners, size_t count)
+{
+    size_t defer_top = cg->defers.len;
+    size_t slot_top = cg->cleanup_slots.len;
+    for (size_t i = cg->cleanup_scopes.len; i > scope_base; --i) {
+        CleanupScope scope = cg->cleanup_scopes.items[i - 1];
+        emit_defers_range(cg, defer_top, scope.defer_base);
+        for (size_t j = slot_top; j > scope.slot_base; --j) {
+            CleanupSlot slot = cg->cleanup_slots.items[j - 1];
+            for (size_t k = 0; k < count; ++k) {
+                if (owners[k] != slot.declaration)
+                    continue;
+                Type *type = slot.declaration->u.let.ty;
+                buf_printf(cg->cur, "%s(zov_owner_%d);\n",
+                           drop_fn_name(cg, type), slot.id);
+                break;
+            }
+        }
+        defer_top = scope.defer_base;
+        slot_top = scope.slot_base;
     }
 }
 
@@ -2112,10 +2131,10 @@ static int emit_stmt_body(CG *cg, Stmt *s)
                    mangle_local(s->u.forr.name), ub,
                    mangle_local(s->u.forr.name), mangle_local(s->u.forr.name));
         buf_printf(&*cg->cur, "(void)%s;\n", mangle_local(s->u.forr.name));
-        da_push(&cg->loop_marks, cg->defers.len);
+        da_push(&cg->loop_cleanup_marks, cg->cleanup_scopes.len);
         da_push(&cg->loop_ids, id);
         emit_block(cg, s->u.forr.body);
-        cg->loop_marks.len--;
+        cg->loop_cleanup_marks.len--;
         cg->loop_ids.len--;
         buf_printf(&*cg->cur, "zov_cont_%d: ; if (0) goto zov_cont_%d;\n}\n",
                    id, id);
@@ -2157,10 +2176,10 @@ static int emit_stmt_body(CG *cg, Stmt *s)
         else
             buf_printf(cur, " = _zv_it.data[_i%d];\n", id);
         buf_printf(cur, "(void)%s;\n", mangle_local(s->u.foreach.name));
-        da_push(&cg->loop_marks, cg->defers.len);
+        da_push(&cg->loop_cleanup_marks, cg->cleanup_scopes.len);
         da_push(&cg->loop_ids, id);
         emit_block(cg, s->u.foreach.body);
-        cg->loop_marks.len--;
+        cg->loop_cleanup_marks.len--;
         cg->loop_ids.len--;
         buf_printf(cur, "zov_cont_%d: ; if (0) goto zov_cont_%d;\n}\n",
                    id, id);
@@ -2188,10 +2207,10 @@ static int emit_stmt_body(CG *cg, Stmt *s)
         free(cond.data);
         free(cond_pre.data);
         int id = cg->tmp_id++;
-        da_push(&cg->loop_marks, cg->defers.len);
+        da_push(&cg->loop_cleanup_marks, cg->cleanup_scopes.len);
         da_push(&cg->loop_ids, id);
         emit_block(cg, s->u.whilee.body);
-        cg->loop_marks.len--;
+        cg->loop_cleanup_marks.len--;
         cg->loop_ids.len--;
         // labeled exits let break/continue jump out of lowered switches
         buf_printf(&*cg->cur, "zov_cont_%d: ; if (0) goto zov_cont_%d;\n",
@@ -2215,7 +2234,7 @@ static int emit_stmt_body(CG *cg, Stmt *s)
                 emit_expr(cg, rv, 0);
                 buf_puts(b, ";\n");
             }
-            emit_defers_down_to(cg, 0);
+            emit_scope_exits(cg, 0, s->exit_owners, s->exit_owner_count);
             buf_puts(b, "return;\n");
             cg->terminated = 1;
             return 1;
@@ -2227,13 +2246,14 @@ static int emit_stmt_body(CG *cg, Stmt *s)
                    c_type(cg, rt), id, id);
         emit_expr(cg, rv, 0);
         buf_printf(b, ";\n");
-        emit_defers_down_to(cg, 0);
+        emit_scope_exits(cg, 0, s->exit_owners, s->exit_owner_count);
         buf_printf(b, "return zov_ret_%d;\n}\n", id);
         cg->terminated = 1;
         return 1;
     }
     case ST_BREAK: {
-        emit_defers_down_to(cg, cg->loop_marks.items[cg->loop_marks.len - 1]);
+        emit_scope_exits(cg, cg->loop_cleanup_marks.items[cg->loop_cleanup_marks.len - 1],
+                         s->exit_owners, s->exit_owner_count);
         if (cg->switch_depth > 0) {
             // plain break would only exit the lowered match switch
             buf_printf(&*cg->cur, "goto zov_brk_%d;\n",
@@ -2245,7 +2265,8 @@ static int emit_stmt_body(CG *cg, Stmt *s)
         return 1;
     }
     case ST_CONTINUE: {
-        emit_defers_down_to(cg, cg->loop_marks.items[cg->loop_marks.len - 1]);
+        emit_scope_exits(cg, cg->loop_cleanup_marks.items[cg->loop_cleanup_marks.len - 1],
+                         s->exit_owners, s->exit_owner_count);
         if (cg->switch_depth > 0)
             buf_printf(&*cg->cur, "goto zov_cont_%d;\n",
                        cg->loop_ids.items[cg->loop_ids.len - 1]);
@@ -2283,46 +2304,31 @@ static int emit_stmt_body(CG *cg, Stmt *s)
 
 static int emit_block(CG *cg, Block *blk)
 {
-    size_t base = cg->defers.len;
+    CleanupScope scope = {cg->defers.len, cg->cleanup_slots.len};
+    da_push(&cg->cleanup_scopes, scope);
     int prev = cg->terminated;
     cg->terminated = 0;
     int term = 0;
-    size_t count = cg->freestanding ? 0 : blk->fallthrough_owner_count;
-    int *slots = count ? zalloc(count * sizeof(*slots)) : NULL;
-    for (size_t i = 0; i < count; ++i)
-        slots[i] = -1;
-    for (size_t i = 0; i < blk->stmts.len; i++) {
-        if (term)
-            break; /* unreachable after an unconditional jump */
+    for (size_t i = 0; i < blk->stmts.len && !term; ++i) {
         Stmt *stmt = blk->stmts.items[i];
         term = emit_stmt(cg, stmt);
-        if (stmt->kind != ST_LET || stmt->cleanup_address_taken)
+        if (cg->freestanding || stmt->kind != ST_LET ||
+            !stmt->cleanup_candidate || stmt->cleanup_address_taken ||
+            !type_needs_drop(cg, stmt->u.let.ty, 0))
             continue;
-        for (size_t j = 0; j < count; ++j) {
-            if (blk->fallthrough_owners[j] != stmt ||
-                !type_needs_drop(cg, stmt->u.let.ty, 0))
-                continue;
-            slots[j] = cg->tmp_id++;
-            /* A later binding may shadow the source name. */
-            buf_printf(cg->cur, "void *zov_owner_%d = &%s;\n",
-                       slots[j], mangle_local(stmt->u.let.name));
-            break;
-        }
+        CleanupSlot slot = {stmt, cg->tmp_id++};
+        da_push(&cg->cleanup_slots, slot);
+        buf_printf(cg->cur, "void *zov_owner_%d = &%s;\n(void)zov_owner_%d;\n",
+                   slot.id, mangle_local(stmt->u.let.name), slot.id);
     }
-    if (!term) {
-        /* natural scope exit: run this block's defers LIFO */
-        emit_defers_down_to(cg, base);
-        for (size_t i = 0; i < count; ++i) {
-            if (slots[i] >= 0)
-                buf_printf(cg->cur, "%s(zov_owner_%d);\n",
-                           drop_fn_name(cg, blk->fallthrough_owners[i]->u.let.ty),
-                           slots[i]);
-        }
-    }
-    cg->defers.len = base;
-    int t = term;
+    if (!term)
+        emit_scope_exits(cg, cg->cleanup_scopes.len - 1,
+                         blk->fallthrough_owners, blk->fallthrough_owner_count);
+    cg->defers.len = scope.defer_base;
+    cg->cleanup_slots.len = scope.slot_base;
+    cg->cleanup_scopes.len--;
     cg->terminated = prev;
-    return t;
+    return term;
 }
 
 /* ---- top level ---- */
