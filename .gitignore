@@ -1,4 +1,7 @@
-zovc
+/zov
+/zovc
+/zovc-bootstrap
+/build/
 *.o
 a.out
 vendor/tinycc/*.a
