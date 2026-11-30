@@ -34,6 +34,21 @@ A custom destructor receives the intact value exactly once. Its receiver is exem
 | A custom free method owns a receiver and creates a separate local owner | The method handles its receiver, and the local owner receives normal cleanup |
 | Move an owned field out of a value requiring an intact destructor receiver | Reject the move in the initial implementation |
 
+## Raw allocation, C interop, and termination
+
+- Raw allocators manage storage, not the lifetime of a typed value stored there. Zeroed bytes do not establish that a resource value is initialized. The caller must initialize before use, destroy live contents before releasing storage, and use the matching allocator family. The existing hosted allocators preserve their checked size calculation, zero-count policy, and abort on allocation failure.
+- A pointer passed to or returned from C carries no ownership information. Borrowed pointers must stay valid for the agreed call or retention period. An owning wrapper must record the matching release operation. To transfer ownership out, consume the wrapper and disarm Zov cleanup as part of the transfer. A failed transfer retains the original owner unless the foreign API explicitly says otherwise.
+- Zov error and null propagation follow ordinary scope cleanup. Abort, traps, and foreign nonlocal exits do not unwind Zov scopes. Crossing a live owning Zov frame with C longjmp is unsupported.
+- Freestanding automatic cleanup may reuse drop helpers only when every reachable operation is supported by the target. Reject heap-backed owners with no available allocator and release hooks before emitting code. Pure value types and resource wrappers with supported release operations need no hosted allocator.
+
+| Boundary case | Expected behavior |
+| --- | --- |
+| Raw pointer local goes out of scope | No implicit release |
+| Foreign ownership transfer succeeds or fails | Exactly one owner after success. The wrapper remains live after failure unless the API consumes it |
+| Recoverable Zov error propagates | Run exited scope cleanup |
+| Process aborts or traps | No unwinding |
+| Freestanding owner requires an unavailable release operation | Compile-time diagnostic |
+
 ## Implementation order
 
 1. Define backend-independent cleanup actions from checked ownership state. Handle definitely live whole owners and explicit consuming operations first. Reuse existing destruction helpers.
