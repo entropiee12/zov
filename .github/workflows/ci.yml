@@ -148,7 +148,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nightly
-          name: Zov 0.9.0 Nightly (${{ github.sha }})
+          name: Zov 0.10.0 Nightly (${{ github.sha }})
           prerelease: true
           make_latest: false
           overwrite_files: true
@@ -158,7 +158,7 @@ jobs:
             all-dist/SHA256SUMS
             install.sh
           body: |
-            Zov 0.9.0 nightly build from tested commit `${{ github.sha }}`.
+            Zov 0.10.0 nightly build from tested commit `${{ github.sha }}`.
 
             The archive contains one `zov` compiler/package-manager executable,
             `zovc` compatibility symlink, the standard library,

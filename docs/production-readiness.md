@@ -2,7 +2,7 @@
 
 ## Current status
 
-Zov is **experimental and not yet recommended for production services**. Version 0.9.0 is the current stable release label, not a certification of production readiness. Passing CI shows that the recorded checks passed on their configured environments; it does not prove compiler soundness, memory safety, or suitability for every workload.
+Zov is **experimental and not yet recommended for production services**. Version 0.10.0 is the current stable release label, not a certification of production readiness. Passing CI shows that the recorded checks passed on their configured environments; it does not prove compiler soundness, memory safety, or suitability for every workload.
 
 ## Release gate
 
