@@ -29,6 +29,7 @@
 
 typedef struct BVar {
     const Stmt *declaration;
+    int cleanup_proven_origin;
     const char *name;
     Type *ty;
     int mut;
@@ -761,9 +762,23 @@ static void check_root_read(Borrow *b, Expr *e, const char *root)
 static Expr *peel_try_unwrap(Expr *e);
 static void rebind_view_loans(Borrow *b, const char *holder, Expr *rhs);
 
+/* Start with allocations whose result is known to own its storage. A
+ * move-shaped read from unchecked storage can still be a shallow alias.
+ * Leave calls, aggregate construction, and transfers unclassified until
+ * the checker can account for their provenance. */
+static int cleanup_proven_initializer(const Expr *expr)
+{
+    return expr && expr->kind == EX_CALL &&
+           (expr->builtin_str_ctor == 1 || expr->builtin_str_ctor == 2);
+}
+
 static void bx_assign(Borrow *b, Expr *e)
 {    bx_expr(b, e->u.assign.rhs);
     Expr *lhs = e->u.assign.lhs;
+    const char *cleanup_root = resolve_root(b, lhs);
+    BVar *cleanup_var = cleanup_root ? var_find(b, cleanup_root) : NULL;
+    if (cleanup_var)
+        cleanup_var->cleanup_proven_origin = 0;
     if (lhs->kind == EX_IDENT) {
         BVar *bv = var_find(b, lhs->u.ident);
         if (!bv)
@@ -1878,6 +1893,7 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
         for (size_t oi = 0; oi < nout; oi++) {
             merged.defer_used |= outs[oi].vars[vi].defer_used;
             merged.defer_free |= outs[oi].vars[vi].defer_free;
+            merged.cleanup_proven_origin &= outs[oi].vars[vi].cleanup_proven_origin;
         }
         base[vi] = merged;
     }
@@ -2105,6 +2121,7 @@ static int b_stmt(Borrow *b, Stmt *s)
         Type *lt = s->u.let.ty ? s->u.let.ty : init->type;
         BVar *local = var_add(b, s->u.let.name, lt, s->u.let.mut);
         local->declaration = s;
+        local->cleanup_proven_origin = cleanup_proven_initializer(init);
         if (lt && type_contains_view(b, lt, 0))
             rebind_view_loans(b, s->u.let.name, init);
         return 0;
@@ -2207,7 +2224,7 @@ static int b_block(Borrow *b, Block *blk)
     if (!diverged) {
         for (size_t i = b->vars.len; i > base; --i) {
             const BVar *v = &b->vars.items[i - 1];
-            if (!v->declaration || !v->ty || !v->ty->is_move ||
+            if (!v->cleanup_proven_origin || !v->declaration || !v->ty || !v->ty->is_move ||
                 v->ty->kind == TY_MUTREF || v->ty->kind == TY_REF ||
                 v->moved || v->freed || v->maybe_moved || v->maybe_freed ||
                 v->maybe_fields || v->nmoved_fields || v->nfreed_fields ||
