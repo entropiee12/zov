@@ -12,7 +12,7 @@ compiler and its tests remain the source of truth; where this draft and the
 compiler disagree, the compiler wins and the draft must be fixed.
 
 A normative "may/must" reading applies only to sections marked stable. The
-[Formalization status](#12-formalization-status) section lists what is not yet
+[Formalization status](#14-formalization-status) section lists what is not yet
 specified. See `docs/production-readiness.md` for how this specification
 relates to the production-ready release gate.
 
@@ -147,7 +147,61 @@ fixes the contract the specification version pins.
 - Deterministic cleanup runs at scope exit on supported paths; there are no
   destructor traits and no lifetime syntax.
 
-## 8. Program model
+## 8. Representation and ABI
+
+Zov values lower to C99 types deterministically. This section records the
+mapping the 0.9.0 backend emits; it is the first draft of the ABI contract
+the production-readiness gate requires.
+
+| Zov type | C99 representation | Notes |
+| --- | --- | --- |
+| `i8 i16 i32 i64` | `int8_t` … `int64_t` | two's complement, no padding |
+| `u8 u16 u32 u64` | `uint8_t` … `uint64_t` | unsigned wraparound is defined |
+| `isize` / `usize` | `intptr_t` / `uintptr_t` | pointer-width |
+| `f32` / `f64` | `float` / `double` | IEEE binary per platform |
+| `bool` | `bool` (`<stdbool.h>`) | `true`/`false` |
+| `char` | `uint32_t` | a code point, not a byte |
+| `str` | `struct { const uint8_t *data; size_t len; }` | borrowed view |
+| `String` | `struct { uint8_t *zv_data; uintptr_t zv_len, zv_cap; }` | owned buffer |
+| slices `[]T` | `struct { T *data; size_t len; }` | registered typedef |
+| arrays `[N]T` | C array `T [N]` | element count is static |
+| `*T`, `&T`, `&mut T` | `T *` | nullability tracked by the type |
+| `enum` | C `typedef enum` with explicit variant values | `Red, Green, Blue = 10` → 0, 1, 10; later variants continue |
+| tagged union | `struct { uint32_t tag; union { ...; } u; }` | tag is the member index, payload in `u` |
+| `struct`, `resource struct` | C `struct` in declaration order | fields not reordered |
+
+Program entry points lower to `int32_t main(int argc, char **argv)` (hosted)
+and the kernel hook `kmain` (freestanding). Generated types and functions
+carry the `zov_` prefix; imported C declarations are emitted verbatim.
+
+Stability rules for this ABI:
+
+- Width and signedness of every scalar type are fixed by the table above.
+- Struct field order, enum variant values, and union tag numbering are
+  observable and must not change without a spec revision bump.
+- Struct **padding and total size** follow the platform C ABI; Zov does not
+  currently guarantee a byte-exact layout across compilers.
+
+## 9. Evaluation order
+
+Operand evaluation is left-to-right and observable, pinning the behavior
+tested by `tests/23_eval_order.zov` and `tests/15_capstone_interpreter.zov`:
+
+- Binary operands evaluate left-to-right; when the right operand needs a
+  statement-level prelude, the left operand's side effects land first.
+- `&&` and `||` short-circuit: the right operand is evaluated only when the
+  left one does not decide the result. An operand needing hoisted code
+  (e.g. containing `?`) inside a short-circuit operand is rejected
+  (`E0901`).
+- Call arguments, including method receivers, evaluate left-to-right.
+- `a orelse b` evaluates `b` only when `a` holds no value.
+- `assert`, division-by-zero, and bounds checks evaluate their operand,
+  then trap at the recorded source location — never reordered across the
+  operand.
+- `defer` statements run in LIFO order at block exit, after the current
+  statement completes, including on early `return`.
+
+## 10. Program model
 
 - Hosted programs link the C runtime, take `argc`/`argv` implicitly, and
   return `i32` from `main`.
@@ -157,13 +211,13 @@ fixes the contract the specification version pins.
   (currently `memcmp`; `zov_panic` is the platform hook).
 - Panics print `error[Ecode]` with source location and exit 101.
 
-## 9. Diagnostics
+## 11. Diagnostics
 
 - Errors are `E0xxx`, warnings `W0xxx`; `zov explain E0601` prints details and
   `zov diagnostics` lists every code.
 - `zov --check` runs the frontend only and exits 0/1 by diagnostic status.
 
-## 10. Editions and compatibility
+## 12. Editions and compatibility
 
 - The current edition is `2026`; `zov --edition 1999` is rejected with
   `E0903`.
@@ -173,7 +227,7 @@ fixes the contract the specification version pins.
   minor release. Removals of accepted syntax are announced in release notes
   and shipped with a compiler-version bump of the affected tests.
 
-## 11. References
+## 13. References
 
 - Ownership rules: [`docs/ownership.md`](ownership.md)
 - Standard library modules: [`docs/stdlib.md`](stdlib.md)
@@ -181,16 +235,17 @@ fixes the contract the specification version pins.
 - Syntax tooling protocol: [`docs/syntax-view.md`](syntax-view.md)
 - Regression corpus: `tests/` (positive) and `tests/neg/` (rejected)
 
-## 12. Formalization status
+## 14. Formalization status
 
 Not yet specified, tracked for future spec revisions:
 
 1. Complete EBNF grammar and operator precedence table verified against the
-   parser.
-2. Exact evaluation order for operand expressions and method receivers.
-3. Layout, size, and alignment guarantees (the ABI contract required by the
-   production-readiness gate).
-4. Borrow-checker region rules in normative form (currently prose only in
+   parser (§6 gives the precedence order only informally).
+2. Borrow-checker region rules in normative form (currently prose only in
    `docs/ownership.md`).
-5. Integer conversion and overflow rules per width.
-6. Concurrency (none exists in 0.9.0).
+3. Integer conversion and overflow rules per width (suffix-dependent
+   literal assignment, `as` casts between widths, unsigned wraparound
+   points are drafted in §8 but the conversion rules are not normative).
+4. Guaranteed byte-exact struct layout across compilers (§8 defers to the
+   platform C ABI).
+5. Concurrency (none exists in 0.9.0).
