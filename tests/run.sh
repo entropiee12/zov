@@ -489,6 +489,22 @@ run_frontend_api() {
     fi
 }
 
+run_native_ir() {
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+        -I"$ROOT/include" "$ROOT/tests/native_ir.c" "$ROOT/src/native_ir.c" \
+        -o "$TMP/native-ir-test" >"$TMP/native-ir-build.out" 2>"$TMP/native-ir-build.err"; then
+        fail "native IR verifier (build failed)"
+        show_file "$TMP/native-ir-build.err"
+        return
+    fi
+    if run_limited "$TMP/native-ir.out" "$TMP/native-ir.err" "$TMP/native-ir-test"; then
+        pass "native IR verifier"
+    else
+        fail "native IR verifier (test failed)"
+        show_file "$TMP/native-ir.err"
+    fi
+}
+
 run_check() {
     run_limited "$TMP/check.out" "$TMP/check.err" \
         "$ZOV" --check "$ROOT/tests/01_arith.zov"
@@ -2005,6 +2021,7 @@ done
 # ---------------------------------------------------------------------------
 
 run_frontend_api
+run_native_ir
 run_check
 run_import_diagnostic
 run_diagnostic_registry
