@@ -51,3 +51,11 @@ zov hello.zov -o hello
 See the [licensing guide](docs/licensing.md) for TinyCC notices and terms that apply to compiled programs.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and pull request standards.
+
+## Thanks
+
+Thanks to everyone contributing to the project.
+
+<p>
+  <a href="https://github.com/entropiee12"><img src="https://avatars.githubusercontent.com/u/159262387?v=4&s=96" width="64" height="64" alt="entropiee12" /></a>
+</p>
