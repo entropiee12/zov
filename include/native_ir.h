@@ -14,7 +14,7 @@ typedef enum {
 enum { NIR_MAX_ARGS = 6 };
 
 /* Values are numbered from zero. Function parameters come first, followed
- * by results of preceding instructions in the current block. */
+ * by block parameters and then results of preceding instructions in the current block. */
 typedef struct {
     NirOpcode opcode;
     int32_t immediate;
@@ -26,13 +26,21 @@ typedef struct {
 typedef enum { NIR_RETURN, NIR_JUMP, NIR_BRANCH } NirTermKind;
 
 typedef struct {
+    size_t target;
+    const size_t *args;
+    size_t arg_count;
+} NirEdge;
+
+typedef struct {
     NirTermKind kind;
     size_t value;
-    size_t target;
-    size_t false_target;
+    NirEdge next;
+    NirEdge otherwise;
 } NirTerminator;
 
 typedef struct {
+    const NirType *parameter_types;
+    size_t parameter_count;
     const NirInstruction *instructions;
     size_t instruction_count;
     NirTerminator end;

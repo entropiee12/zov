@@ -14,6 +14,9 @@ static bool value_is(const NirFunction *function, const NirBlock *block,
     if (value < function->parameter_count)
         return expected == NIR_I32;
     size_t index = value - function->parameter_count;
+    if (index < block->parameter_count)
+        return block->parameter_types[index] == expected;
+    index -= block->parameter_count;
     if (index >= before)
         return false;
     NirOpcode op = block->instructions[index].opcode;
@@ -53,6 +56,23 @@ static const char *instruction_error(const NirProgram *program,
     return NULL;
 }
 
+static const char *edge_error(const NirFunction *function,
+                              const NirBlock *from, const NirEdge *edge)
+{
+    if (edge->target >= function->block_count)
+        return "invalid branch target";
+    const NirBlock *to = &function->blocks[edge->target];
+    if (edge->arg_count != to->parameter_count)
+        return "incorrect branch argument count";
+    if (edge->arg_count && !edge->args)
+        return "missing branch arguments";
+    for (size_t i = 0; i < edge->arg_count; ++i)
+        if (!value_is(function, from, from->instruction_count,
+                      edge->args[i], to->parameter_types[i]))
+            return "branch argument must have the target parameter type";
+    return NULL;
+}
+
 static const char *terminator_error(const NirFunction *function,
                                     const NirBlock *block)
 {
@@ -65,15 +85,16 @@ static const char *terminator_error(const NirFunction *function,
     case NIR_BRANCH:
         if (!value_is(function, block, block->instruction_count, end->value, NIR_BOOL))
             return "conditional branch requires an available boolean";
-        if (end->false_target >= function->block_count)
-            return "invalid false branch target";
-        break;
+        {
+            const char *message = edge_error(function, block, &end->next);
+            return message ? message : edge_error(function, block, &end->otherwise);
+        }
     case NIR_JUMP:
         break;
     default:
         return "invalid terminator";
     }
-    return end->target < function->block_count ? NULL : "invalid branch target";
+    return edge_error(function, block, &end->next);
 }
 
 bool nir_verify(const NirProgram *program, NirError *error)
@@ -90,8 +111,20 @@ bool nir_verify(const NirProgram *program, NirError *error)
             return fail(error, f, SIZE_MAX, SIZE_MAX, "missing entry block");
         for (size_t b = 0; b < function->block_count; ++b) {
             const NirBlock *block = &function->blocks[b];
+            if (block->parameter_count &&
+                (b == 0 || !block->parameter_types ||
+                 block->parameter_count > SIZE_MAX - function->parameter_count))
+                return fail(error, f, b, SIZE_MAX, "invalid block parameters");
+            for (size_t i = 0; i < block->parameter_count; ++i)
+                if (block->parameter_types[i] != NIR_I32 &&
+                    block->parameter_types[i] != NIR_BOOL)
+                    return fail(error, f, b, SIZE_MAX, "invalid block parameter type");
+        }
+        for (size_t b = 0; b < function->block_count; ++b) {
+            const NirBlock *block = &function->blocks[b];
             if ((block->instruction_count && !block->instructions) ||
-                block->instruction_count > SIZE_MAX - function->parameter_count)
+                block->instruction_count > SIZE_MAX - function->parameter_count -
+                                           block->parameter_count)
                 return fail(error, f, b, SIZE_MAX, "invalid instruction list");
             for (size_t i = 0; i < block->instruction_count; ++i) {
                 const char *message = instruction_error(program, function, block, i);
