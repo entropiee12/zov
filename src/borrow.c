@@ -2117,11 +2117,20 @@ static int b_stmt(Borrow *b, Stmt *s)
                 return 0;
             }
         }
+        BVar *source = init->kind == EX_IDENT ? var_find(b, init->u.ident) : NULL;
+        int source_live = source && source->cleanup_proven_origin &&
+                          !source->moved && !source->freed &&
+                          !source->maybe_moved && !source->maybe_freed &&
+                          !source->maybe_fields && !source->nmoved_fields &&
+                          !source->nfreed_fields;
         bx_expr(b, init);
+        int transferred = source_live && source->moved;
+        if (transferred)
+            source->cleanup_proven_origin = 0;
         Type *lt = s->u.let.ty ? s->u.let.ty : init->type;
         BVar *local = var_add(b, s->u.let.name, lt, s->u.let.mut);
         local->declaration = s;
-        local->cleanup_proven_origin = cleanup_proven_initializer(init);
+        local->cleanup_proven_origin = transferred || cleanup_proven_initializer(init);
         if (lt && type_contains_view(b, lt, 0))
             rebind_view_loans(b, s->u.let.name, init);
         return 0;
