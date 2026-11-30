@@ -195,6 +195,9 @@ prefixes: OWN = ownership/borrow checking.
   place (local, struct field, fixed-array element, or the active union
   payload) releases the old value before storing the new one; assigning to a
   definitely-uninitialized place reinitializes it without a release.
+- **OWN-14 — deferred cleanups conflict with manual release.** Freeing a
+  place that a deferred cleanup already frees is rejected (`E0515`;
+  `tests/neg/96_defer_free_conflict.zov`).
 
 **Invariants that are *not* checked** (documented limits, not rules the
 checker enforces):
@@ -236,8 +239,15 @@ Stability rules for this ABI:
 - Width and signedness of every scalar type are fixed by the table above.
 - Struct field order, enum variant values, and union tag numbering are
   observable and must not change without a spec revision bump.
-- Struct **padding and total size** follow the platform C ABI; Zov does not
-  currently guarantee a byte-exact layout across compilers.
+- Struct **layout is byte-exact in practice across the supported
+  toolchains**: fields are emitted in declaration order with no
+  reordering, and GCC and LLVM Clang agree on size, alignment, and field
+  offsets for the same emitted C (verified with a mixed-width struct:
+  `sizeof` 24, alignment 8, offsets 0/4/8/16 on both; a nested struct:
+  `sizeof` 32, alignment 8). The guarantee is a property of emitting
+  standard C structs plus mainstream ABI conformance (System V x86-64,
+  AAPCS64), **not** of compiler-independent padding computation; a future
+  backend that reorders fields would violate this section.
 
 ## 9. Evaluation order
 
@@ -267,6 +277,11 @@ tested by `tests/23_eval_order.zov` and `tests/15_capstone_interpreter.zov`:
   kernel-provided primitives documented in `runtime/README.md`
   (currently `memcmp`; `zov_panic` is the platform hook).
 - Panics print `error[Ecode]` with source location and exit 101.
+- **Concurrency: none.** Zov 0.9.0 has no threads, no atomics, no locks,
+  and no async; a program is single-threaded. `std::proc::run` starts an
+  external OS process and returns its exit code — process spawning, not
+  in-language concurrency. A concurrency design is not part of this
+  revision.
 
 ## 11. Diagnostics
 
@@ -304,7 +319,7 @@ program     = { decl } ;
 decl        = [ "export" ] ( use | typed | fn | test ) ;
 
 use         = "use" ( cheader | modpath ) [ "as" ident ] ";" ;
-cheader     = "<" { any-char-except-">" } ">" | string ;
+cheader     = "<" header-body ">" | string ;                 /* header-body: any text up to '>' */
 modpath     = ident { "::" segment } ;                /* "as" required for headers */
 
 typed       = "type" ident [ tparams ] "=" [ "resource" ] body ";" ;
@@ -333,7 +348,7 @@ prim        = "void" | "i8" | "i16" | "i32" | "i64" | "isize"
             | "f32" | "f64" | "bool" | "char" | "str" ;
 
 block       = "{" { stmt } "}" ;
-stmt        = let | defer | if | while | for | return | break | continue
+stmt        = let | defer | if | while | for | return | "break" | "continue"
             | block | expr ";" ;
 let         = "let" [ "mut" ] ident [ ":" type ] [ "=" expr ] ";" ;
 defer       = "defer" stmt ;
@@ -373,6 +388,9 @@ Notes:
 - Block-bodied `match` arms are legal only when the match is a statement.
 - `orelse`'s `return`/`break`/`continue` fallback takes no `;`.
 - Generic brackets on functions (`fn f[T](...)`) mirror the `tparams` form.
+- `ident`, `string`, `int-lit`, `float-lit`, `str-lit`, `char-lit`,
+  `header-body`, `segment`, and `binop` are lexical terminals from §1/§6
+  rather than productions; `binop` ranges over the §6 operator set.
 
 Precedence and associativity (informal in §6) are exactly the Pratt tiers
 of `bin_prec`: `||` < `&&` < `|` < `^` < `&` < `==`/`!=` < relational <
@@ -406,11 +424,10 @@ right-associative and sits below every binary operator.
 
 Not yet specified, tracked for future spec revisions:
 
-1. Guaranteed byte-exact struct layout across compilers (§8 defers to the
-   platform C ABI).
-2. An automated grammar check (the §14 EBNF is machine-derived and
-   corpus-checked, but not mechanically verified against the parser).
-3. Manual-only ownership claims that no negative test pins yet — notably
-   `E0515` (deferred cleanup pins against moves) — must be test-pinned
-   before entering the normative rules.
-4. Concurrency (none exists in 0.9.0).
+1. A parser-equivalence check for §14: `tools/check-spec-grammar.py` now
+   verifies the EBNF's structure (all references defined, no dead or
+   duplicate rules, balanced brackets — it caught the unquoted `break`/
+   `continue` in `stmt` on its first run), but mechanically generating
+   programs from the grammar and confirming the parser accepts exactly
+   those remains open.
+2. Concurrency (none exists in 0.9.0 — see §10).
