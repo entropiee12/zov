@@ -2287,14 +2287,37 @@ static int emit_block(CG *cg, Block *blk)
     int prev = cg->terminated;
     cg->terminated = 0;
     int term = 0;
+    size_t count = cg->freestanding ? 0 : blk->fallthrough_owner_count;
+    int *slots = count ? zalloc(count * sizeof(*slots)) : NULL;
+    for (size_t i = 0; i < count; ++i)
+        slots[i] = -1;
     for (size_t i = 0; i < blk->stmts.len; i++) {
         if (term)
             break; /* unreachable after an unconditional jump */
-        term = emit_stmt(cg, blk->stmts.items[i]);
+        Stmt *stmt = blk->stmts.items[i];
+        term = emit_stmt(cg, stmt);
+        if (stmt->kind != ST_LET || stmt->cleanup_address_taken)
+            continue;
+        for (size_t j = 0; j < count; ++j) {
+            if (blk->fallthrough_owners[j] != stmt ||
+                !type_needs_drop(cg, stmt->u.let.ty, 0))
+                continue;
+            slots[j] = cg->tmp_id++;
+            /* A later binding may shadow the source name. */
+            buf_printf(cg->cur, "void *zov_owner_%d = &%s;\n",
+                       slots[j], mangle_local(stmt->u.let.name));
+            break;
+        }
     }
     if (!term) {
         /* natural scope exit: run this block's defers LIFO */
         emit_defers_down_to(cg, base);
+        for (size_t i = 0; i < count; ++i) {
+            if (slots[i] >= 0)
+                buf_printf(cg->cur, "%s(zov_owner_%d);\n",
+                           drop_fn_name(cg, blk->fallthrough_owners[i]->u.let.ty),
+                           slots[i]);
+        }
     }
     cg->defers.len = base;
     int t = term;

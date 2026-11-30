@@ -1979,6 +1979,21 @@ run_stdout 24_borrow_scopes tests/24_borrow_scopes.zov tests/24_borrow_scopes.ex
 run_stdout 25_owned_values tests/25_owned_values.zov tests/25_owned_values.expected
 run_stdout 26_nullable_wildcard tests/26_nullable_wildcard.zov tests/26_nullable_wildcard.expected
 run_stdout 27_return_defer_order tests/27_return_defer_order.zov tests/27_return_defer_order.expected
+run_stdout 61_scope_cleanup tests/61_scope_cleanup.zov tests/61_scope_cleanup.expected
+if run_limited "$TMP/scope-cleanup.c" "$TMP/scope-cleanup.err" \
+    "$ZOV" --emit-c "$ROOT/tests/61_scope_cleanup.zov" &&
+    awk '
+        /void \*zov_owner_/ { captures++; if ($0 ~ /&zv__moved;/) moved++ }
+        /puts\("defer"\)/ { deferred = NR }
+        /zov_drop_[0-9]+\(zov_owner_/ { drops++; dropped = NR }
+        END { exit !(captures == 1 && moved == 1 && drops == 1 &&
+                     deferred && dropped > deferred) }
+    ' "$TMP/scope-cleanup.c"; then
+    pass "scope cleanup emission and defer order"
+else
+    fail "scope cleanup emission and defer order"
+    show_file "$TMP/scope-cleanup.err"
+fi
 run_stdout 28_return_paths tests/28_return_paths.zov tests/28_return_paths.expected
 run_stdout 29_generic_loops tests/29_generic_loops.zov tests/29_generic_loops.expected
 run_stdout 30_slice_index_once tests/30_slice_index_once.zov tests/30_slice_index_once.expected
