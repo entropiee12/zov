@@ -1,0 +1,25 @@
+#include "borrow.h"
+#include "parser.h"
+#include "sema.h"
+#include <assert.h>
+
+int main(void)
+{
+    Program program = {0};
+    parse_program(
+        "export fn probe(p: *String, replace: bool) void = {\n"
+        "    let _fresh = String::from(\"owned\");\n"
+        "    let _alias: String = p[0usize];\n"
+        "    let _copy = _alias;\n"
+        "    let mut _conditional = String::new();\n"
+        "    if (replace) { _conditional = p[1usize]; };\n"
+        "    let _empty = String::new();\n"
+        "};\nexport fn main() i32 = { return 0; };\n", "cleanup-provenance.zov", &program);
+    sema_check(&program, 0);
+    borrow_check(&program);
+    const Block *body = program.decls.items[0]->u.fn.body;
+    assert(body->fallthrough_owner_count == 2);
+    assert(body->fallthrough_owners[0] == body->stmts.items[5]);
+    assert(body->fallthrough_owners[1] == body->stmts.items[0]);
+    return 0;
+}

@@ -2224,7 +2224,7 @@ static int b_block(Borrow *b, Block *blk)
     if (!diverged) {
         for (size_t i = b->vars.len; i > base; --i) {
             const BVar *v = &b->vars.items[i - 1];
-            if (!v->cleanup_proven_origin || !v->declaration || !v->ty || !v->ty->is_move ||
+            if (!v->cleanup_proven_origin || !v->declaration || !v->ty || !ty_is_move(b, v->ty, 0) ||
                 v->ty->kind == TY_MUTREF || v->ty->kind == TY_REF ||
                 v->moved || v->freed || v->maybe_moved || v->maybe_freed ||
                 v->maybe_fields || v->nmoved_fields || v->nfreed_fields ||

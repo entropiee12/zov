@@ -505,6 +505,23 @@ run_native_ir() {
     fi
 }
 
+run_cleanup_provenance() {
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+        -I"$ROOT/include" "$ROOT/tests/cleanup_provenance.c" \
+        "$ROOT"/src/{ast,borrow,cimport,diag,lexer,modules,parser,pkg,sema}.c -lm \
+        -o "$TMP/cleanup-provenance-test" >"$TMP/cleanup-provenance-build.out" 2>"$TMP/cleanup-provenance-build.err"; then
+        fail "cleanup provenance (build failed)"
+        show_file "$TMP/cleanup-provenance-build.err"
+        return
+    fi
+    if run_limited "$TMP/cleanup-provenance.out" "$TMP/cleanup-provenance.err" "$TMP/cleanup-provenance-test"; then
+        pass "cleanup provenance"
+    else
+        fail "cleanup provenance (test failed)"
+        show_file "$TMP/cleanup-provenance.err"
+    fi
+}
+
 run_check() {
     run_limited "$TMP/check.out" "$TMP/check.err" \
         "$ZOV" --check "$ROOT/tests/01_arith.zov"
@@ -2022,6 +2039,7 @@ done
 
 run_frontend_api
 run_native_ir
+run_cleanup_provenance
 run_check
 run_import_diagnostic
 run_diagnostic_registry
