@@ -93,9 +93,82 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  test-linux-arm64:
+    name: Test (Linux aarch64)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build tools and compilers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang
+
+      - name: Build unified Zov toolchain
+        run: make
+
+      - name: Run standard test suite
+        run: bash tests/run.sh
+
+      - name: Run sanitizer sweep (ASan / UBSan)
+        run: ZOV_SANITIZE=1 bash tests/run.sh
+
+      - name: Test packaging and installer
+        run: |
+          make dist TARGET=linux-aarch64
+          bash tools/check-release-install.sh linux-aarch64 dist "$RUNNER_TEMP/zov-install-check"
+
+      - name: Rebuild from the corresponding source archive
+        run: |
+          make dist-source DISTDIR="$RUNNER_TEMP/zov-source-dist"
+          mkdir "$RUNNER_TEMP/zov-source-check"
+          tar -xzf "$RUNNER_TEMP/zov-source-dist/zov-source.tar.gz" -C "$RUNNER_TEMP/zov-source-check"
+          source_dir="$RUNNER_TEMP/zov-source-check/zov-source"
+          test -f "$source_dir/LICENSE_GPLv3"
+          test -f "$source_dir/vendor/tinycc/COPYING"
+          make -C "$source_dir" USE_LIBTCC=1
+          "$source_dir/zovc" pkg version
+
+      - name: Upload Linux ARM64 dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-aarch64
+          path: dist/*
+          if-no-files-found: error
+
+  test-macos-x86_64:
+    name: Test (macOS x86_64)
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build unified Zov toolchain
+        run: make
+
+      - name: Run test suite
+        run: bash tests/run.sh
+
+      - name: Test packaging and installer
+        run: |
+          make dist TARGET=macos-x86_64
+          bash tools/check-release-install.sh macos-x86_64 dist "$RUNNER_TEMP/zov-install-check"
+
+      - name: Upload macOS Intel dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-x86_64
+          path: dist/*
+          if-no-files-found: error
+
   publish-ci-release:
     name: Publish CI Release
-    needs: [test-linux, test-macos]
+    needs: [test-linux, test-macos, test-linux-arm64, test-macos-x86_64]
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     concurrency:
