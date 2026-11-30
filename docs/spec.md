@@ -132,22 +132,77 @@ test "descriptive name" { assert(...); };
 - `null` is the empty value of `nullable *T` and union `NotFound`-style
   variants.
 
-## 7. Ownership and borrows (summary)
+## 7. Ownership and borrows (normative rules)
 
-The full rules live in [`docs/ownership.md`](ownership.md); this section
-fixes the contract the specification version pins.
+The prose reference lives in [`docs/ownership.md`](ownership.md); this section
+states the rules as the specification version pins them. Every rule carries
+the diagnostic that enforces it and the negative test that pins it. Rule
+prefixes: OWN = ownership/borrow checking.
 
-- Copy classes: scalars, `bool`, `char`, enums, raw pointers, `&T`, `&mut T`
-  views of scalars, `str`, and slices of copyable data.
-- Move classes: `String`, `Vec[T]`, `Map[K,V]`, `Arena`, `resource struct`,
-  structs containing a linear field, tagged unions with a linear member.
-- `let b = a;` moves a linear value; later use of `a` is rejected (`E0503`).
-- Partial moves out of a resource container's direct field are allowed and
-  poison the container as a whole (`E0510`); deeper or non-resource moves are
-  rejected (`E0511`).
-- Returning a reference to a local is rejected (`E0512`).
-- Deterministic cleanup runs at scope exit on supported paths; there are no
-  destructor traits and no lifetime syntax.
+**Value classes.**
+
+- **OWN-01 — move classes.** `String`, `Vec[T]`, `Map[K,V]`, `Arena`,
+  `resource struct`, any struct containing a linear field, and any tagged
+  union with a linear member move on binding (`let b = a`), on pass-by-value,
+  and on return. Use of the moved-from place afterwards is rejected
+  (`E0503`; `tests/neg/06, 25, 52, 68, 72, 73`).
+- **OWN-02 — copy classes.** Scalars, `bool`, `char`, enums, raw pointers,
+  `&T`, `str`, and slices of copyable data copy. `&mut T` is linear: copying
+  a `&mut T` binding is rejected (`E0503`; `tests/neg/31`).
+- **OWN-03 — partial moves.** A direct field of a resource container may be
+  moved out; the container then may not be moved or dropped as a whole
+  (`E0510`; `tests/neg/51, 77`) while disjoint fields stay readable. Moving
+  deeper than one field, or out of a non-resource struct, is rejected
+  (`E0511`; `tests/neg/34`).
+- **OWN-04 — branch state.** When one surviving branch moves or frees a
+  value and another leaves it live, a later assignment to it is rejected
+  (`E0517`; `tests/neg/76`); a later read after a path-dependent move is
+  rejected (`E0503`; `tests/neg/07, 16, 52`).
+
+**Borrows.**
+
+- **OWN-05 — borrows may not outlive their source.** Freeing, dropping, or
+  otherwise ending the source's lifetime while a view or `getref`/`findref`
+  borrow is live is rejected (`E0502`; `tests/neg/21, 26-29, 36, 46-50, 54,
+  55, 56, 80, 81, 84, 90`).
+- **OWN-06 — mutation through a shared view is rejected** (`E0508`;
+  `tests/neg/10, 19, 66, 67`).
+- **OWN-07 — aliasing.** Passing one place as two arguments in a way that
+  would alias (`E0514`; `tests/neg/09`), reborrowing through a conflicting
+  path (`E0505`; `tests/neg/30, 32`), appending to a container while a slice
+  borrow is live (`E0506`; `tests/neg/22`), and appending through an
+  immutable binding (`E0516`; `tests/neg/14`) are rejected.
+- **OWN-08 — references may not escape.** Returning a reference (or a view
+  produced by one) to a local is rejected (`E0512`; `tests/neg/11, 33, 35,
+  49`).
+
+**Drops, frees, and container element access.**
+
+- **OWN-09 — double release is rejected** (`E0509`; `tests/neg/39, 48, 70,
+  74`); use after free is rejected (`E0504`; `tests/neg/40, 69`); dropping a
+  moved value is rejected (`E0503`; `tests/neg/68, 72, 73`).
+- **OWN-10 — `mem::drop` requires a place.** Temporaries and places reached
+  through a reference are rejected (`E0605`; `tests/neg/71, 75`).
+- **OWN-11 — container elements are not tracked individually.** Moving,
+  dropping, or freeing an element through an index, and by-value iteration
+  over owned elements, are rejected (`E0518`; `tests/neg/87-89, 92, 93`).
+  Drop the whole container, or use the transfer APIs (`pop`, `remove`,
+  `replace`, `take`), or borrow with `getref`/`findref`.
+- **OWN-12 — shallow reads of owned elements are rejected.** `Vec.get` /
+  `Map.get` on an element type that owns resources is rejected (`E0611`;
+  `tests/neg/78, 79`).
+- **OWN-13 — destructive assignment.** Assigning to an initialized owned
+  place (local, struct field, fixed-array element, or the active union
+  payload) releases the old value before storing the new one; assigning to a
+  definitely-uninitialized place reinitializes it without a release.
+
+**Invariants that are *not* checked** (documented limits, not rules the
+checker enforces):
+
+- Individual container elements, pointer provenance, and reallocation are
+  not tracked; raw pointers and element references are the unsafe subset.
+- There are no destructor traits and no scope-exit cleanup; `defer` only
+  delays a call the program wrote.
 
 ## 8. Representation and ABI
 
@@ -346,13 +401,14 @@ right-associative and sits below every binary operator.
 
 Not yet specified, tracked for future spec revisions:
 
-1. Borrow-checker region rules in normative form (currently prose only in
-   `docs/ownership.md`).
-2. Narrowing-cast truncation rule and signed-overflow wrapping rule in
+1. Narrowing-cast truncation rule and signed-overflow wrapping rule in
    normative form (§15 states what traps and what follows C, but the exact
    conversion semantics per width are not pinned).
-3. Guaranteed byte-exact struct layout across compilers (§8 defers to the
+2. Guaranteed byte-exact struct layout across compilers (§8 defers to the
    platform C ABI).
-4. An automated grammar check (the §14 EBNF is machine-derived and
+3. An automated grammar check (the §14 EBNF is machine-derived and
    corpus-checked, but not mechanically verified against the parser).
+4. Manual-only ownership claims that no negative test pins yet — notably
+   `E0515` (deferred cleanup pins against moves) — must be test-pinned
+   before entering the normative rules.
 5. Concurrency (none exists in 0.9.0).
