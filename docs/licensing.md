@@ -1,11 +1,11 @@
 # Zov compiler license
 
 New releases distribute the Zov compiler and its embedded package manager
-under GNU GPL version 3 only. See [LICENSE](../LICENSE) for the full terms.
+under GNU GPL version 3 only. See [LICENSE_GPLv3](../LICENSE_GPLv3) for the full terms.
 The compiler implementation is in `src/` and `include/`. The embedded
 package manager is in `tools/pkg/`.
 
-The [BSD-2-Clause notice](../BSD-2-Clause.txt) covers the standard library
+The [BSD-2-Clause notice](../LICENSE_BSD-2) covers the standard library
 and runtime headers. Earlier code released under BSD-2-Clause keeps those
 permissions. Preserve its copyright and license notices when redistributing
 that code. The GPLv3-only terms above apply to new compiler releases as a
