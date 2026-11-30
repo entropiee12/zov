@@ -23,10 +23,18 @@ export fn bare() void = {
     return;
 };
 
+export fn fallback() i32 = {
+    defer c::puts("defer-fallback");
+    let file = c::fopen("/dev/null/no-file", "r") orelse return nested();
+    c::fclose(file);
+    return 0;
+};
+
 export fn main() i32 = {
     let a = value();
     let b = call_operand();
     bare();
+    if (fallback() != 11) { return 3; };
     if (a != 7) { return 1; };
     if (b != 11) { return 2; };
     return 0;

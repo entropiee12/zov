@@ -175,6 +175,11 @@ typedef struct Expr {
     Type *hash_ty;         /* EX_CALL to hash_val[T](): the key type */
     int builtin_env_kind;  /* 1 argscount, 2 argat, 3 env_has, 4 env_get */
     int str_raw_builtin;   /* zov_str_from_raw(ptr, len) -> str */
+    /* Analysis-only candidates on an orelse jump or try failure. */
+    const struct Stmt **failure_owners;
+    size_t failure_owner_count;
+    const struct Stmt *cleanup_consumed;
+    const struct Stmt *cleanup_reinitialized;
     int builtin_drop;      /* EX_CALL to std::mem::drop: explicit destruction */
 } Expr;
 
@@ -205,11 +210,20 @@ typedef enum StmtKind {
 
 typedef struct Block {
     DA(struct Stmt *) stmts;
+    /* Definitely live local declarations, in fallthrough cleanup order. */
+    const struct Stmt **fallthrough_owners;
+    size_t fallthrough_owner_count;
 } Block;
 
 typedef struct Stmt {
     StmtKind kind;
     Span span;
+    /* Cleanup consumers must skip this declaration even on earlier edges. */
+    int cleanup_address_taken;
+    int cleanup_candidate;
+    int cleanup_conditional;
+    const struct Stmt **exit_owners;
+    size_t exit_owner_count;
     union {
         struct { const char *name; int mut; Type *ty; Expr *init; } let;
         struct Stmt *defer;

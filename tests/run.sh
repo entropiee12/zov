@@ -511,6 +511,46 @@ run_native_ir() {
     fi
 }
 
+run_cleanup_provenance() {
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+        -I"$ROOT/include" "$ROOT/tests/cleanup_provenance.c" \
+        "$ROOT"/src/{ast,borrow,cimport,diag,lexer,modules,parser,pkg,sema}.c -lm \
+        -o "$TMP/cleanup-provenance-test" >"$TMP/cleanup-provenance-build.out" 2>"$TMP/cleanup-provenance-build.err"; then
+        fail "cleanup provenance (build failed)"
+        show_file "$TMP/cleanup-provenance-build.err"
+        return
+    fi
+    if run_limited "$TMP/cleanup-provenance.out" "$TMP/cleanup-provenance.err" "$TMP/cleanup-provenance-test"; then
+        pass "cleanup provenance"
+    else
+        fail "cleanup provenance (test failed)"
+        show_file "$TMP/cleanup-provenance.err"
+    fi
+}
+
+run_optional_cleanup() {
+    if ! run_limited "$TMP/optional_cleanup_generated.h" "$TMP/optional-cleanup.err" \
+        "$ZOV" --emit-c "$ROOT/tests/64_optional_cleanup.zov"; then
+        fail "optional cleanup (C emission failed)"
+        show_file "$TMP/optional-cleanup.err"
+        return
+    fi
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -I"$TMP" \
+        "$ROOT/tests/optional_cleanup_counts.c" -o "$TMP/optional-cleanup-test" \
+        >"$TMP/optional-cleanup-build.out" 2>"$TMP/optional-cleanup-build.err"; then
+        fail "optional cleanup (build failed)"
+        show_file "$TMP/optional-cleanup-build.err"
+        return
+    fi
+    if run_limited "$TMP/optional-cleanup.out" "$TMP/optional-cleanup.err" \
+        "$TMP/optional-cleanup-test"; then
+        pass "optional cleanup allocation counts"
+    else
+        fail "optional cleanup allocation counts"
+        show_file "$TMP/optional-cleanup.err"
+    fi
+}
+
 run_check() {
     run_limited "$TMP/check.out" "$TMP/check.err" \
         "$ZOV" --check "$ROOT/tests/01_arith.zov"
@@ -1968,6 +2008,23 @@ run_stdout 24_borrow_scopes tests/24_borrow_scopes.zov tests/24_borrow_scopes.ex
 run_stdout 25_owned_values tests/25_owned_values.zov tests/25_owned_values.expected
 run_stdout 26_nullable_wildcard tests/26_nullable_wildcard.zov tests/26_nullable_wildcard.expected
 run_stdout 27_return_defer_order tests/27_return_defer_order.zov tests/27_return_defer_order.expected
+run_stdout 61_scope_cleanup tests/61_scope_cleanup.zov tests/61_scope_cleanup.expected
+run_stdout 62_cleanup_exits tests/62_cleanup_exits.zov tests/62_cleanup_exits.expected
+run_stdout 63_conditional_cleanup tests/63_conditional_cleanup.zov tests/63_conditional_cleanup.expected
+if run_limited "$TMP/cleanup-exits.c" "$TMP/cleanup-exits.err" \
+    "$ZOV" --emit-c "$ROOT/tests/62_cleanup_exits.zov" &&
+    awk '
+        /puts\("inner defer"\)/ { state = 1; next }
+        state == 1 && /zov_drop_[0-9]+\(zov_owner_/ { state = 2; next }
+        state == 2 && /puts\("outer defer"\)/ { state = 3; next }
+        state == 3 && /zov_drop_[0-9]+\(zov_owner_/ { matched++; state = 0 }
+        END { exit !(matched == 2) }
+    ' "$TMP/cleanup-exits.c"; then
+    pass "nested cleanup order on propagation and return"
+else
+    fail "nested cleanup order on propagation and return"
+    show_file "$TMP/cleanup-exits.err"
+fi
 run_stdout 28_return_paths tests/28_return_paths.zov tests/28_return_paths.expected
 run_stdout 29_generic_loops tests/29_generic_loops.zov tests/29_generic_loops.expected
 run_stdout 30_slice_index_once tests/30_slice_index_once.zov tests/30_slice_index_once.expected
@@ -2028,6 +2085,8 @@ done
 
 run_frontend_api
 run_native_ir
+run_cleanup_provenance
+run_optional_cleanup
 run_check
 run_import_diagnostic
 run_diagnostic_registry

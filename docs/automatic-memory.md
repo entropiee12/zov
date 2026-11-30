@@ -55,3 +55,13 @@ A custom destructor receives the intact value exactly once. Its receiver is exem
 2. Apply the plan to C99 for fallthrough and all early exits. Cover return operands and defer ordering before enabling conditional and partial cleanup.
 3. Add path-sensitive and partial cleanup with borrow and move regression coverage. Validate normal exits, loops, propagation, overwrite, early drop, and allocator failures, including sanitizer and leak checks where supported.
 4. Carry the same cleanup actions into native IR when that backend supports owners. Migrate standard-library call sites and document compatibility for existing free methods after both paths are qualified.
+
+
+## Hosted C99 implementation status
+
+The current implementation cleans up proven whole local String owners. A
+direct assignment from String::new or String::from reestablishes cleanup
+eligibility after a definite move or explicit destruction. On conditional
+cleanup paths, a successful assignment sets the live flag after the new
+value is stored. Assigning after a join where the old value may still be
+live remains rejected. This does not change the public mem::drop API.
