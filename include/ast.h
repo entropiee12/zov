@@ -205,6 +205,9 @@ typedef enum StmtKind {
 
 typedef struct Block {
     DA(struct Stmt *) stmts;
+    /* Definitely live local declarations, in fallthrough cleanup order. */
+    const struct Stmt **fallthrough_owners;
+    size_t fallthrough_owner_count;
 } Block;
 
 typedef struct Stmt {

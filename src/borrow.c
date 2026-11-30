@@ -28,6 +28,7 @@
 #include "diag.h"
 
 typedef struct BVar {
+    const Stmt *declaration;
     const char *name;
     Type *ty;
     int mut;
@@ -2102,7 +2103,8 @@ static int b_stmt(Borrow *b, Stmt *s)
         }
         bx_expr(b, init);
         Type *lt = s->u.let.ty ? s->u.let.ty : init->type;
-        var_add(b, s->u.let.name, s->u.let.ty, s->u.let.mut);
+        BVar *local = var_add(b, s->u.let.name, lt, s->u.let.mut);
+        local->declaration = s;
         if (lt && type_contains_view(b, lt, 0))
             rebind_view_loans(b, s->u.let.name, init);
         return 0;
@@ -2193,11 +2195,29 @@ static int b_stmt(Borrow *b, Stmt *s)
 
 static int b_block(Borrow *b, Block *blk)
 {
+    size_t base = b->vars.len;
     int diverged = 0;
     for (size_t i = 0; i < blk->stmts.len; i++) {
         if (diverged)
             break; /* unreachable after a jump */
         diverged = b_stmt(b, blk->stmts.items[i]);
+    }
+    blk->fallthrough_owners = NULL;
+    blk->fallthrough_owner_count = 0;
+    if (!diverged) {
+        for (size_t i = b->vars.len; i > base; --i) {
+            const BVar *v = &b->vars.items[i - 1];
+            if (!v->declaration || !v->ty || !v->ty->is_move ||
+                v->ty->kind == TY_MUTREF || v->ty->kind == TY_REF ||
+                v->moved || v->freed || v->maybe_moved || v->maybe_freed ||
+                v->maybe_fields || v->nmoved_fields || v->nfreed_fields ||
+                v->defer_used || v->defer_free)
+                continue;
+            if (!blk->fallthrough_owners)
+                blk->fallthrough_owners =
+                    zalloc((i - base) * sizeof(*blk->fallthrough_owners));
+            blk->fallthrough_owners[blk->fallthrough_owner_count++] = v->declaration;
+        }
     }
     return diverged;
 }
