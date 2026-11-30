@@ -216,6 +216,8 @@ typedef struct Block {
 typedef struct Stmt {
     StmtKind kind;
     Span span;
+    /* Cleanup consumers must skip this declaration even on earlier edges. */
+    int cleanup_address_taken;
     union {
         struct { const char *name; int mut; Type *ty; Expr *init; } let;
         struct Stmt *defer;

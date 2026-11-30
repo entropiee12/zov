@@ -28,7 +28,7 @@
 #include "diag.h"
 
 typedef struct BVar {
-    const Stmt *declaration;
+    Stmt *declaration;
     int cleanup_proven_origin;
     const char *name;
     Type *ty;
@@ -699,6 +699,11 @@ static void check_borrow(Borrow *b, Expr *e, int borrow_mut)
     BVar *bv = var_find(b, root);
     if (!bv)
         return;
+    /* Conservatively exclude even checked borrows, since derived
+     * references can become raw addresses. Keep this on the declaration
+     * so restoring a branch snapshot cannot erase the fact. */
+    if (bv->declaration)
+        bv->declaration->cleanup_address_taken = 1;
     if (bv->moved)
         bfatal(E0503, e->span, "cannot borrow '%s': value was moved", root);
     if (bv->freed)
@@ -781,7 +786,8 @@ static void collect_cleanup_owners(Borrow *b, size_t base,
     {
         for (size_t i = b->vars.len; i > base; --i) {
             const BVar *v = &b->vars.items[i - 1];
-            if (!v->cleanup_proven_origin || !v->declaration || !v->ty || !ty_is_move(b, v->ty, 0) ||
+            if (!v->cleanup_proven_origin || !v->declaration ||
+                v->declaration->cleanup_address_taken || !v->ty || !ty_is_move(b, v->ty, 0) ||
                 v->ty->kind == TY_MUTREF || v->ty->kind == TY_REF ||
                 v->moved || v->freed || v->maybe_moved || v->maybe_freed ||
                 v->maybe_fields || v->nmoved_fields || v->nfreed_fields ||
@@ -2178,6 +2184,7 @@ static int b_stmt(Borrow *b, Stmt *s)
         }
         BVar *source = init->kind == EX_IDENT ? var_find(b, init->u.ident) : NULL;
         int source_live = source && source->cleanup_proven_origin &&
+                          source->declaration && !source->declaration->cleanup_address_taken &&
                           !source->moved && !source->freed &&
                           !source->maybe_moved && !source->maybe_freed &&
                           !source->maybe_fields && !source->nmoved_fields &&
