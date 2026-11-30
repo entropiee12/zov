@@ -1,0 +1,70 @@
+export type Missing = !void;
+
+fn consume(s: String) bool = { s.free(); return true; };
+fn consume_int(s: String) i32 = { s.free(); return 1; };
+
+fn maybe(ok: bool) (i32 | Missing) = {
+    if (ok) { return 4; };
+    return Missing;
+};
+
+fn short_path(flag: bool) void = {
+    let s = String::from("and");
+    let _result = flag && consume(s);
+};
+
+fn or_path(flag: bool) void = {
+    let s = String::from("or");
+    let _result = flag || consume(s);
+};
+
+fn fallback(ok: bool) void = {
+    let s = String::from("fallback");
+    let _result = maybe(ok) orelse consume_int(s);
+};
+
+fn defer_cases() void = {
+    let inspected = String::from("deferred");
+    defer assert(inspected == "deferred");
+    let released = String::from("explicit");
+    defer released.free();
+};
+
+fn fresh() String = { return String::from("initial"); };
+
+fn join_origins(flag: bool) void = {
+    let mut owner = fresh();
+    if (flag) { owner = String::from("left"); }
+    else { owner = String::from("right"); };
+    assert(owner.len() > 0);
+};
+
+fn join_consumed(first: bool, second: bool) void = {
+    let mut owner = String::from("original");
+    if (first) {
+        if (second) { owner.free(); } else { consume(owner); };
+    } else { owner.free(); };
+    owner = String::from("replacement");
+};
+
+fn deferred_cast() void = {
+    let owner = String::from("cast");
+    defer assert((consume_int(owner) as i64) == 1);
+};
+
+export fn main() i32 = {
+    short_path(false);
+    short_path(true);
+    or_path(false);
+    or_path(true);
+    fallback(false);
+    fallback(true);
+    defer_cases();
+    join_origins(false);
+    join_origins(true);
+    join_consumed(false, false);
+    join_consumed(true, false);
+    join_consumed(true, true);
+    deferred_cast();
+    return 0;
+};

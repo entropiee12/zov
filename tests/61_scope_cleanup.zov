@@ -1,0 +1,14 @@
+use <stdio.h> as c;
+use std::mem;
+
+export fn main() i32 = {
+    {
+        let source = String::from("owned");
+        let _moved = source;
+        defer c::puts("defer");
+        let explicit = String::from("explicit");
+        mem::drop(explicit);
+    };
+    c::puts("done");
+    return 0;
+};
