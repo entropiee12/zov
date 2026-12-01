@@ -138,7 +138,7 @@ run_limited() {
     _stderr=$2
     shift 2
 
-    if command -v timeout >/dev/null 2>&1; then
+    if [ "${OS:-}" != "Windows_NT" ] && command -v timeout >/dev/null 2>&1; then
         timeout "$TIMEOUT_SECS" "$@" >"$_stdout" 2>"$_stderr"
         return $?
     fi

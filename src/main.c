@@ -640,7 +640,7 @@ int main(int argc, char **argv)
     if (argc >= 2 && strcmp(argv[1], "test") == 0) {
         if (argc >= 3 && strstr(argv[2], ".zov")) {
             file = argv[2];
-            out = ".zov-test-bin";
+            out = "./.zov-test-bin" ZOV_EXE_SUFFIX;
             test_mode = 1;
         } else {
             const char *dir = ".";
@@ -772,7 +772,7 @@ int main(int argc, char **argv)
     free(cli_pkgs.items);
     if (rc == 0 && test_mode && !emit_c) {
         char cmd[512];
-        snprintf(cmd, sizeof(cmd), "./%s", out);
+        snprintf(cmd, sizeof(cmd), ZOV_SHQ "%s" ZOV_SHQ, out);
         int st = system(cmd);
         remove(out);
         if (WIFEXITED(st))

@@ -324,7 +324,7 @@ fn resolve_unpacked_root(unpack_dir: str) str = {
         return unpack_dir;
     };
     // Check if there is a single child directory
-    let cmd = str_concat("ls -d '", str_concat(unpack_dir, "'/*/ 2>/dev/null | head -1"));
+    let cmd = str_concat("ls -d \"", str_concat(unpack_dir, "\"/*/ 2>/dev/null | head -1"));
     let child = str_trim(exec_capture(cmd));
     if (child.len > 0usize) {
         if (child.ptr[child.len - 1usize] == 47u8) {

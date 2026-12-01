@@ -49,9 +49,9 @@ static char *dup_str(const char *s)
 static void trim(char **ps, char *end)
 {
     char *s = *ps;
-    while (s < end && (*s == ' ' || *s == '\t'))
+    while (s < end && (*s == ' ' || *s == '\t' || *s == '\r'))
         s++;
-    while (end > s && (end[-1] == ' ' || end[-1] == '\t'))
+    while (end > s && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r'))
         end--;
     *end = '\0';
     *ps = s;
