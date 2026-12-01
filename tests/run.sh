@@ -201,7 +201,7 @@ run_program() { # name executable stdin
     executable=$2
     input=$3
     run_limited "$TMP/$name.out" "$TMP/$name.err" \
-        sh -c 'cd "$1" && exec "$2" < "$3"' \
+        sh -c 'cd "$1" && "$2" < "$3"' \
         sh "$TMP" "$executable" "$input"
 }
 
