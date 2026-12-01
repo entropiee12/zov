@@ -376,7 +376,7 @@ static int cmd_project(const char *dir, int release, int test_mode,
     printf("built %s\n", out);
     if (run_args != NULL) {
         char cmd[1200];
-        snprintf(cmd, sizeof(cmd), "'%s'%s", out, run_args);
+        snprintf(cmd, sizeof(cmd), ZOV_SHQ "%s" ZOV_SHQ "%s", out, run_args);
         int st = system(cmd);
         pkg_free(&pkg);
         return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
@@ -413,6 +413,11 @@ int main(int argc, char **argv)
 #ifndef ZOV_BOOTSTRAP
     const char *base = strrchr(argv[0], '/');
     base = base ? base + 1 : argv[0];
+#ifdef _WIN32
+    char *exe_ext = strrchr(base, '.');
+    if (exe_ext && strcmp(exe_ext, ".exe") == 0)
+        *exe_ext = '\0';
+#endif
     if (argc >= 2 && strcmp(argv[1], "pkg") == 0)
         return dispatch_pkg(argc - 1, argv + 1);
 #endif
