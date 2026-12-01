@@ -52,6 +52,9 @@ int zov_mkdir(const char *path, unsigned mode);
 /* realpath on POSIX, _fullpath on Windows. */
 char *zov_realpath(const char *path, char *resolved);
 
+/* Nonzero when path is absolute: POSIX "/..." or Windows "C:/" and "C:\". */
+int zov_path_is_absolute(const char *path);
+
 /* C compiler used for generated code; ZOV_CC overrides the default "cc". */
 const char *zov_cc(void);
 

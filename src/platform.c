@@ -94,6 +94,20 @@ char *zov_realpath(const char *path, char *resolved)
 #endif
 }
 
+int zov_path_is_absolute(const char *path)
+{
+    if (!path || !path[0])
+        return 0;
+    if (path[0] == '/')
+        return 1;
+#ifdef _WIN32
+    /* drive-qualified: e.g. C:/dir or C:\dir */
+    if (path[0] && path[1] == ':')
+        return 1;
+#endif
+    return 0;
+}
+
 const char *zov_cc(void)
 {
     const char *cc = getenv("ZOV_CC");

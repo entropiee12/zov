@@ -207,7 +207,7 @@ static char *resolve_via_pkg(Loader *ld, const char *path,
         return NULL;
 
     char base[1024];
-    if (dep->path[0] == '/') {
+    if (zov_path_is_absolute(dep->path)) {
         snprintf(base, sizeof(base), "%s", dep->path);
     } else if (ld->pkg->dir[0] && strcmp(ld->pkg->dir, ".") != 0) {
         snprintf(base, sizeof(base), "%s/%s", ld->pkg->dir, dep->path);
