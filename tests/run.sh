@@ -435,7 +435,7 @@ EOF
     first_error=$(awk '/error:/ { print; exit }' "$TMP/neg_$base.err")
     if [ "${OS:-}" = "Windows_NT" ]; then
         drive=$(printf '%s' "$first_error" | cut -c1)
-        rest=$(printf '%s' "$first_error" | cut -c2-)
+        rest=$(printf '%s' "$first_error" | cut -c3-)
         first_error="/$(printf '%s' "$drive" | tr '[:upper:]' '[:lower:]')$rest"
     fi
     if [ -z "$first_error" ]; then
@@ -1139,14 +1139,25 @@ run_strict_c99() {
 }
 
 run_freestanding_arch() (
-    export ZOV_CC="bash $TMP/fakebin/cc"
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        export ZOV_CC="$(cygpath -w "$TMP/fakebin/cc.cmd")"
+    else
+        export ZOV_CC="$TMP/fakebin/cc"
+    fi
     source=$ROOT/tests/16_freestanding_smoke.zov
     require_file "$source" || return
     mkdir -p "$TMP/fakebin" || {
         fail "freestanding arch (cannot create fake cc directory)"
         return
     }
-    cat >"$TMP/fakebin/cc" <<'SH'
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        cat >"$TMP/fakebin/cc.cmd" <<'CMD'
+@echo off
+echo %* >>"%ZOV_FAKECC_LOG%"
+exit /b 0
+CMD
+    else
+        cat >"$TMP/fakebin/cc" <<'SH'
 #!/bin/sh
 printf '%s\n' "$*" >>"$ZOV_FAKECC_LOG"
 out=
@@ -1160,14 +1171,19 @@ done
 cat >/dev/null
 exit 0
 SH
-    chmod +x "$TMP/fakebin/cc" || {
-        fail "freestanding arch (cannot make fake cc executable)"
-        return
-    }
+        chmod +x "$TMP/fakebin/cc" || {
+            fail "freestanding arch (cannot make fake cc executable)"
+            return
+        }
+    fi
 
+    fake_log=$TMP/fs-arch-aarch64.log
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        fake_log=$(cygpath -w "$fake_log")
+    fi
     : >"$TMP/fs-arch-aarch64.log"
     run_limited "$TMP/fs-arch-aarch64.out" "$TMP/fs-arch-aarch64.err" \
-        env ZOV_FAKECC_LOG="$TMP/fs-arch-aarch64.log" \
+        env ZOV_FAKECC_LOG="$fake_log" \
         ZOV_TARGET_ARCH=aarch64 PATH="$TMP/fakebin:$PATH" \
         "$ZOV" --freestanding "$source" -o "$TMP/fs-aarch64.o"
     status=$?
@@ -1182,9 +1198,13 @@ SH
         return
     fi
 
+    fake_log=$TMP/fs-arch-x86.log
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        fake_log=$(cygpath -w "$fake_log")
+    fi
     : >"$TMP/fs-arch-x86.log"
     run_limited "$TMP/fs-arch-x86.out" "$TMP/fs-arch-x86.err" \
-        env ZOV_FAKECC_LOG="$TMP/fs-arch-x86.log" \
+        env ZOV_FAKECC_LOG="$fake_log" \
         ZOV_TARGET_ARCH=x86_64 PATH="$TMP/fakebin:$PATH" \
         "$ZOV" --freestanding "$source" -o "$TMP/fs-x86.o"
     status=$?
