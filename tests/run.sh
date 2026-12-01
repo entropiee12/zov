@@ -514,7 +514,7 @@ run_native_ir() {
 run_cleanup_provenance() {
     if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
         -I"$ROOT/include" "$ROOT/tests/cleanup_provenance.c" \
-        "$ROOT"/src/{ast,borrow,cimport,diag,lexer,modules,parser,pkg,sema}.c -lm \
+        "$ROOT"/src/{ast,borrow,cimport,diag,lexer,modules,parser,pkg,sema,platform}.c -lm \
         -o "$TMP/cleanup-provenance-test" >"$TMP/cleanup-provenance-build.out" 2>"$TMP/cleanup-provenance-build.err"; then
         fail "cleanup provenance (build failed)"
         show_file "$TMP/cleanup-provenance-build.err"

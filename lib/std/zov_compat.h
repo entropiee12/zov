@@ -112,4 +112,9 @@ ZOV_COMPAT_FN ssize_t zov_read(int fd, void *buf, size_t count)
     return read(fd, buf, count);
 }
 
+ZOV_COMPAT_FN char *zov_getcwd(char *buf, size_t cap)
+{
+    return getcwd(buf, cap);
+}
+
 #endif /* ZOV_COMPAT_H */
