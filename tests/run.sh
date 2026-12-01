@@ -138,11 +138,16 @@ run_limited() {
     _stderr=$2
     shift 2
 
-    if command -v timeout >/dev/null 2>&1 \
-        && timeout --help 2>&1 | grep -q 'DURATION'; then
-        timeout "$TIMEOUT_SECS" "$@" >"$_stdout" 2>"$_stderr"
-        return $?
-    fi
+    case "$(uname -s)" in
+        *MSYS*|*MINGW*|*CYGWIN*) ;;
+        *)
+            if command -v timeout >/dev/null 2>&1 \
+                && timeout --help 2>&1 | grep -q 'DURATION'; then
+                timeout "$TIMEOUT_SECS" "$@" >"$_stdout" 2>"$_stderr"
+                return $?
+            fi
+            ;;
+    esac
 
     "$@" >"$_stdout" 2>"$_stderr" &
     _pid=$!
