@@ -95,7 +95,9 @@ test: zovc
 UNAME_S := $(shell uname -s)
 UNAME_M := $(shell uname -m)
 
-ifeq ($(UNAME_S),Darwin)
+ifeq ($(OS),Windows_NT)
+  DETECTED_OS = windows
+else ifeq ($(UNAME_S),Darwin)
   DETECTED_OS = macos
 else ifeq ($(UNAME_S),Linux)
   DETECTED_OS = linux

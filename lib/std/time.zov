@@ -33,5 +33,5 @@ export fn sleep(secs: f64) void = {
 
 // sleeps for whole milliseconds
 export fn sleepms(ms: u32) void = {
-    unistd::usleep(ms * 1000u32);
+    unistd::zov_usleep(ms * 1000u32);
 };

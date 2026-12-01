@@ -25,8 +25,12 @@
 
 #ifdef _WIN32
 #define ZOV_DEFAULT_OUT "a.exe"
+#define ZOV_EXE_SUFFIX ".exe"
+#define ZOV_SHQ "\""
 #else
 #define ZOV_DEFAULT_OUT "a.out"
+#define ZOV_EXE_SUFFIX ""
+#define ZOV_SHQ "'"
 #endif
 
 #ifndef ZOV_BOOTSTRAP
@@ -332,12 +336,14 @@ static int cmd_project(const char *dir, int release, int test_mode,
     mkdirs(target);
     char out[900];
     if (test_mode)
-        snprintf(out, sizeof(out), "%s/%s_tests", target, pkg.name);
+        snprintf(out, sizeof(out), "%s/%s_tests%s", target, pkg.name,
+                 ZOV_EXE_SUFFIX);
     else if (pkg.freestanding)
         /* kernel objects link via the platform's own linker scripts */
         snprintf(out, sizeof(out), "%s/%s.o", target, pkg.name);
     else
-        snprintf(out, sizeof(out), "%s/%s", target, pkg.name);
+        snprintf(out, sizeof(out), "%s/%s%s", target, pkg.name,
+                 ZOV_EXE_SUFFIX);
     char std_include[1024];
     if (modules_std_root(std_include, sizeof(std_include)))
         da_push(&pkg.include_dirs, strdup(std_include));
@@ -357,7 +363,7 @@ static int cmd_project(const char *dir, int release, int test_mode,
             return 1;
         }
         char cmd[1200];
-        snprintf(cmd, sizeof(cmd), "'%s'%s", out,
+        snprintf(cmd, sizeof(cmd), ZOV_SHQ "%s" ZOV_SHQ "%s", out,
                  run_args ? run_args : "");
         int st = system(cmd);
         pkg_free(&pkg);
@@ -517,11 +523,8 @@ int main(int argc, char **argv)
         if (target_file) {
             check_edition(edition);
             char tmpbin[128];
-#ifdef _WIN32
-            snprintf(tmpbin, sizeof(tmpbin), "/tmp/zov_run_%d.exe", (int)getpid());
-#else
-            snprintf(tmpbin, sizeof(tmpbin), "/tmp/zov_run_%d", (int)getpid());
-#endif
+            snprintf(tmpbin, sizeof(tmpbin), "%s/zov_run_%d%s",
+                     zov_tmp_dir(), (int)getpid(), ZOV_EXE_SUFFIX);
             char *src = read_file(target_file);
             if (!src) {
                 fprintf(stderr, "zovc: cannot open '%s'\n", target_file);
@@ -558,7 +561,7 @@ int main(int argc, char **argv)
                 return 1;
             }
             char cmd[2048] = "";
-            snprintf(cmd, sizeof(cmd), "'%s'%s", tmpbin, runargs);
+            snprintf(cmd, sizeof(cmd), ZOV_SHQ "%s" ZOV_SHQ "%s", tmpbin, runargs);
             int st = system(cmd);
             remove(tmpbin);
             if (WIFEXITED(st))

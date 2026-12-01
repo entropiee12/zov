@@ -59,4 +59,7 @@ const char *zov_cc(void);
 FILE *zov_popen(const char *cmd, const char *mode);
 int zov_pclose(FILE *stream);
 
+/* Native temporary directory for generated executables. */
+const char *zov_tmp_dir(void);
+
 #endif /* ZOV_PLATFORM_H */

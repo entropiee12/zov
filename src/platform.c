@@ -115,3 +115,16 @@ int zov_pclose(FILE *stream)
     return pclose(stream);
 #endif
 }
+
+const char *zov_tmp_dir(void)
+{
+#ifdef _WIN32
+    static char dir[1024];
+    DWORD n = GetTempPathA((DWORD)sizeof(dir), dir);
+    if (n > 0 && n < sizeof(dir))
+        return dir;
+    return ".";
+#else
+    return "/tmp";
+#endif
+}

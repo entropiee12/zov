@@ -16,7 +16,13 @@ cd "$(dirname "$0")/.." || {
 }
 
 ROOT=$(pwd)
-ZOV=$ROOT/zovc
+case "${OS:-}" in
+    Windows_NT)
+        ZOV=$ROOT/zovc.exe
+        PATH="$PATH:/c/Program Files/Git/cmd:/c/Program Files/Git/usr/bin"
+        ;;
+    *) ZOV=$ROOT/zovc ;;
+esac
 ZOV_STD_PATH=${ZOV_STD_PATH:-$ROOT/lib/std}
 export ZOV_STD_PATH
 ZOVC=$ZOV
@@ -1127,7 +1133,8 @@ run_strict_c99() {
     fi
 }
 
-run_freestanding_arch() {
+run_freestanding_arch() (
+    export ZOV_CC="$TMP/fakebin/cc"
     source=$ROOT/tests/16_freestanding_smoke.zov
     require_file "$source" || return
     mkdir -p "$TMP/fakebin" || {
@@ -1187,7 +1194,7 @@ SH
         return
     fi
     pass "freestanding arch flags"
-}
+)
 
 run_freestanding_package() {
     fsproj=$TMP/fsproj
@@ -1646,7 +1653,18 @@ run_staged_install() {
         return
     fi
 
-    if [ -x "$staged_prefix/bin/zov" ] \
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        if [ -x "$staged_prefix/bin/zov.exe" ] \
+           && [ -x "$staged_prefix/bin/zovc.exe" ] \
+           && [ ! -e "$staged_prefix/bin/sklad" ] && [ ! -L "$staged_prefix/bin/sklad" ] \
+           && [ -f "$staged_prefix/lib/std/io.zov" ] \
+           && [ -f "$staged_prefix/include/runtime/zov_rt.h" ]; then
+            pass "staged make install file layout"
+        else
+            fail "staged make install missing expected files"
+            return
+        fi
+    elif [ -x "$staged_prefix/bin/zov" ] \
        && [ "$(readlink "$staged_prefix/bin/zovc")" = zov ] \
        && [ -x "$staged_prefix/bin/zovc" ] \
        && [ ! -e "$staged_prefix/bin/sklad" ] && [ ! -L "$staged_prefix/bin/sklad" ] \
@@ -1658,11 +1676,17 @@ run_staged_install() {
         return
     fi
 
+    staged_zovc=$staged_prefix/bin/zovc
+    staged_zov=$staged_prefix/bin/zov
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        staged_zovc=$staged_zovc.exe
+        staged_zov=$staged_zov.exe
+    fi
     iso_dir=$TMP/iso_stage_dir
     rm -rf "$iso_dir"
     mkdir -p "$iso_dir"
     run_limited "$TMP/staged_zovc.out" "$TMP/staged_zovc.err" \
-        sh -c 'cd "$1" && exec "$2" --version' sh "$iso_dir" "$staged_prefix/bin/zovc"
+        sh -c 'cd "$1" && exec "$2" --version' sh "$iso_dir" "$staged_zovc"
     if [ $? -eq 0 ] && grep -q "zovc 0.10.0" "$TMP/staged_zovc.out"; then
         pass "staged zovc binary execution"
     else
@@ -1671,7 +1695,7 @@ run_staged_install() {
     fi
 
     run_limited "$TMP/staged_sklad.out" "$TMP/staged_sklad.err" \
-        sh -c 'unset ZOVC; cd "$1" && exec "$2" pkg version' sh "$iso_dir" "$staged_prefix/bin/zov"
+        sh -c 'unset ZOVC; cd "$1" && exec "$2" pkg version' sh "$iso_dir" "$staged_zov"
     if [ $? -eq 0 ] && grep -q "zov 0.10.0" "$TMP/staged_sklad.out"; then
         pass "staged zov pkg execution"
     else
@@ -1859,14 +1883,18 @@ entry = "src/main.zov"
 edition = "2026"
 EOF
     printf '%s\n' 'export fn main() i32 = { return 42; };' >"$tool_source/src/main.zov"
+    tool_bin=$tool_prefix/bin/install_tool
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        tool_bin=$tool_bin.exe
+    fi
     run_limited "$TMP/tool_install.out" "$TMP/tool_install.err" \
         "$ZOV" pkg install "$tool_source" --prefix "$tool_prefix"
-    if [ "$?" -ne 0 ] || [ ! -x "$tool_prefix/bin/install_tool" ]; then
+    if [ "$?" -ne 0 ] || [ ! -x "$tool_bin" ]; then
         fail "zov pkg install builds and installs an executable"
         show_file "$TMP/tool_install.err"
         return
     fi
-    "$tool_prefix/bin/install_tool"
+    "$tool_bin"
     if [ "$?" -ne 42 ]; then
         fail "installed Zov package returned wrong exit status"
         return
@@ -1878,7 +1906,7 @@ EOF
         fail "zov pkg install accepted invalid source"
         return
     fi
-    "$tool_prefix/bin/install_tool"
+    "$tool_bin"
     if [ "$?" -eq 42 ]; then
         pass "zov pkg install preserves prior executable on build failure"
     else
@@ -1901,8 +1929,17 @@ run_packaging_and_installer() {
     rm -rf "$both_prefix"
     run_limited "$TMP/inst_both.out" "$TMP/inst_both.err" \
         ./install.sh --from-dir dist --prefix "$both_prefix"
-    if [ $? -eq 0 ] \
-       && [ -x "$both_prefix/bin/zov" ] \
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        if [ -x "$both_prefix/bin/zov.exe" ] \
+           && [ -x "$both_prefix/bin/zovc.exe" ] \
+           && [ ! -e "$both_prefix/bin/sklad" ] && [ ! -L "$both_prefix/bin/sklad" ] \
+           && [ -f "$both_prefix/lib/std/io.zov" ]; then
+            pass "install.sh unified archive layout"
+        else
+            fail "install.sh unified archive layout"
+            show_file "$TMP/inst_both.err"
+        fi
+    elif [ -x "$both_prefix/bin/zov" ] \
        && [ "$(readlink "$both_prefix/bin/zovc")" = zov ] \
        && [ -x "$both_prefix/bin/zovc" ] \
        && [ ! -e "$both_prefix/bin/sklad" ] && [ ! -L "$both_prefix/bin/sklad" ] \
@@ -1913,12 +1950,16 @@ run_packaging_and_installer() {
         show_file "$TMP/inst_both.err"
     fi
 
+    both_zovc=$both_prefix/bin/zovc
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        both_zovc=$both_zovc.exe
+    fi
     # Test that zovc and sklad work together from both_prefix
     iso_both=$TMP/iso_both_dir
     rm -rf "$iso_both"
     mkdir -p "$iso_both"
     run_limited "$TMP/both_run.out" "$TMP/both_run.err" \
-        sh -c 'cd "$1" && exec "$2" pkg version' sh "$iso_both" "$both_prefix/bin/zovc"
+        sh -c 'cd "$1" && exec "$2" pkg version' sh "$iso_both" "$both_zovc"
     if [ $? -eq 0 ] && grep -Eq "zov(c)? 0\.10\.0" "$TMP/both_run.out"; then
         pass "install.sh unified binary execution"
     else
