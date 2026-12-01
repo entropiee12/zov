@@ -539,7 +539,11 @@ int main(int argc, char **argv)
         if (target_file) {
             check_edition(edition);
             char tmpbin[128];
+#ifdef _WIN32
+            snprintf(tmpbin, sizeof(tmpbin), "/tmp/zov_run_%d.exe", (int)getpid());
+#else
             snprintf(tmpbin, sizeof(tmpbin), "/tmp/zov_run_%d", (int)getpid());
+#endif
             char *src = read_file(target_file);
             if (!src) {
                 fprintf(stderr, "zovc: cannot open '%s'\n", target_file);
@@ -559,9 +563,14 @@ int main(int argc, char **argv)
             modules_load(&prog, target_file, &fake_pkg);
             sema_check(&prog, 0);
             borrow_check(&prog);
+            char std_include[1024];
+            char *incdirs[1];
+            size_t nincdirs = 0;
+            if (modules_std_root(std_include, sizeof(std_include)))
+                incdirs[nincdirs++] = std_include;
             char *c_src = codegen_generate_mode(&prog, 0);
             int rc = driver_compile_ex(c_src, tmpbin, 0, rel, NULL, 0,
-                                       NULL, 0, 0);
+                                       incdirs, nincdirs, 0);
             free(c_src);
             free(src);
             pkg_free(&fake_pkg);

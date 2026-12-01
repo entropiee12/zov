@@ -32,8 +32,11 @@
 #define ZOV_COMPAT_FN static
 #endif
 
+#include <sys/types.h>
+
 #ifdef _WIN32
 #include <direct.h>
+#include <io.h>
 #include <process.h>
 #include <stdlib.h>
 #include <synchapi.h>
@@ -102,6 +105,11 @@ ZOV_COMPAT_FN int zov_fs_mkdir(const char *path, int mode)
 #else
     return mkdir(path, (mode_t)mode);
 #endif
+}
+
+ZOV_COMPAT_FN ssize_t zov_read(int fd, void *buf, size_t count)
+{
+    return read(fd, buf, count);
 }
 
 #endif /* ZOV_COMPAT_H */
