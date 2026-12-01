@@ -771,8 +771,10 @@ int main(int argc, char **argv)
     pkg_free(&fake_pkg);
     free(cli_pkgs.items);
     if (rc == 0 && test_mode && !emit_c) {
-        char cmd[512];
-        snprintf(cmd, sizeof(cmd), ZOV_SHQ "%s" ZOV_SHQ, out);
+        char cmd[8192];
+        char resolved[4096];
+        const char *run = zov_realpath(out, resolved) ? resolved : out;
+        snprintf(cmd, sizeof(cmd), ZOV_SHQ "%s" ZOV_SHQ, run);
         int st = system(cmd);
         remove(out);
         if (WIFEXITED(st))

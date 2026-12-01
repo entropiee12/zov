@@ -33,23 +33,85 @@
 #endif
 
 #include <sys/types.h>
+#include <dirent.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #ifdef _WIN32
 #include <direct.h>
 #include <fcntl.h>
 #include <io.h>
 #include <process.h>
-#include <stdlib.h>
-#include <synchapi.h>
 #include <sys/stat.h>
+#include <windows.h>
 #else
 #include <spawn.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <stdlib.h>
 #endif
+
+#ifdef _WIN32
+/* Native MinGW programs do not inherit MSYS's /tmp mount.  Keep the
+ * standard library's conventional temporary path working in either
+ * environment without changing the meaning of other Windows paths. */
+ZOV_COMPAT_FN const char *zov_native_path(char *buf, size_t cap,
+                                          const char *path)
+{
+    if (strncmp(path, "/tmp", 4) != 0
+        || (path[4] != '\0' && path[4] != '/' && path[4] != '\\'))
+        return path;
+    char tmp[1024];
+    DWORD n = GetTempPathA((DWORD)sizeof(tmp), tmp);
+    if (n == 0 || n >= sizeof(tmp))
+        return path;
+    while (n > 0 && (tmp[n - 1] == '/' || tmp[n - 1] == '\\'))
+        tmp[--n] = '\0';
+    int written = snprintf(buf, cap, "%s%s", tmp, path + 4);
+    return written >= 0 && (size_t)written < cap ? buf : path;
+}
+#endif
+
+ZOV_COMPAT_FN FILE *zov_fopen(const char *path, const char *mode)
+{
+#ifdef _WIN32
+    char native[1024];
+    path = zov_native_path(native, sizeof(native), path);
+#endif
+    return fopen(path, mode);
+}
+
+ZOV_COMPAT_FN int zov_access(const char *path, int mode)
+{
+#ifdef _WIN32
+    char native[1024];
+    path = zov_native_path(native, sizeof(native), path);
+    return _access(path, mode);
+#else
+    return access(path, mode);
+#endif
+}
+
+ZOV_COMPAT_FN DIR *zov_opendir(const char *path)
+{
+#ifdef _WIN32
+    char native[1024];
+    path = zov_native_path(native, sizeof(native), path);
+#endif
+    return opendir(path);
+}
+
+ZOV_COMPAT_FN int zov_rename(const char *oldpath, const char *newpath)
+{
+#ifdef _WIN32
+    char old_native[1024];
+    char new_native[1024];
+    oldpath = zov_native_path(old_native, sizeof(old_native), oldpath);
+    newpath = zov_native_path(new_native, sizeof(new_native), newpath);
+#endif
+    return rename(oldpath, newpath);
+}
 
 /* Run a program and wait for it, returning its exit status, 128 + signal
  * on POSIX, or a negative value when creation/waiting fails. */
@@ -103,10 +165,23 @@ ZOV_COMPAT_FN void zov_usleep(unsigned int usecs)
 ZOV_COMPAT_FN int zov_fs_mkdir(const char *path, int mode)
 {
 #ifdef _WIN32
+    char native[1024];
     (void)mode;
+    path = zov_native_path(native, sizeof(native), path);
     return _mkdir(path);
 #else
     return mkdir(path, (mode_t)mode);
+#endif
+}
+
+ZOV_COMPAT_FN int zov_fs_rmdir(const char *path)
+{
+#ifdef _WIN32
+    char native[1024];
+    path = zov_native_path(native, sizeof(native), path);
+    return _rmdir(path);
+#else
+    return rmdir(path);
 #endif
 }
 
@@ -117,7 +192,24 @@ ZOV_COMPAT_FN ssize_t zov_read(int fd, void *buf, size_t count)
 
 ZOV_COMPAT_FN char *zov_getcwd(char *buf, size_t cap)
 {
+#ifdef _WIN32
+    if (!_getcwd(buf, (int)cap))
+        return NULL;
+    char tmp[1024];
+    DWORD n = GetTempPathA((DWORD)sizeof(tmp), tmp);
+    if (n > 0 && n < sizeof(tmp)) {
+        while (n > 0 && (tmp[n - 1] == '/' || tmp[n - 1] == '\\'))
+            tmp[--n] = '\0';
+        if (_stricmp(buf, tmp) == 0) {
+            if (cap < 5)
+                return NULL;
+            strcpy(buf, "/tmp");
+        }
+    }
+    return buf;
+#else
     return getcwd(buf, cap);
+#endif
 }
 
 ZOV_COMPAT_FN FILE *zov_popen(const char *cmd, const char *mode)
@@ -167,6 +259,8 @@ ZOV_COMPAT_FN ssize_t zov_readlink(const char *path, void *buf, size_t cap)
 ZOV_COMPAT_FN int zov_chdir(const char *path)
 {
 #ifdef _WIN32
+    char native[1024];
+    path = zov_native_path(native, sizeof(native), path);
     return _chdir(path);
 #else
     return chdir(path);
@@ -185,6 +279,8 @@ ZOV_COMPAT_FN int zov_close(int fd)
 ZOV_COMPAT_FN int zov_unlink(const char *path)
 {
 #ifdef _WIN32
+    char native[1024];
+    path = zov_native_path(native, sizeof(native), path);
     return _unlink(path);
 #else
     return unlink(path);

@@ -1263,8 +1263,8 @@ static void emit_expr(CG *cg, Expr *e, int cstr)
     Buf *b = &*cg->cur;
     switch (e->kind) {
     case EX_INT:
-        buf_printf(b, "((%s)%luu)", c_type(cg, e->type),
-                   (unsigned long)e->u.ilit.v);
+        buf_printf(b, "((%s)%lluULL)", c_type(cg, e->type),
+                   (unsigned long long)e->u.ilit.v);
         break;
     case EX_FLOAT:
         if (e->type->kind == TY_F32)
