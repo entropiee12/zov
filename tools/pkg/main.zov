@@ -124,7 +124,7 @@ fn exec_run(cmd: str) i32 = {
 
 fn ensure_dir(path: str) void = {
     if (fs::exists(path)) { return; };
-    let cmd = str_concat("mkdir -p '", str_concat(path, "'"));
+    let cmd = str_concat("mkdir -p \"", str_concat(path, "\""));
     let _ = exec_run(cmd);
 };
 
@@ -760,14 +760,14 @@ fn install_tool(args: &vec::Vec[str]) i32 = {
     };
     let working_directory: [4096]u8;
     let cwd = (&working_directory[0usize]) as *void;
-    if (u::getcwd(cwd, 4096usize) == null) {
+    if (compat::zov_getcwd(cwd, 4096usize) == null) {
         io::println("zov pkg: cannot resolve current directory");
         return 1;
     };
     let compiler = zovc_bin();
     let package_directory = dupz(source);
     defer mem::freeptr[u8](package_directory);
-    if (u::chdir(package_directory as *void) != 0) {
+    if (compat::zov_chdir(package_directory as *void) != 0) {
         io::println("zov pkg: cannot enter " + source);
         return 1;
     };
@@ -788,13 +788,13 @@ fn install_tool(args: &vec::Vec[str]) i32 = {
     let staged_name = str_concat(bin, "/.zov-install-XXXXXX");
     let template = dupz(staged_name);
     defer mem::freeptr[u8](template);
-    let fd = stdlib::mkstemp(template as *void);
+    let fd = compat::zov_mkstemp(template as *void);
     if (fd < 0) {
         io::println("zov pkg: cannot stage an executable in " + bin);
         return 1;
     };
-    u::close(fd);
-    defer u::unlink(template as *void);
+    compat::zov_close(fd);
+    defer compat::zov_unlink(template as *void);
     let temporary = zov_str_from_raw(template, staged_name.len);
     let copy_args: [5]str = ["-m", "755", "--", output, temporary];
     if (run_process("install", copy_args[0..5]) != 0) { return 1; };

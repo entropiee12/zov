@@ -37,10 +37,12 @@
 
 #ifdef _WIN32
 #include <direct.h>
+#include <fcntl.h>
 #include <io.h>
 #include <process.h>
 #include <stdlib.h>
 #include <synchapi.h>
+#include <sys/stat.h>
 #else
 #include <spawn.h>
 #include <sys/stat.h>
@@ -159,6 +161,44 @@ ZOV_COMPAT_FN ssize_t zov_readlink(const char *path, void *buf, size_t cap)
     return -1;
 #else
     return readlink(path, buf, cap);
+#endif
+}
+
+ZOV_COMPAT_FN int zov_chdir(const char *path)
+{
+#ifdef _WIN32
+    return _chdir(path);
+#else
+    return chdir(path);
+#endif
+}
+
+ZOV_COMPAT_FN int zov_close(int fd)
+{
+#ifdef _WIN32
+    return _close(fd);
+#else
+    return close(fd);
+#endif
+}
+
+ZOV_COMPAT_FN int zov_unlink(const char *path)
+{
+#ifdef _WIN32
+    return _unlink(path);
+#else
+    return unlink(path);
+#endif
+}
+
+ZOV_COMPAT_FN int zov_mkstemp(char *templ)
+{
+#ifdef _WIN32
+    if (!_mktemp(templ))
+        return -1;
+    return _open(templ, _O_CREAT | _O_EXCL | _O_RDWR, _S_IREAD | _S_IWRITE);
+#else
+    return mkstemp(templ);
 #endif
 }
 
