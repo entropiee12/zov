@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 #ifndef ZOV_NATIVE_LOWER_H
 #define ZOV_NATIVE_LOWER_H
 
