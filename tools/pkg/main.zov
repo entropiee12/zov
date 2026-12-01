@@ -381,9 +381,13 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
         ensure_dir(str_concat(home, "/cache/git"));
         if (!fs::exists(full_cache)) {
             io::println("zov pkg: fetching git dependency " + dep.name + " (" + dep.git + ")...");
-            let clone_args: [3]str = ["clone", pkg_native_file_url(dep.git), full_cache];
+            let mut clone_source = pkg_native_file_url(dep.git);
+            if (clone_source.len >= 7usize && clone_source[0usize..7usize] == "file://") {
+                clone_source = clone_source[7usize..];
+            };
+            let clone_args: [3]str = ["clone", clone_source, full_cache];
             if (run_process("git", clone_args[0..3]) != 0) {
-                io::println("zov pkg: error: failed to clone " + dep.git);
+                io::println("zov pkg: error: failed to clone " + dep.git + " (resolved to " + clone_source + ")");
                 return false;
             };
         } else {
