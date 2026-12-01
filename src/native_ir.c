@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_ir.h"
 
 static bool fail(NirError *error, size_t function, size_t block,
