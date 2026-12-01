@@ -1,6 +1,6 @@
 # Zov licensing
 
-Zov uses component-specific licenses. See [LICENSING.md](LICENSING.md) for the complete repository boundary and [LICENSES/](LICENSES/) for canonical license texts.
+Zov uses component-specific licenses. See [LICENSING.md](../LICENSING.md) for the complete repository boundary and [LICENSES/](../LICENSES/) for canonical license texts.
 
 The compiler, integrated package manager, and native backend are GPL-3.0-only. The standard library, runtime, ABI support, generated support code, and documentation examples are BSD-2-Clause. Documentation prose is CC-BY-4.0. TinyCC remains under its upstream terms in its submodule.
 
