@@ -30,6 +30,7 @@
 #include "parser.h"
 #include "pkg.h"
 #include "platform.h"
+#include "cimport.h"
 
 #include <unistd.h>
 #ifdef __APPLE__
@@ -86,7 +87,7 @@ static char *read_file(const char *path)
 }
 
 /* std root candidates: $ZOV_STD_PATH, ./lib/std, <exe dir>/lib/std */
-static int std_root(char *out, size_t cap)
+int modules_std_root(char *out, size_t cap)
 {
     const char *env = getenv("ZOV_STD_PATH");
     if (env) {
@@ -151,7 +152,7 @@ static char *resolve_module(const char *path, const char *dir)
     body[n] = '\0';
     if (is_std) {
         char root[1024];
-        if (!std_root(root, sizeof(root)))
+        if (!modules_std_root(root, sizeof(root)))
             die("cannot locate the std library root");
         size_t len = strlen(root) + n + 16;
         char *s = malloc(len);
@@ -403,6 +404,9 @@ static void load_module(Loader *ld, const char *path, const char *srcdir,
 
 void modules_load(Program *prog, const char *main_file, struct Pkg *pkg)
 {
+    char std_include[1024];
+    if (modules_std_root(std_include, sizeof(std_include)))
+        cimport_add_include_dir(std_include);
     Loader *ld = zalloc(sizeof(Loader));
     ld->prog = prog;
     ld->pkg = pkg;

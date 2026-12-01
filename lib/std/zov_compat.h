@@ -1,0 +1,107 @@
+/*
+ * Copyright (c) 2026 entropiee and contributors
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+
+#ifndef ZOV_COMPAT_H
+#define ZOV_COMPAT_H
+
+#if defined(__GNUC__)
+#define ZOV_COMPAT_FN static __attribute__((unused))
+#else
+#define ZOV_COMPAT_FN static
+#endif
+
+#ifdef _WIN32
+#include <direct.h>
+#include <process.h>
+#include <stdlib.h>
+#include <synchapi.h>
+#else
+#include <spawn.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <stdlib.h>
+#endif
+
+/* Run a program and wait for it, returning its exit status, 128 + signal
+ * on POSIX, or a negative value when creation/waiting fails. */
+ZOV_COMPAT_FN int zov_proc_run(const char *prog, char *const *argv)
+{
+#ifdef _WIN32
+    return (int)_spawnvp(_P_WAIT, prog, argv);
+#else
+    extern char **environ;
+    pid_t pid;
+    if (posix_spawnp(&pid, prog, NULL, NULL, argv, environ) != 0)
+        return -1;
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0)
+        return -1;
+    if (WIFEXITED(status))
+        return WEXITSTATUS(status);
+    if (WIFSIGNALED(status))
+        return 128 + WTERMSIG(status);
+    return -1;
+#endif
+}
+
+ZOV_COMPAT_FN int zov_setenv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    return _putenv_s(name, value);
+#else
+    return setenv(name, value, 1);
+#endif
+}
+
+ZOV_COMPAT_FN int zov_unsetenv(const char *name)
+{
+#ifdef _WIN32
+    return _putenv_s(name, "");
+#else
+    return unsetenv(name);
+#endif
+}
+
+ZOV_COMPAT_FN void zov_usleep(unsigned int usecs)
+{
+#ifdef _WIN32
+    Sleep((usecs + 999u) / 1000u);
+#else
+    usleep(usecs);
+#endif
+}
+
+ZOV_COMPAT_FN int zov_fs_mkdir(const char *path, int mode)
+{
+#ifdef _WIN32
+    (void)mode;
+    return _mkdir(path);
+#else
+    return mkdir(path, (mode_t)mode);
+#endif
+}
+
+#endif /* ZOV_COMPAT_H */

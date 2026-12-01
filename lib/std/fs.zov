@@ -24,7 +24,7 @@
 
 use <stdio.h> as c;
 use <unistd.h> as u;
-use <sys/stat.h> as st;
+use <zov_compat.h> as st;
 use <dirent.h> as d;
 
 use std::mem as mem;
@@ -111,7 +111,7 @@ export fn rmdir(path: str) bool = {
 
 export fn mkdir(path: str) bool = {
     let p: *u8 = dupz(path);
-    let rc: i32 = st::mkdir(p as *void, 493);
+    let rc: i32 = st::zov_fs_mkdir(p as *void, 493);
     mem::freeptr[u8](p);
     return rc == 0;
 };

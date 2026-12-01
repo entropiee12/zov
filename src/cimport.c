@@ -79,7 +79,11 @@ static DA(char) g_incdirs_cmd; /* pre-joined " -I'a' -I'b'" fragment */
 void cimport_add_include_dir(const char *dir)
 {
     char frag[512];
+#ifdef _WIN32
+    int w = snprintf(frag, sizeof(frag), " -I\"%s\"", dir);
+#else
     int w = snprintf(frag, sizeof(frag), " -I'%s'", dir);
+#endif
     if (w <= 0)
         return;
     for (int i = 0; i < w; i++)
@@ -95,8 +99,8 @@ static char *preprocess(const char *path, int angle)
     char cmd[1024];
     if (angle) {
 #ifdef _WIN32
-        snprintf(cmd, sizeof(cmd), "%s -E -P -dD -x c -include %s nul",
-                 cc, path);
+        snprintf(cmd, sizeof(cmd), "%s -E -P -dD -x c %s -include %s nul",
+                 cc, incs, path);
 #else
         snprintf(cmd, sizeof(cmd),
                  "printf '#include <%s>\\n' | %s -E -P -dD -x c - %s",

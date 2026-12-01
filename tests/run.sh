@@ -817,7 +817,7 @@ run_freestanding_link() {
         return
     fi
     run_limited "$TMP/rt_smoke.cc.out" "$TMP/rt_smoke.cc.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         -ffreestanding -c "$TMP/rt_smoke.c" -o "$TMP/rt_smoke.o"
     status=$?
     if [ "$status" -ne 0 ]; then
@@ -826,7 +826,7 @@ run_freestanding_link() {
         return
     fi
     run_limited "$TMP/rt_smoke.link.out" "$TMP/rt_smoke.link.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         "$ROOT/runtime/example/hosted_runtime.c" "$TMP/rt_smoke.o" \
         -o "$TMP/rt_smoke"
     status=$?
@@ -858,7 +858,7 @@ run_freestanding_link() {
         return
     fi
     run_limited "$TMP/rt_panic.cc.out" "$TMP/rt_panic.cc.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         -ffreestanding -c "$TMP/rt_panic.c" -o "$TMP/rt_panic.o"
     status=$?
     if [ "$status" -ne 0 ]; then
@@ -867,7 +867,7 @@ run_freestanding_link() {
         return
     fi
     run_limited "$TMP/rt_panic.link.out" "$TMP/rt_panic.link.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         "$ROOT/runtime/example/hosted_runtime.c" "$TMP/rt_panic.o" \
         -o "$TMP/rt_panic"
     status=$?
@@ -980,7 +980,7 @@ run_freestanding_minimal_runtime() {
         return
     fi
     run_limited "$TMP/rt_min.cc.out" "$TMP/rt_min.cc.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         -ffreestanding -c "$TMP/rt_min.c" -o "$TMP/rt_min.o"
     status=$?
     if [ "$status" -ne 0 ]; then
@@ -989,7 +989,7 @@ run_freestanding_minimal_runtime() {
         return
     fi
     run_limited "$TMP/rt_min.link.out" "$TMP/rt_min.link.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         "$ROOT/runtime/example/minimal_hosted_runtime.c" "$TMP/rt_min.o" \
         -o "$TMP/rt_min"
     status=$?
@@ -1036,7 +1036,7 @@ run_strict_c99() {
         fi
         if ! run_limited "$TMP/strict-$base.cc.out" \
             "$TMP/strict-$base.cc.err" \
-            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
             -Wno-switch-bool \
             -c "$cfile" -o "$TMP/strict-$base.o"; then
             fail "strict C99 compile: $base"
@@ -1051,7 +1051,7 @@ run_strict_c99() {
         strict_count=$((strict_count + 1))
         if ! run_limited "$TMP/strict-test11.cc.out" \
             "$TMP/strict-test11.cc.err" \
-            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
             -Wno-switch-bool \
             -c "$TMP/strict-test11.c" -o "$TMP/strict-test11.o"; then
             fail "strict C99 compile: 11_test_blocks (test runner)"
@@ -1069,7 +1069,7 @@ run_strict_c99() {
         "$ROOT/tests/16_freestanding_smoke.zov"; then
         strict_count=$((strict_count + 1))
         if ! run_limited "$TMP/strict-fs.cc.out" "$TMP/strict-fs.cc.err" \
-            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
             -Wno-switch-bool \
             -ffreestanding -c "$TMP/strict-fs.c" -o "$TMP/strict-fs.o"; then
             fail "strict C99 compile: 16_freestanding_smoke"

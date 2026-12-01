@@ -360,6 +360,9 @@ static int cmd_project(const char *dir, int release, int test_mode,
         snprintf(out, sizeof(out), "%s/%s.o", target, pkg.name);
     else
         snprintf(out, sizeof(out), "%s/%s", target, pkg.name);
+    char std_include[1024];
+    if (modules_std_root(std_include, sizeof(std_include)))
+        da_push(&pkg.include_dirs, strdup(std_include));
     char *c_src = codegen_generate_mode(&prog, test_mode);
     int rc = driver_compile_ex(c_src, out, 0, release, pkg.links.items,
                                pkg.links.len, pkg.include_dirs.items,
@@ -755,9 +758,14 @@ int main(int argc, char **argv)
         free(cli_pkgs.items);
         return 0;
     }
+    char std_include[1024];
+    char *incdirs[1];
+    size_t nincdirs = 0;
+    if (modules_std_root(std_include, sizeof(std_include)))
+        incdirs[nincdirs++] = std_include;
     char *c_src = codegen_generate_mode(&prog, test_mode);
     int rc = driver_compile_ex(c_src, out, emit_c, force_cc, NULL, 0,
-                               NULL, 0, freestanding);
+                               incdirs, nincdirs, freestanding);
     free(c_src);
     free(src);
     pkg_free(&fake_pkg);

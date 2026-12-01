@@ -55,7 +55,7 @@ build/pkg.c: zovc-bootstrap tools/pkg/main.zov $(wildcard lib/std/*.zov)
 	mv $@.tmp $@
 
 build/pkg.o: build/pkg.c
-	$(CC) -std=c99 -w -Dmain=zov_pkg_main -c -o $@ $<
+	$(CC) -std=c99 -w -Dmain=zov_pkg_main -Ilib/std -c -o $@ $<
 
 # Upstream tcc builds with relaxed flags; zovc's strict flags do not apply.
 $(TCC_STAMP):
