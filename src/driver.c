@@ -82,13 +82,13 @@ static int compile_via_cc_ex(const char *c_src, const char *out_path,
         failure("link command too long");
         return 1;
     }
-    FILE *cc = popen(cmd, "w");
+    FILE *cc = zov_popen(cmd, "w");
     if (!cc) {
         failure("failed to spawn cc");
         return 1;
     }
     fputs(c_src, cc);
-    int st = pclose(cc);
+    int st = zov_pclose(cc);
     if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
         failure("cc failed with status %d", st);
         return 1;
@@ -180,13 +180,13 @@ static int compile_via_cc_fs(const char *c_src, const char *out_path)
         failure("freestanding link command too long");
         return 1;
     }
-    FILE *cc = popen(cmd, "w");
+    FILE *cc = zov_popen(cmd, "w");
     if (!cc) {
         failure("failed to spawn cc");
         return 1;
     }
     fputs(c_src, cc);
-    int st = pclose(cc);
+    int st = zov_pclose(cc);
     if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
         failure("cc failed with status %d", st);
         return 1;
@@ -351,10 +351,10 @@ static int cc_via_cc_pipe(int argc, char **argv)
     for (int i = 0; i < argc && off < sizeof(cmd) - 256; i++)
         off += (size_t)snprintf(cmd + off, sizeof(cmd) - off,
                                 " " SHQ "%s" SHQ, argv[i]);
-    FILE *p = popen(cmd, "w");
+    FILE *p = zov_popen(cmd, "w");
     if (!p)
         return 1;
-    int st = pclose(p);
+    int st = zov_pclose(p);
     return (!WIFEXITED(st) || WEXITSTATUS(st) != 0) ? 1 : 0;
 }
 

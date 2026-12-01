@@ -97,3 +97,21 @@ const char *zov_cc(void)
     const char *cc = getenv("ZOV_CC");
     return cc && *cc ? cc : "cc";
 }
+
+FILE *zov_popen(const char *cmd, const char *mode)
+{
+#ifdef _WIN32
+    return _popen(cmd, mode);
+#else
+    return popen(cmd, mode);
+#endif
+}
+
+int zov_pclose(FILE *stream)
+{
+#ifdef _WIN32
+    return _pclose(stream);
+#else
+    return pclose(stream);
+#endif
+}

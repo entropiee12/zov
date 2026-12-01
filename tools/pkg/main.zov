@@ -5,6 +5,7 @@
 // Strictly layered on top of offline zovc.
 
 use <stdio.h> as c;
+use <zov_compat.h> as compat;
 use <stdlib.h> as stdlib;
 use <unistd.h> as u;
 
@@ -95,7 +96,7 @@ fn str_hash8(s: str) str = {
 fn exec_capture(cmd: str) str = {
     let cz = dupz(cmd);
     let rz = dupz("r");
-    let raw = c::popen(cz as *void, rz as *void);
+    let raw = compat::zov_popen(cz as *void, rz as *void);
     mem::freeptr[u8](cz);
     mem::freeptr[u8](rz);
     let fp: *c::FILE = match (raw) {
@@ -110,19 +111,15 @@ fn exec_capture(cmd: str) str = {
         let chunk: str = zov_str_from_raw(&buf[0usize], n);
         out_str = str_concat(out_str, chunk);
     };
-    c::pclose(fp);
+    compat::zov_pclose(fp);
     return out_str;
 };
 
 fn exec_run(cmd: str) i32 = {
     let cz = dupz(cmd);
-    let st: i32 = stdlib::system(cz as *void);
+    let st: i32 = compat::zov_system_exit(cz as *void);
     mem::freeptr[u8](cz);
-    let sig: i32 = st & 127;
-    if (sig != 0) {
-        return 128 + sig;
-    };
-    return (st >> 8) & 255;
+    return st;
 };
 
 fn ensure_dir(path: str) void = {

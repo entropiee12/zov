@@ -33,6 +33,7 @@
 #endif
 
 #include <sys/types.h>
+#include <stdio.h>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -115,6 +116,38 @@ ZOV_COMPAT_FN ssize_t zov_read(int fd, void *buf, size_t count)
 ZOV_COMPAT_FN char *zov_getcwd(char *buf, size_t cap)
 {
     return getcwd(buf, cap);
+}
+
+ZOV_COMPAT_FN FILE *zov_popen(const char *cmd, const char *mode)
+{
+#ifdef _WIN32
+    return _popen(cmd, mode);
+#else
+    return popen(cmd, mode);
+#endif
+}
+
+ZOV_COMPAT_FN int zov_pclose(FILE *stream)
+{
+#ifdef _WIN32
+    return _pclose(stream);
+#else
+    return pclose(stream);
+#endif
+}
+
+ZOV_COMPAT_FN int zov_system_exit(const char *cmd)
+{
+    int status = system(cmd);
+#ifdef _WIN32
+    return status;
+#else
+    if (WIFEXITED(status))
+        return WEXITSTATUS(status);
+    if (WIFSIGNALED(status))
+        return 128 + WTERMSIG(status);
+    return -1;
+#endif
 }
 
 #endif /* ZOV_COMPAT_H */

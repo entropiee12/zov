@@ -28,6 +28,7 @@
 
 #include <stddef.h>
 #include <sys/types.h>
+#include <stdio.h>
 
 #ifdef _WIN32
 /* MinGW's pclose returns the child exit status directly. */
@@ -53,5 +54,9 @@ char *zov_realpath(const char *path, char *resolved);
 
 /* C compiler used for generated code; ZOV_CC overrides the default "cc". */
 const char *zov_cc(void);
+
+/* popen/pclose on POSIX, _popen/_pclose on Windows. */
+FILE *zov_popen(const char *cmd, const char *mode);
+int zov_pclose(FILE *stream);
 
 #endif /* ZOV_PLATFORM_H */

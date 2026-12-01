@@ -1392,7 +1392,7 @@ run_sanitizer_sweep() {
             continue
         fi
         if ! "$sweep_cc" -std=c99 -O1 -g -fsanitize=address,undefined \
-            -fno-omit-frame-pointer "$sweep_c" \
+            -I"$ROOT/lib/std" -fno-omit-frame-pointer "$sweep_c" \
             -o "$TMP/san-$sweep_base" >"$TMP/san-$sweep_base.cc.out" \
             2>"$TMP/san-$sweep_base.cc.err"; then
             fail "sanitizer sweep: $sweep_base (sanitized build failed)"

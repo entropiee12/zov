@@ -90,7 +90,7 @@ static char *preprocess(const char *path, int angle)
     }
     if ((int)strlen(cmd) >= (int)sizeof(cmd))
         return NULL;
-    FILE *out = popen(cmd, "r");
+    FILE *out = zov_popen(cmd, "r");
     if (!out)
         return NULL;
     DA(char) buf = {0};
@@ -100,7 +100,7 @@ static char *preprocess(const char *path, int angle)
         for (size_t i = 0; i < n; i++)
             da_push(&buf, tmp[i]);
     }
-    int st = pclose(out);
+    int st = zov_pclose(out);
     if (!WIFEXITED(st) || WEXITSTATUS(st) != 0)
         return NULL;
     if (!buf.items)
