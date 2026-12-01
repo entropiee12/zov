@@ -211,7 +211,7 @@ jobs:
             gh release view nightly --json assets --jq '.assets[].name' > old-assets.txt
             while IFS= read -r asset; do
               case "$asset" in
-                zovc-*.tar.gz|sklad-*.tar.gz)
+                zovc-*.tar.gz)
                   gh release delete-asset nightly "$asset" --yes ;;
               esac
             done < old-assets.txt

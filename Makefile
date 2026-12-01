@@ -112,7 +112,6 @@ install: zov zovc
 	install -d "$(BINDIR)" "$(STDLIBDIR)" "$(RUNTIMEDIR)"
 	install -m 755 zov "$(BINDIR)/zov"
 	ln -sf zov "$(BINDIR)/zovc"
-	@if [ "$$(readlink "$(BINDIR)/sklad")" = zov ]; then rm "$(BINDIR)/sklad"; fi
 	cp -R lib/std/. "$(STDLIBDIR)/"
 	cp -R runtime/. "$(RUNTIMEDIR)/"
 ifeq ($(USE_LIBTCC),1)
@@ -142,6 +141,6 @@ dist-source:
 	sh tools/dist-source.sh "$(DISTDIR)"
 
 clean:
-	rm -rf zov zovc zovc-bootstrap sklad build $(OBJ) src/main-bootstrap.o .zov-test-bin $(DISTDIR) .tcc-built
+	rm -rf zov zovc zovc-bootstrap build $(OBJ) src/main-bootstrap.o .zov-test-bin $(DISTDIR) .tcc-built
 
 .PHONY: all test clean install dist
