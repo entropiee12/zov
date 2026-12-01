@@ -1813,6 +1813,7 @@ EOF
         sh -c 'cd "$1" && exec "$2" pkg add gitdep --git "file://'"$git_repo"'"' sh "$sklad_git_app" "$ZOV"
     if [ $? -ne 0 ]; then
         fail "sklad add gitdep"
+        show_file "$TMP/sk_add.out"
         show_file "$TMP/sk_add.err"
         return
     fi
@@ -1939,6 +1940,7 @@ EOF
         "$ZOV" pkg install "$tool_source" --prefix "$tool_prefix"
     if [ "$?" -ne 0 ] || [ ! -x "$tool_bin" ]; then
         fail "zov pkg install builds and installs an executable"
+        show_file "$TMP/tool_install.out"
         show_file "$TMP/tool_install.err"
         return
     fi

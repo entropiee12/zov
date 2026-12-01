@@ -59,6 +59,9 @@ const char *zov_cc(void);
 FILE *zov_popen(const char *cmd, const char *mode);
 int zov_pclose(FILE *stream);
 
+/* Run an executable without arguments and return its exit status. */
+int zov_run_executable(const char *path);
+
 /* Native temporary directory for generated executables. */
 const char *zov_tmp_dir(void);
 

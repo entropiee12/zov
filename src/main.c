@@ -771,15 +771,11 @@ int main(int argc, char **argv)
     pkg_free(&fake_pkg);
     free(cli_pkgs.items);
     if (rc == 0 && test_mode && !emit_c) {
-        char cmd[8192];
         char resolved[4096];
         const char *run = zov_realpath(out, resolved) ? resolved : out;
-        snprintf(cmd, sizeof(cmd), ZOV_SHQ "%s" ZOV_SHQ, run);
-        int st = system(cmd);
+        int st = zov_run_executable(run);
         remove(out);
-        if (WIFEXITED(st))
-            return WEXITSTATUS(st);
-        return 1;
+        return st >= 0 ? st : 1;
     }
     return rc;
 }

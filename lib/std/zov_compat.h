@@ -113,12 +113,83 @@ ZOV_COMPAT_FN int zov_rename(const char *oldpath, const char *newpath)
     return rename(oldpath, newpath);
 }
 
+#ifdef _WIN32
+/* spawnvp concatenates argv into a Windows command line.  Quote each
+ * argument using the CRT's backslash rules so whitespace remains within
+ * the argument instead of becoming a separator. */
+ZOV_COMPAT_FN char *zov_quote_arg(const char *arg)
+{
+    size_t cap = 3;
+    const char *p = arg;
+    while (*p) {
+        if (*p == '\\') {
+            size_t n = 0;
+            while (p[n] == '\\')
+                n++;
+            cap += n;
+            if (p[n] == '"' || p[n] == '\0')
+                cap += n;
+            p += n;
+        } else {
+            if (*p == '"')
+                cap++;
+            cap++;
+            p++;
+        }
+    }
+    char *quoted = malloc(cap);
+    if (!quoted)
+        return NULL;
+    char *dst = quoted;
+    *dst++ = '"';
+    p = arg;
+    while (*p) {
+        if (*p == '\\') {
+            size_t n = 0;
+            while (p[n] == '\\')
+                n++;
+            size_t out_n = (p[n] == '"' || p[n] == '\0') ? 2 * n : n;
+            for (size_t i = 0; i < out_n; i++)
+                *dst++ = '\\';
+            p += n;
+        } else {
+            if (*p == '"')
+                *dst++ = '\\';
+            *dst++ = *p++;
+        }
+    }
+    *dst++ = '"';
+    *dst = '\0';
+    return quoted;
+}
+#endif
+
 /* Run a program and wait for it, returning its exit status, 128 + signal
  * on POSIX, or a negative value when creation/waiting fails. */
 ZOV_COMPAT_FN int zov_proc_run(const char *prog, char *const *argv)
 {
 #ifdef _WIN32
-    return (int)_spawnvp(_P_WAIT, prog, (const char * const *)argv);
+    size_t argc = 0;
+    while (argv[argc])
+        argc++;
+    char **quoted = malloc((argc + 1) * sizeof(*quoted));
+    if (!quoted)
+        return -1;
+    for (size_t i = 0; i < argc; i++) {
+        quoted[i] = zov_quote_arg(argv[i]);
+        if (!quoted[i]) {
+            while (i > 0)
+                free(quoted[--i]);
+            free(quoted);
+            return -1;
+        }
+    }
+    quoted[argc] = NULL;
+    int rc = (int)_spawnvp(_P_WAIT, prog, (const char * const *)quoted);
+    for (size_t i = 0; i < argc; i++)
+        free(quoted[i]);
+    free(quoted);
+    return rc;
 #else
     extern char **environ;
     pid_t pid;

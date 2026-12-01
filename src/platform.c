@@ -30,10 +30,12 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <direct.h>
+#include <process.h>
 #include <stdlib.h>
 #else
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <stdlib.h>
 #endif
 #ifdef __APPLE__
@@ -113,6 +115,21 @@ int zov_pclose(FILE *stream)
     return _pclose(stream);
 #else
     return pclose(stream);
+#endif
+}
+
+int zov_run_executable(const char *path)
+{
+#ifdef _WIN32
+    char *const args[] = { (char *)"zov-test", NULL };
+    return (int)_spawnvp(_P_WAIT, path, (const char * const *)args);
+#else
+    char cmd[8192];
+    snprintf(cmd, sizeof(cmd), "'%s'", path);
+    int status = system(cmd);
+    if (WIFEXITED(status))
+        return WEXITSTATUS(status);
+    return -1;
 #endif
 }
 
