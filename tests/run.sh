@@ -226,6 +226,9 @@ run_exit() { # name source expected_status
     source=$2
     want=$3
     output=$TMP/$name
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        output=$output.exe
+    fi
     compile_zov "$name" "$source" "$output" || return
     run_program "$name" "$output" /dev/null
     status=$?
@@ -239,6 +242,9 @@ run_stdout() { # name source expected_stdout
     expected=$3
     require_file "$expected" || return
     output=$TMP/$name
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        output=$output.exe
+    fi
     compile_zov "$name" "$source" "$output" || return
     run_program "$name" "$output" /dev/null
     status=$?
@@ -266,6 +272,9 @@ run_stdin() { # name source input_line expected_stdout
         return
     fi
     output=$TMP/$name
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        output=$output.exe
+    fi
     compile_zov "$name" "$source" "$output" || return
     run_program "$name" "$output" "$TMP/$name.stdin"
     status=$?
@@ -323,6 +332,9 @@ run_panic() { # name source expected_code expected_stderr_text [line:col]
     expected=$4
     site=${5:-}
     output=$TMP/$name
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        output=$output.exe
+    fi
     compile_zov "$name" "$source" "$output" || return
     run_program "$name" "$output" /dev/null
     status=$?
@@ -353,6 +365,9 @@ run_panic_release() { # name source expected_code expected_stderr_text [line:col
     expected=$4
     site=${5:-}
     output=$TMP/$label-release
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        output=$output.exe
+    fi
     run_limited "$TMP/$label-release.compile.out" \
         "$TMP/$label-release.compile.err" \
         "$ZOV" --release "$source" -o "$output"

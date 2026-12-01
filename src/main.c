@@ -412,6 +412,11 @@ int main(int argc, char **argv)
         return zov_syntax_view();
 #ifndef ZOV_BOOTSTRAP
     const char *base = strrchr(argv[0], '/');
+#ifdef _WIN32
+    const char *backslash = strrchr(argv[0], '\\');
+    if (backslash && (!base || backslash > base))
+        base = backslash;
+#endif
     base = base ? base + 1 : argv[0];
 #ifdef _WIN32
     char *exe_ext = strrchr(base, '.');
