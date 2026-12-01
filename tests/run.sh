@@ -434,7 +434,9 @@ EOF
 
     first_error=$(awk '/error:/ { print; exit }' "$TMP/neg_$base.err")
     if [ "${OS:-}" = "Windows_NT" ]; then
-        first_error=$(printf '%s' "$first_error" | sed 's|^\([A-Za-z]\):/|/\1/|')
+        drive=$(printf '%s' "$first_error" | cut -c1)
+        rest=$(printf '%s' "$first_error" | cut -c2-)
+        first_error="/$(printf '%s' "$drive" | tr '[:upper:]' '[:lower:]')$rest"
     fi
     if [ -z "$first_error" ]; then
         fail "$base (compiler failed without a Zov error diagnostic)"
@@ -1137,7 +1139,7 @@ run_strict_c99() {
 }
 
 run_freestanding_arch() (
-    export ZOV_CC="sh $TMP/fakebin/cc"
+    export ZOV_CC="bash $TMP/fakebin/cc"
     source=$ROOT/tests/16_freestanding_smoke.zov
     require_file "$source" || return
     mkdir -p "$TMP/fakebin" || {
