@@ -976,23 +976,29 @@ export fn main() i32 = {
     };
 
     if (sub == "check" || sub == "build" || sub == "run") {
-        let mut cmd: str = str_concat3(zovc_bin(), " ", sub);
+        // Spawn zovc directly: quoting per platform is the caller's job, and a
+        // shell string cannot pass --pkg values containing spaces or quotes.
+        let mut zargs = vec::new[str]();
+        zargs.push(sub);
         if (edition.len > 0usize) {
-            cmd = str_concat4(cmd, " --edition ", edition, "");
+            zargs.push("--edition");
+            zargs.push(edition);
         };
         if (release) {
-            cmd = str_concat(cmd, " --release");
+            zargs.push("--release");
         };
         for (let di in 0..all_deps.len()) {
             let d = all_deps.get(di);
-            cmd = str_concat5(cmd, " --pkg '", d.name, "=", d.cached_path);
-            cmd = str_concat(cmd, "'");
+            zargs.push("--pkg");
+            zargs.push(str_concat3(d.name, "=", d.cached_path));
         };
         if (sub == "run" && extra_run_args.len > 0usize) {
-            cmd = str_concat(cmd, extra_run_args);
+            zargs.push(extra_run_args);
         };
         all_deps.free();
-        return exec_run(cmd);
+        let rc = run_process(zovc_bin(), zargs.asslice());
+        zargs.free();
+        return rc;
     };
 
     io::println("zov pkg: unknown command '" + sub + "'");
