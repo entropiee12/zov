@@ -258,11 +258,11 @@ run_stdout() { # name source expected_stdout
     status=$?
     check_program_status "$name" "$status" 0 || return
     if [ "$(uname -s)" = "Darwin" ]; then
-        sed 's|/private/tmp|/tmp|g' "$TMP/$name.out" > "$TMP/$name.out.tmp" && mv "$TMP/$name.out.tmp" "$TMP/$name.out"
+        output=$(printf '%s' "$output" | sed 's|/private/tmp|/tmp|g')
     fi
-    if ! cmp -s "$TMP/$name.out" "$expected"; then
+    if ! printf '%s' "${output%x}" | cmp -s - "$expected"; then
         fail "$name (stdout mismatch)"
-        diff "$expected" "$TMP/$name.out" | sed 's/^/    /'
+        printf '%s' "${output%x}" | diff "$expected" - | sed 's/^/    /'
         show_file "$TMP/$name.err"
         return
     fi
@@ -288,11 +288,11 @@ run_stdin() { # name source input_line expected_stdout
     status=$?
     check_program_status "$name" "$status" 0 || return
     if [ "$(uname -s)" = "Darwin" ]; then
-        sed 's|/private/tmp|/tmp|g' "$TMP/$name.out" > "$TMP/$name.out.tmp" && mv "$TMP/$name.out.tmp" "$TMP/$name.out"
+        output=$(printf '%s' "$output" | sed 's|/private/tmp|/tmp|g')
     fi
-    if ! cmp -s "$TMP/$name.out" "$expected"; then
+    if ! printf '%s' "${output%x}" | cmp -s - "$expected"; then
         fail "$name (stdout mismatch)"
-        diff "$expected" "$TMP/$name.out" | sed 's/^/    /'
+        printf '%s' "${output%x}" | diff "$expected" - | sed 's/^/    /'
         show_file "$TMP/$name.err"
         return
     fi
