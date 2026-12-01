@@ -182,6 +182,17 @@ static void write_file_if_absent(const char *path, const char *text)
     fclose(f);
 }
 
+/* Basename of a path, accepting both POSIX and Windows separators. */
+static const char *path_basename(const char *path)
+{
+    const char *base = path;
+    for (const char *p = path; *p; p++) {
+        if (*p == '/' || *p == '\\')
+            base = p + 1;
+    }
+    return base;
+}
+
 static int cmd_init(const char *dir)
 {
     if (!dir || !*dir)
@@ -194,21 +205,16 @@ static int cmd_init(const char *dir)
     char dirbuf[512];
     copy_clamped(dirbuf, sizeof(dirbuf), dir);
     size_t dlen = strlen(dirbuf);
-    while (dlen > 1 && dirbuf[dlen - 1] == '/') {
+    while (dlen > 1 && (dirbuf[dlen - 1] == '/' || dirbuf[dlen - 1] == '\\')) {
         dirbuf[dlen - 1] = '\0';
         dlen--;
     }
     if (strcmp(dirbuf, ".") == 0) {
         char cwd[512];
-        if (getcwd(cwd, sizeof(cwd))) {
-            const char *base = strrchr(cwd, '/');
-            base = (base && base[1]) ? base + 1 : cwd;
-            copy_clamped(name, sizeof(name), base);
-        }
+        if (getcwd(cwd, sizeof(cwd)))
+            copy_clamped(name, sizeof(name), path_basename(cwd));
     } else {
-        const char *base = strrchr(dirbuf, '/');
-        base = (base && base[1]) ? base + 1 : dirbuf;
-        copy_clamped(name, sizeof(name), base);
+        copy_clamped(name, sizeof(name), path_basename(dirbuf));
     }
     char toml[1024];
     snprintf(toml, sizeof(toml),

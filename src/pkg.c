@@ -5,6 +5,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "pkg.h"
+#include "platform.h"
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -168,12 +169,7 @@ int pkg_load(Pkg *p, const char *toml_path)
     text[n + 1] = '\0';
     fclose(f);
 
-    const char *slash = strrchr(toml_path, '/');
-    if (slash)
-        snprintf(p->dir, sizeof(p->dir), "%.*s", (int)(slash - toml_path),
-                 toml_path);
-    else
-        snprintf(p->dir, sizeof(p->dir), ".");
+    zov_path_dirname(toml_path, p->dir, sizeof(p->dir));
 
     PkgSection sec = SEC_NONE;
     PkgDep cur_dep;

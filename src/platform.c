@@ -108,6 +108,31 @@ int zov_path_is_absolute(const char *path)
     return 0;
 }
 
+void zov_path_dirname(const char *path, char *dst, size_t cap)
+{
+    if (!path || !path[0]) {
+        snprintf(dst, cap, ".");
+        return;
+    }
+    size_t n = strlen(path);
+    while (n > 1 && (path[n - 1] == '/' || path[n - 1] == '\\'))
+        n--;
+    size_t cut = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (path[i] == '/' || path[i] == '\\')
+            cut = i;
+    }
+    if (cut == 0) {
+        snprintf(dst, cap, ".");
+        return;
+    }
+    if (cut == 1) { /* drive root, e.g. "C:" */
+        snprintf(dst, cap, "%.*s", 1, path);
+        return;
+    }
+    snprintf(dst, cap, "%.*s", (int)cut, path);
+}
+
 const char *zov_cc(void)
 {
     const char *cc = getenv("ZOV_CC");

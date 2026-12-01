@@ -55,6 +55,10 @@ char *zov_realpath(const char *path, char *resolved);
 /* Nonzero when path is absolute: POSIX "/..." or Windows "C:/" and "C:\". */
 int zov_path_is_absolute(const char *path);
 
+/* Copy the directory portion of path into dst, or "." when path has none.
+ * Accepts both separator styles and strips trailing separators. */
+void zov_path_dirname(const char *path, char *dst, size_t cap);
+
 /* C compiler used for generated code; ZOV_CC overrides the default "cc". */
 const char *zov_cc(void);
 
