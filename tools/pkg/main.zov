@@ -199,18 +199,33 @@ fn str_dup(s: str) str = {
     return zov_str_from_raw(p, s.len);
 };
 
-fn pkg_url(url: str) str = {
-    let raw = dupz(url);
-    defer mem::freeptr[u8](raw);
-    let buf: [1024]u8;
-    let got: nullable *u8 = compat::zov_native_file_url((&buf[0usize]) as *void, 1024usize, raw as *void) as nullable *u8;
-    let p: *u8 = match (got) {
-        case null => return str_dup(url),
-        case let value: *u8 => value,
+// Run a command through the platform shell so the runtime can convert
+// POSIX paths.  MSYS children such as git need this even though the Zov
+// process itself is a native Windows executable.
+fn run_sh(script: str, args: &vec::Vec[str]) i32 = {
+    let mut cmd = vec::new[str]();
+    cmd.push("-c");
+    cmd.push(script);
+    cmd.push("sh");
+    for (let i in 0..args.len()) {
+        cmd.push(args.get(i));
     };
-    let mut n: usize = 0usize;
-    while (p[n] != 0u8) { n += 1usize; };
-    return str_dup(zov_str_from_raw(p, n));
+    let rc = run_process("sh", cmd.asslice());
+    cmd.free();
+    return rc;
+};
+
+// Read a git object name written by run_sh and drop the scratch file.
+fn read_scratch(path: str) str = {
+    let res = fs::readstr(path);
+    let data: String = match (res) {
+        case let s: String => s,
+        case fs::FsError => return "",
+    };
+    let out = str_dup(str_trim(data.view()));
+    data.free();
+    let _ = fs::remove(path);
+    return out;
 };
 
 fn parse_quoted(s: str) str = {
@@ -368,39 +383,51 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
         let h = str_hash8(dep.git);
         let cache_dir = str_concat4(home, "/cache/git/", dep.name, "-");
         let full_cache = str_concat(cache_dir, h);
+        dep.cached_path = full_cache;
+        let commit_file = str_concat(full_cache, "/.zov-git-commit");
         if (offline) {
             if (!fs::exists(full_cache)) {
                 io::println("zov pkg: error: dependency '" + dep.name + "' is not cached and --offline was specified. Run 'zov pkg fetch' first.");
                 return false;
             };
-            dep.cached_path = full_cache;
-            let cmt_cmd = str_concat("git -C \"", str_concat(full_cache, "\" rev-parse HEAD"));
-            dep.commit = str_trim(exec_capture(cmt_cmd));
-            return true;
-        };
-        ensure_dir(str_concat(home, "/cache/git"));
-        if (!fs::exists(full_cache)) {
-            io::println("zov pkg: fetching git dependency " + dep.name + " (" + dep.git + ")...");
-            let mut clone_source = dep.git;
-            if (clone_source.len >= 7usize && clone_source[0usize..7usize] == "file://") {
-                clone_source = clone_source[7usize..];
-            };
-            let clone_args: [3]str = ["clone", clone_source, full_cache];
-            if (run_process("git", clone_args[0..3]) != 0) {
-                io::println("zov pkg: error: failed to clone " + dep.git + " (resolved to " + clone_source + ")");
-                return false;
-            };
         } else {
-            let fetch_args: [4]str = ["-C", full_cache, "fetch", "origin"];
-            let _ = run_process("git", fetch_args[0..4]);
+            ensure_dir(str_concat(home, "/cache/git"));
+            if (!fs::exists(full_cache)) {
+                io::println("zov pkg: fetching git dependency " + dep.name + " (" + dep.git + ")...");
+                let mut clone_source = dep.git;
+                if (clone_source.len >= 7usize && clone_source[0usize..7usize] == "file://") {
+                    clone_source = clone_source[7usize..];
+                };
+                let clone = "git clone \"$1\" \"$2\" && git -C \"$2\" rev-parse HEAD > \"$3\"";
+                let mut clone_args = vec::new[str]();
+                clone_args.push(clone_source);
+                clone_args.push(full_cache);
+                clone_args.push(commit_file);
+                if (run_sh(clone, &clone_args) != 0) {
+                    clone_args.free();
+                    io::println("zov pkg: error: failed to clone " + dep.git);
+                    return false;
+                };
+                clone_args.free();
+            } else {
+                let fetch = "git -C \"$1\" fetch origin && git -C \"$1\" rev-parse HEAD > \"$2\"";
+                let mut fetch_args = vec::new[str]();
+                fetch_args.push(full_cache);
+                fetch_args.push(commit_file);
+                let _ = run_sh(fetch, &fetch_args);
+                fetch_args.free();
+            };
+            if (dep.rev.len > 0usize) {
+                let checkout = "git -C \"$1\" checkout \"$2\" && git -C \"$1\" rev-parse HEAD > \"$3\"";
+                let mut checkout_args = vec::new[str]();
+                checkout_args.push(full_cache);
+                checkout_args.push(dep.rev);
+                checkout_args.push(commit_file);
+                let _ = run_sh(checkout, &checkout_args);
+                checkout_args.free();
+            };
         };
-        if (dep.rev.len > 0usize) {
-            let checkout_args: [4]str = ["-C", full_cache, "checkout", dep.rev];
-            let _ = run_process("git", checkout_args[0..4]);
-        };
-        let cmt_cmd = str_concat("git -C \"", str_concat(full_cache, "\" rev-parse HEAD"));
-        dep.cached_path = full_cache;
-        dep.commit = str_trim(exec_capture(cmt_cmd));
+        dep.commit = read_scratch(commit_file);
         return true;
     } else if (dep.source_type == "url") {
         let h = str_hash8(dep.url);
@@ -422,7 +449,7 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
         ensure_dir(tar_dir);
         if (!fs::exists(full_dl)) {
             io::println("zov pkg: downloading " + dep.name + " (" + dep.url + ")...");
-            let curl_args: [4]str = ["-fsSL", "-o", full_dl, pkg_url(dep.url)];
+            let curl_args: [4]str = ["-fsSL", "-o", full_dl, dep.url];
             if (run_process("curl", curl_args[0..4]) != 0) {
                 io::println("zov pkg: error: failed to download " + dep.url);
                 return false;
