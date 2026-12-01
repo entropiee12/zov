@@ -4,3 +4,5 @@ eval-call
 defer-call
 eval-bare
 defer-bare
+eval-call
+defer-fallback

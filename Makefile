@@ -141,7 +141,9 @@ dist: zov
 	@mkdir -p "$(DISTDIR)/staging"
 	$(MAKE) install PREFIX="$(abspath $(DISTDIR))/staging" USE_LIBTCC=$(USE_LIBTCC)
 	install -d "$(DISTDIR)/staging/share/licenses/zov"
-	install -m 644 LICENSE_GPLv3 LICENSE_BSD-2 docs/licensing.md "$(DISTDIR)/staging/share/licenses/zov/"
+	install -m 644 LICENSE_GPLv3 LICENSE_BSD-2 LICENSING.md docs/licensing.md "$(DISTDIR)/staging/share/licenses/zov/"
+	install -d "$(DISTDIR)/staging/share/licenses/zov/LICENSES"
+	install -m 644 LICENSES/*.txt LICENSES/README.md "$(DISTDIR)/staging/share/licenses/zov/LICENSES/"
 ifeq ($(USE_LIBTCC),1)
 	install -d "$(DISTDIR)/staging/share/licenses/zov/tinycc"
 	install -m 644 "$(TCC_DIR)/COPYING" "$(TCC_DIR)/RELICENSING" "$(DISTDIR)/staging/share/licenses/zov/tinycc/"

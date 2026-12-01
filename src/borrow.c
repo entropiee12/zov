@@ -1,33 +1,13 @@
-/*
+/* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (c) 2026 entropiee and contributors
- * All rights reserved.
- *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions are met:
- *
- * 1. Redistributions of source code must retain the above copyright notice,
- *    this list of conditions and the following disclaimer.
- * 2. Redistributions in binary form must reproduce the above copyright
- *    notice, this list of conditions and the following disclaimer in the
- *    documentation and/or other materials provided with the distribution.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
- * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
- * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
- * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
- * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
- * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
- * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
- * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
- * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
- * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
- * POSSIBILITY OF SUCH DAMAGE.
  */
 
 #include "borrow.h"
 #include "diag.h"
 
 typedef struct BVar {
+    Stmt *declaration;
+    int cleanup_proven_origin;
     const char *name;
     Type *ty;
     int mut;
@@ -38,6 +18,7 @@ typedef struct BVar {
     int maybe_fields; /* a field was moved/freed on only some paths */
     int is_param;
     int defer_used;
+    int defer_cleanup_unknown;
     int defer_free; /* a deferred cleanup calls free() on this binding */
     /* Released owned fields: h.name.free() must poison later h.name uses
      * without poisoning unrelated fields. */
@@ -62,6 +43,7 @@ typedef struct Borrow {
     DA(BVar) vars;
     DA(Loan) loans;
     int pos;
+    size_t cleanup_loop_base;
     int read_only; /* String operands of concat/print are borrowed, not moved */
     DA(struct UseRec) uses; /* pre-scanned last-use position per name */
 } Borrow;
@@ -696,6 +678,11 @@ static void check_borrow(Borrow *b, Expr *e, int borrow_mut)
     BVar *bv = var_find(b, root);
     if (!bv)
         return;
+    /* Conservatively exclude even checked borrows, since derived
+     * references can become raw addresses. Keep this on the declaration
+     * so restoring a branch snapshot cannot erase the fact. */
+    if (bv->declaration)
+        bv->declaration->cleanup_address_taken = 1;
     if (bv->moved)
         bfatal(E0503, e->span, "cannot borrow '%s': value was moved", root);
     if (bv->freed)
@@ -760,9 +747,53 @@ static void check_root_read(Borrow *b, Expr *e, const char *root)
 static Expr *peel_try_unwrap(Expr *e);
 static void rebind_view_loans(Borrow *b, const char *holder, Expr *rhs);
 
+/* Start with allocations whose result is known to own its storage. A
+ * move-shaped read from unchecked storage can still be a shallow alias.
+ * Leave calls, aggregate construction, and transfers unclassified until
+ * the checker can account for their provenance. */
+static int cleanup_proven_initializer(const Expr *expr)
+{
+    return expr && expr->kind == EX_CALL &&
+           (expr->builtin_str_ctor == 1 || expr->builtin_str_ctor == 2);
+}
+
+static void collect_cleanup_owners(Borrow *b, size_t base,
+                                   const Stmt ***owners, size_t *count)
+{
+    (*owners) = NULL;
+    (*count) = 0;
+    {
+        for (size_t i = b->vars.len; i > base; --i) {
+            const BVar *v = &b->vars.items[i - 1];
+            if (!v->cleanup_proven_origin || !v->declaration ||
+                v->declaration->cleanup_address_taken || !v->ty || !ty_is_move(b, v->ty, 0) ||
+                v->ty->kind == TY_MUTREF || v->ty->kind == TY_REF ||
+                ((v->moved || v->freed) && !v->maybe_moved && !v->maybe_freed) ||
+                v->maybe_fields || v->nmoved_fields || v->nfreed_fields ||
+                v->defer_cleanup_unknown || v->defer_free)
+                continue;
+            if (!(*owners))
+                (*owners) =
+                    zalloc((i - base) * sizeof(*(*owners)));
+            v->declaration->cleanup_candidate = 1;
+            if (v->maybe_moved || v->maybe_freed)
+                v->declaration->cleanup_conditional = 1;
+            (*owners)[(*count)++] = v->declaration;
+        }
+    }
+}
+
+static void record_fallback_return(Borrow *b, Expr *e);
+static void bx_optional_expr(Borrow *b, Expr *e);
+
 static void bx_assign(Borrow *b, Expr *e)
-{    bx_expr(b, e->u.assign.rhs);
+{
+    bx_expr(b, e->u.assign.rhs);
     Expr *lhs = e->u.assign.lhs;
+    const char *cleanup_root = resolve_root(b, lhs);
+    BVar *cleanup_var = cleanup_root ? var_find(b, cleanup_root) : NULL;
+    if (cleanup_var)
+        cleanup_var->cleanup_proven_origin = 0;
     if (lhs->kind == EX_IDENT) {
         BVar *bv = var_find(b, lhs->u.ident);
         if (!bv)
@@ -788,6 +819,11 @@ static void bx_assign(Borrow *b, Expr *e)
          * destroy and the assignment reinitializes it. */
         if (!bv->moved && !bv->freed && ty_is_move(b, bv->ty, 0))
             e->assign_destroy = 1;
+        if (bv->declaration && !bv->declaration->cleanup_address_taken &&
+            !e->comp_op && cleanup_proven_initializer(e->u.assign.rhs)) {
+            bv->cleanup_proven_origin = 1;
+            e->cleanup_reinitialized = bv->declaration;
+        }
         bv->moved = 0; /* fresh value: MOVED -> OWNED reinitialization */
         bv->freed = 0;
         bv->maybe_moved = 0;
@@ -897,6 +933,7 @@ static void check_free_receiver(Borrow *b, Expr *recv)
         if (bv->nmoved_fields > 0)
             bfatal(E0510, recv->span,
                    "cannot free '%s': a field was already moved", root);
+        recv->cleanup_consumed = bv->declaration;
         bv->freed = 1;
         clear_freed_fields(bv);
         clear_moved_fields(bv);
@@ -1406,6 +1443,7 @@ static void bx_expr(Borrow *b, Expr *e)
                 bfatal(E0502, e->span,
                        "cannot move '%s': it is still borrowed by '%s'",
                        bv->name, rl->holder);
+            e->cleanup_consumed = bv->declaration;
             bv->moved = 1;
             return;
         }
@@ -1507,7 +1545,10 @@ static void bx_expr(Borrow *b, Expr *e)
         if (stringish)
             b->read_only = 1;
         bx_expr(b, e->u.binary.lhs);
-        bx_expr(b, e->u.binary.rhs);
+        if (e->u.binary.op == TK_ANDAND || e->u.binary.op == TK_OROR)
+            bx_optional_expr(b, e->u.binary.rhs);
+        else
+            bx_expr(b, e->u.binary.rhs);
         b->read_only = prev;
         return;
     }
@@ -1527,9 +1568,14 @@ static void bx_expr(Borrow *b, Expr *e)
         return;
     case EX_ORELSE:
         bx_expr(b, e->u.orelse.lhs);
-        bx_expr(b, e->u.orelse.val);
-        if (e->u.orelse.jump && e->u.orelse.jump->kind == ST_RETURN)
-            bx_expr(b, e->u.orelse.jump->u.ret);
+        bx_optional_expr(b, e->u.orelse.val);
+        if (e->u.orelse.jump) {
+            if (e->u.orelse.jump->kind == ST_RETURN)
+                record_fallback_return(b, e);
+            else
+                collect_cleanup_owners(b, b->cleanup_loop_base,
+                                       &e->failure_owners, &e->failure_owner_count);
+        }
         return;
     case EX_SLICE: {
         /* slicing takes a shared read of the root for sub's lifetime */
@@ -1553,6 +1599,7 @@ static void bx_expr(Borrow *b, Expr *e)
         return;
     case EX_TRY:
         bx_expr(b, e->u.tryy);
+        collect_cleanup_owners(b, 0, &e->failure_owners, &e->failure_owner_count);
         return;
     case EX_UNWRAP:
         bx_expr(b, e->u.unwrap);
@@ -1595,27 +1642,36 @@ static void check_return_escape(Borrow *b, Expr *raw)
 static int b_block(Borrow *b, Block *blk);
 static int b_stmt(Borrow *b, Stmt *s);
 
-static void scan_defer_idents(Borrow *b, Expr *e)
+static void scan_defer_stmt(Borrow *b, Stmt *s);
+
+static void scan_defer_expr(Borrow *b, Expr *e, int reads_only)
 {
     if (!e)
         return;
     switch (e->kind) {
     case EX_IDENT: {
         BVar *bv = var_find(b, e->u.ident);
-        if (bv)
+        if (bv) {
             bv->defer_used = 1;
+            if (!reads_only)
+                bv->defer_cleanup_unknown = 1;
+        }
         return;
     }
-    case EX_UNARY: scan_defer_idents(b, e->u.unary.e); return;
-    case EX_DEREF: scan_defer_idents(b, e->u.deref); return;
-    case EX_FIELD: scan_defer_idents(b, e->u.field.base); return;
-    case EX_BINARY:
-        scan_defer_idents(b, e->u.binary.lhs);
-        scan_defer_idents(b, e->u.binary.rhs);
+    case EX_UNARY: scan_defer_expr(b, e->u.unary.e, 0); return;
+    case EX_DEREF: scan_defer_expr(b, e->u.deref, 0); return;
+    case EX_FIELD: scan_defer_expr(b, e->u.field.base, 0); return;
+    case EX_BINARY: {
+        TokenKind op = e->u.binary.op;
+        int compare = op == TK_EQ || op == TK_NEQ || op == TK_LT ||
+                      op == TK_LE || op == TK_GT || op == TK_GE;
+        scan_defer_expr(b, e->u.binary.lhs, compare);
+        scan_defer_expr(b, e->u.binary.rhs, compare);
         return;
+    }
     case EX_ASSIGN:
-        scan_defer_idents(b, e->u.assign.lhs);
-        scan_defer_idents(b, e->u.assign.rhs);
+        scan_defer_expr(b, e->u.assign.lhs, 0);
+        scan_defer_expr(b, e->u.assign.rhs, 0);
         return;
     case EX_CALL:
         if (e->builtin_str_method == 1 && e->str_recv
@@ -1629,18 +1685,58 @@ static void scan_defer_idents(Borrow *b, Expr *e)
                 bv->defer_free = 1;
             }
         }
+        if (e->str_recv)
+            scan_defer_expr(b, e->str_recv,
+                            e->builtin_str_method == 3 ||
+                            (reads_only && e->builtin_str_method == 2));
         for (size_t i = 0; i < e->u.call.args.len; i++)
-            scan_defer_idents(b, e->u.call.args.items[i]);
+            scan_defer_expr(b, e->u.call.args.items[i], 0);
         return;
     case EX_INDEX:
-        scan_defer_idents(b, e->u.index.base);
-        scan_defer_idents(b, e->u.index.index);
+        scan_defer_expr(b, e->u.index.base, 0);
+        scan_defer_expr(b, e->u.index.index, 0);
+        return;
+    case EX_CAST: scan_defer_expr(b, e->u.cast.e, 0); return;
+    case EX_TRY: scan_defer_expr(b, e->u.tryy, 0); return;
+    case EX_UNWRAP: scan_defer_expr(b, e->u.unwrap, 0); return;
+    case EX_COERCE: scan_defer_expr(b, e->u.coerce.e, 0); return;
+    case EX_GENERIC: scan_defer_expr(b, e->u.generic.base, 0); return;
+    case EX_SLICE:
+        scan_defer_expr(b, e->u.slice.base, 0);
+        scan_defer_expr(b, e->u.slice.start, 0);
+        scan_defer_expr(b, e->u.slice.end, 0);
+        return;
+    case EX_ORELSE:
+        scan_defer_expr(b, e->u.orelse.lhs, 0);
+        scan_defer_expr(b, e->u.orelse.val, 0);
+        if (e->u.orelse.jump)
+            scan_defer_stmt(b, e->u.orelse.jump);
+        return;
+    case EX_ARR_LIT:
+        for (size_t i = 0; i < e->u.elems.len; i++)
+            scan_defer_expr(b, e->u.elems.items[i], 0);
+        return;
+    case EX_STRUCT_LIT:
+        for (size_t i = 0; i < e->u.stlit.fields.len; i++)
+            scan_defer_expr(b, e->u.stlit.fields.items[i].val, 0);
+        return;
+    case EX_MATCH:
+        scan_defer_expr(b, e->u.match.scrutinee, 0);
+        for (size_t i = 0; i < e->u.match.arms.len; i++) {
+            MatchArm *arm = &e->u.match.arms.items[i];
+            scan_defer_expr(b, arm->val, 0);
+            if (arm->jump)
+                scan_defer_stmt(b, arm->jump);
+        }
         return;
     default: return;
     }
 }
 
-static void scan_defer_stmt(Borrow *b, Stmt *s);
+static void scan_defer_idents(Borrow *b, Expr *e)
+{
+    scan_defer_expr(b, e, 0);
+}
 
 static void scan_defer_block(Borrow *b, Block *blk)
 {
@@ -1664,6 +1760,15 @@ static void scan_defer_stmt(Borrow *b, Stmt *s)
             else
                 scan_defer_block(b, s->u.iff.else_stmt->u.block);
         }
+        break;
+    case ST_FOR_RANGE:
+        scan_defer_idents(b, s->u.forr.start);
+        scan_defer_idents(b, s->u.forr.end);
+        scan_defer_block(b, s->u.forr.body);
+        break;
+    case ST_FOR_EACH:
+        scan_defer_idents(b, s->u.foreach.iter);
+        scan_defer_block(b, s->u.foreach.body);
         break;
     case ST_WHILE:
         scan_defer_idents(b, s->u.whilee.cond);
@@ -1720,6 +1825,16 @@ static void restore_branch(Borrow *b, BVar *base, size_t nvars,
     b->loans.len = nloans;
     if (nloans)
         memcpy(b->loans.items, base_loans, nloans * sizeof(Loan));
+}
+
+static void record_fallback_return(Borrow *b, Expr *e)
+{
+    size_t nvars = b->vars.len;
+    BranchOut success = capture_branch(b, nvars);
+    bx_expr(b, e->u.orelse.jump->u.ret);
+    collect_cleanup_owners(b, 0, &e->failure_owners, &e->failure_owner_count);
+    restore_branch(b, success.vars, nvars, success.loans, success.nloans);
+    release_branch(&success);
 }
 
 static int holder_in_base(BVar *base, size_t nvars, const char *holder)
@@ -1801,12 +1916,16 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
         BVar merged = base[vi];
         int nmoved = 0;
         int nfreed = 0;
+        int nconsumed = 0;
+        int conditional = 0;
         for (size_t oi = 0; oi < nlive; oi++) {
             BVar *v = &outs[live[oi]].vars[vi];
+            nconsumed += (v->moved || v->freed) ? 1 : 0;
+            conditional |= v->maybe_moved || v->maybe_freed;
             nmoved += v->moved ? 1 : 0;
             nfreed += v->freed ? 1 : 0;
         }
-        if (nmoved == (int)nlive && nfreed == 0) {
+        if (!conditional && nmoved == (int)nlive && nfreed == 0) {
             merged.moved = 1;
             merged.freed = 0;
             merged.maybe_moved = 0;
@@ -1814,7 +1933,7 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
             merged.maybe_fields = 0;
             clear_moved_fields(&merged);
             clear_freed_fields(&merged);
-        } else if (nfreed == (int)nlive && nmoved == 0) {
+        } else if (!conditional && nfreed == (int)nlive && nmoved == 0) {
             merged.moved = 0;
             merged.freed = 1;
             merged.maybe_moved = 0;
@@ -1825,12 +1944,14 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
         } else {
             merged.moved = nmoved > 0;
             merged.freed = nfreed > 0;
-            merged.maybe_moved = (nmoved > 0 && nmoved < (int)nlive);
+            merged.maybe_moved = conditional || (nmoved > 0 && nmoved < (int)nlive);
             merged.maybe_freed = (nfreed > 0 && nfreed < (int)nlive);
             /* different branches can move vs free the same value: both
              * leave it uninitialized, so overwrite is still safe */
-            if (nmoved > 0 && nfreed > 0 && nmoved + nfreed == (int)nlive)
+            if (!conditional && nconsumed == (int)nlive) {
                 merged.maybe_moved = 0;
+                merged.maybe_freed = 0;
+            }
             clear_moved_fields(&merged);
             clear_freed_fields(&merged);
             merged.maybe_fields = 0;
@@ -1872,11 +1993,13 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
                 }
             }
         }
-        /* deferred cleanup registration executes on every path, including
-         * the ones that returned early */
-        for (size_t oi = 0; oi < nout; oi++) {
-            merged.defer_used |= outs[oi].vars[vi].defer_used;
-            merged.defer_free |= outs[oi].vars[vi].defer_free;
+        merged.cleanup_proven_origin = 1;
+        for (size_t oi = 0; oi < nlive; oi++) {
+            BVar *v = &outs[live[oi]].vars[vi];
+            merged.defer_used |= v->defer_used;
+            merged.defer_cleanup_unknown |= v->defer_cleanup_unknown;
+            merged.defer_free |= v->defer_free;
+            merged.cleanup_proven_origin &= v->cleanup_proven_origin;
         }
         base[vi] = merged;
     }
@@ -1885,6 +2008,23 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
         b->vars.items[i] = base[i];
     merge_branch_loans(b, base, nvars, outs, live, nlive);
     free(live);
+}
+
+/* The left operand has already run. Join the skipped and evaluated paths. */
+static void bx_optional_expr(Borrow *b, Expr *e)
+{
+    if (!e)
+        return;
+    size_t nvars = b->vars.len;
+    BranchOut base = capture_branch(b, nvars);
+    BranchOut outs[2];
+    outs[0] = capture_branch(b, nvars);
+    bx_expr(b, e);
+    outs[1] = capture_branch(b, nvars);
+    merge_branches(b, base.vars, nvars, base.nloans, outs, 2);
+    release_branch(&outs[1]);
+    release_branch(&outs[0]);
+    release_branch(&base);
 }
 
 /* Walk one alternative from the current (pre-branch) state. */
@@ -1967,9 +2107,20 @@ static void note_use_range(Borrow *b, Stmt *s)
         note_use_stmt(b, s->u.forr.body->stmts.items[i]);
 }
 
+/* The borrow checker restores its entry snapshot after a loop. Until
+ * cleanup has per-edge loop facts, never carry an outer binding's cleanup
+ * proof across a loop. New owners declared inside the body can still
+ * qualify at that body's fallthrough. */
+static void invalidate_loop_cleanup(Borrow *b)
+{
+    for (size_t i = 0; i < b->vars.len; i++)
+        b->vars.items[i].cleanup_proven_origin = 0;
+}
+
 static int b_foreach(Borrow *b, Stmt *s)
 {
     tick(b);
+    invalidate_loop_cleanup(b);
     bx_expr(b, s->u.foreach.iter);
     /* the container is shared-borrowed for the whole loop lifetime */
     const char *root = resolve_root(b, s->u.foreach.iter);
@@ -1989,7 +2140,10 @@ static int b_foreach(Borrow *b, Stmt *s)
     for (size_t i = 0; i < nvars; i++)
         base[i] = b->vars.items[i];
     var_add(b, s->u.foreach.name, s->u.foreach.ty, 0);
+    size_t saved_loop_base = b->cleanup_loop_base;
+    b->cleanup_loop_base = nvars;
     b_block(b, s->u.foreach.body);
+    b->cleanup_loop_base = saved_loop_base;
     keep_outer_loans(b, base, nvars);
     for (size_t i = 0; i < nvars && i < b->vars.len; i++)
         if (!base[i].moved && b->vars.items[i].moved)
@@ -2010,6 +2164,7 @@ static int b_foreach(Borrow *b, Stmt *s)
 static int b_range(Borrow *b, Stmt *s)
 {
     tick(b);
+    invalidate_loop_cleanup(b);
     bx_expr(b, s->u.forr.start);
     bx_expr(b, s->u.forr.end);
     size_t nvars = b->vars.len;
@@ -2017,7 +2172,10 @@ static int b_range(Borrow *b, Stmt *s)
     for (size_t i = 0; i < nvars; i++)
         base[i] = b->vars.items[i];
     var_add(b, s->u.forr.name, s->u.forr.ty, 0);
+    size_t saved_loop_base = b->cleanup_loop_base;
+    b->cleanup_loop_base = nvars;
     b_block(b, s->u.forr.body);
+    b->cleanup_loop_base = saved_loop_base;
     keep_outer_loans(b, base, nvars);
     for (size_t i = 0; i < nvars && i < b->vars.len; i++)
         if (!base[i].moved && b->vars.items[i].moved)
@@ -2100,9 +2258,19 @@ static int b_stmt(Borrow *b, Stmt *s)
                 return 0;
             }
         }
+        BVar *source = init->kind == EX_IDENT ? var_find(b, init->u.ident) : NULL;
+        int source_live = source && source->cleanup_proven_origin &&
+                          source->declaration && !source->declaration->cleanup_address_taken &&
+                          !source->moved && !source->freed &&
+                          !source->maybe_moved && !source->maybe_freed &&
+                          !source->maybe_fields && !source->nmoved_fields &&
+                          !source->nfreed_fields;
         bx_expr(b, init);
+        int transferred = source_live && source->moved;
         Type *lt = s->u.let.ty ? s->u.let.ty : init->type;
-        var_add(b, s->u.let.name, s->u.let.ty, s->u.let.mut);
+        BVar *local = var_add(b, s->u.let.name, lt, s->u.let.mut);
+        local->declaration = s;
+        local->cleanup_proven_origin = transferred || cleanup_proven_initializer(init);
         if (lt && type_contains_view(b, lt, 0))
             rebind_view_loans(b, s->u.let.name, init);
         return 0;
@@ -2145,12 +2313,16 @@ static int b_stmt(Borrow *b, Stmt *s)
         return outs[0].diverged && outs[1].diverged;
     }
     case ST_WHILE: {
+        invalidate_loop_cleanup(b);
         bx_expr(b, s->u.whilee.cond);
         size_t nvars = b->vars.len;
         BVar *base = nvars ? malloc(nvars * sizeof(BVar)) : NULL;
         for (size_t i = 0; i < nvars; i++)
             base[i] = b->vars.items[i];
+        size_t saved_loop_base = b->cleanup_loop_base;
+        b->cleanup_loop_base = nvars;
         b_block(b, s->u.whilee.body);
+        b->cleanup_loop_base = saved_loop_base;
         keep_outer_loans(b, base, nvars);
         /* moving inside a loop without reinitialization poisons the
          * next iteration */
@@ -2168,10 +2340,13 @@ static int b_stmt(Borrow *b, Stmt *s)
     case ST_RETURN: {
         check_return_escape(b, s->u.ret);
         bx_expr(b, s->u.ret);
+        collect_cleanup_owners(b, 0, &s->exit_owners, &s->exit_owner_count);
         return 1;
     }
     case ST_BREAK:
     case ST_CONTINUE:
+        collect_cleanup_owners(b, b->cleanup_loop_base,
+                               &s->exit_owners, &s->exit_owner_count);
         return 1;
     case ST_FOR_RANGE:
         return b_range(b, s);
@@ -2193,12 +2368,18 @@ static int b_stmt(Borrow *b, Stmt *s)
 
 static int b_block(Borrow *b, Block *blk)
 {
+    size_t base = b->vars.len;
     int diverged = 0;
     for (size_t i = 0; i < blk->stmts.len; i++) {
         if (diverged)
             break; /* unreachable after a jump */
         diverged = b_stmt(b, blk->stmts.items[i]);
     }
+    blk->fallthrough_owners = NULL;
+    blk->fallthrough_owner_count = 0;
+    if (!diverged)
+        collect_cleanup_owners(b, base, &blk->fallthrough_owners,
+                               &blk->fallthrough_owner_count);
     return diverged;
 }
 
