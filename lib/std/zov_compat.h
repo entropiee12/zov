@@ -56,7 +56,7 @@
 ZOV_COMPAT_FN int zov_proc_run(const char *prog, char *const *argv)
 {
 #ifdef _WIN32
-    return (int)_spawnvp(_P_WAIT, prog, argv);
+    return (int)_spawnvp(_P_WAIT, prog, (const char * const *)argv);
 #else
     extern char **environ;
     pid_t pid;
