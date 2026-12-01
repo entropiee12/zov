@@ -73,6 +73,32 @@ ZOV_COMPAT_FN const char *zov_native_path(char *buf, size_t cap,
 }
 #endif
 
+/* Preserve URLs on POSIX.  Native Windows Git/curl builds need the MSYS
+ * temporary mount spelled as a drive-qualified file URL instead. */
+ZOV_COMPAT_FN const char *zov_native_file_url(char *buf, size_t cap,
+                                              const char *url)
+{
+#ifdef _WIN32
+    if (strncmp(url, "file:///tmp", 11) != 0
+        || (url[11] != '\0' && url[11] != '/' && url[11] != '\\'))
+        return url;
+    char native[1024];
+    const char *path = zov_native_path(native, sizeof(native), url + 7);
+    if (path != native)
+        return url;
+    for (char *p = native; *p; p++) {
+        if (*p == '\\')
+            *p = '/';
+    }
+    int written = snprintf(buf, cap, "file:///%s", native);
+    return written >= 0 && (size_t)written < cap ? buf : url;
+#else
+    (void)buf;
+    (void)cap;
+    return url;
+#endif
+}
+
 ZOV_COMPAT_FN FILE *zov_fopen(const char *path, const char *mode)
 {
 #ifdef _WIN32

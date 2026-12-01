@@ -2145,18 +2145,20 @@ run_stdin 21_long_stdin tests/21_long_stdin.zov "$LONG_LINE" tests/21_long_stdin
 
 # Test-block runner.  Run from TMP so its temporary binary stays outside the
 # repository.
-run_limited "$TMP/11.out" "$TMP/11.err" \
-    sh -c 'cd "$1" && exec "$2" test "$3"' \
-    sh "$TMP" "$ZOV" "$ROOT/tests/11_test_blocks.zov"
+output=$(run_limited /dev/stdout "$TMP/11.err" \
+    sh -c 'cd "$1" && "$2" test "$3"; status=$?; printf x; exit "$status"' \
+    sh "$TMP" "$ZOV" "$ROOT/tests/11_test_blocks.zov")
 status=$?
+printf '%s' "${output%x}" >"$TMP/11.out"
 if [ "$status" -ne 0 ]; then
     fail "11_test_blocks (zovc test exited $status)"
     show_file "$TMP/11.err"
-elif cmp -s "$TMP/11.out" "$ROOT/tests/11_test_blocks.expected"; then
+elif printf '%s' "${output%x}" | cmp -s - "$ROOT/tests/11_test_blocks.expected"; then
     pass "11_test_blocks"
 else
     fail "11_test_blocks (output mismatch)"
-    diff "$ROOT/tests/11_test_blocks.expected" "$TMP/11.out" | sed 's/^/    /'
+    printf '%s' "${output%x}" | diff "$ROOT/tests/11_test_blocks.expected" - | sed 's/^/    /'
+    show_file "$TMP/11.err"
 fi
 
 # ---------------------------------------------------------------------------
