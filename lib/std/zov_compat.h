@@ -150,4 +150,16 @@ ZOV_COMPAT_FN int zov_system_exit(const char *cmd)
 #endif
 }
 
+ZOV_COMPAT_FN ssize_t zov_readlink(const char *path, void *buf, size_t cap)
+{
+#ifdef _WIN32
+    (void)path;
+    (void)buf;
+    (void)cap;
+    return -1;
+#else
+    return readlink(path, buf, cap);
+#endif
+}
+
 #endif /* ZOV_COMPAT_H */

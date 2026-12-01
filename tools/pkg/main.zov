@@ -157,7 +157,7 @@ fn zovc_bin() str = {
 
     let mut exe_buf: [1024]u8;
     let cz = dupz("/proc/self/exe");
-    let n = u::readlink(cz as *void, (&exe_buf[0usize]) as *void, 1023usize);
+    let n = compat::zov_readlink(cz as *void, (&exe_buf[0usize]) as *void, 1023usize);
     mem::freeptr[u8](cz);
     if (n > 0i64) {
         let full_exe = zov_str_from_raw(&exe_buf[0usize], n as usize);
