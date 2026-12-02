@@ -1976,8 +1976,9 @@ run_packaging_and_installer() {
     rm -rf "$both_prefix"
     run_limited "$TMP/inst_both.out" "$TMP/inst_both.err" \
         ./install.sh --from-dir dist --prefix "$both_prefix"
+    both_install_status=$?
     if [ "${OS:-}" = "Windows_NT" ]; then
-        if [ $? -eq 0 ] \
+        if [ "$both_install_status" -eq 0 ] \
            && [ -x "$both_prefix/bin/zov.exe" ] \
            && [ -x "$both_prefix/bin/zovc.exe" ] \
            && [ -f "$both_prefix/lib/std/io.zov" ]; then
@@ -1986,7 +1987,7 @@ run_packaging_and_installer() {
             fail "install.sh unified archive layout"
             show_file "$TMP/inst_both.err"
         fi
-    elif [ $? -eq 0 ] \
+    elif [ "$both_install_status" -eq 0 ] \
        && [ -x "$both_prefix/bin/zov" ] \
        && [ "$(readlink "$both_prefix/bin/zovc")" = zov ] \
        && [ -x "$both_prefix/bin/zovc" ] \
