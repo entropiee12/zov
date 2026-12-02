@@ -1897,6 +1897,7 @@ EOF
         pass "sklad run with verified URL tarball dependency"
     else
         fail "sklad run with verified URL tarball dependency"
+        show_file "$TMP/sk_tar_add.out"
         show_file "$TMP/sk_tar_run.out"
         show_file "$TMP/sk_tar_run.err"
     fi
