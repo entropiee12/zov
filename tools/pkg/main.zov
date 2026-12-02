@@ -481,7 +481,13 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
             // tar needs the shell's path conversion on MSYS: a native parent
             // hands it a literal "/tmp/..." that it silently cannot enter.
             let unpack = str_concat5("tar -xzf \"", full_dl, "\" -C \"", full_unpack, "\"");
-            if (run_sh(unpack) != 0) {
+            let tar_rc = run_sh(unpack);
+            io::println("zov pkg: tar status " + tar_rc + " script: " + unpack);
+            let dl_list = exec_capture(str_concat("ls -la \"", str_concat(dl_dir, "\" 2>&1")));
+            io::println("zov pkg: download listing follows\n" + dl_list);
+            let arc_list = exec_capture(str_concat("tar -tzf \"", str_concat(full_dl, "\" 2>&1")));
+            io::println("zov pkg: archive listing follows\n" + arc_list);
+            if (tar_rc != 0) {
                 io::println("zov pkg: error: failed to unpack " + full_dl);
                 return false;
             };
