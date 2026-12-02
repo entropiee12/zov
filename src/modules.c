@@ -79,23 +79,23 @@ int modules_std_root(char *out, size_t cap)
     ssize_t n = zov_executable_path(exe, sizeof(exe));
     if (n > 0) {
         exe[n] = '\0';
-        char *slash = strrchr(exe, '/');
-        if (slash) {
-            *slash = '\0';
-            int w = snprintf(out, cap, "%s/lib/std", exe);
+        char bindir[1024];
+        zov_path_dirname(exe, bindir, sizeof(bindir));
+        if (bindir[0]) {
+            int w = snprintf(out, cap, "%s/lib/std", bindir);
             if (w > 0 && (size_t)w < cap && access(out, F_OK) == 0)
                 return 1;
-            w = snprintf(out, cap, "%s/../lib/std", exe);
+            w = snprintf(out, cap, "%s/../lib/std", bindir);
             if (w > 0 && (size_t)w < cap && access(out, F_OK) == 0)
                 return 1;
-            w = snprintf(out, cap, "%s/../lib/zov/std", exe);
+            w = snprintf(out, cap, "%s/../lib/zov/std", bindir);
             if (w > 0 && (size_t)w < cap && access(out, F_OK) == 0)
                 return 1;
             if (access("/usr/local/lib/std", F_OK) == 0) {
                 snprintf(out, cap, "/usr/local/lib/std");
                 return 1;
             }
-            w = snprintf(out, cap, "%s/../lib/std", exe);
+            w = snprintf(out, cap, "%s/../lib/std", bindir);
             if (w > 0 && (size_t)w < cap)
                 return 1;
             return 0;
