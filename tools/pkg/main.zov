@@ -119,7 +119,7 @@ fn exec_capture(cmd: str) str = {
     let mut tn: usize = 0usize;
     while (templ[tn] != 0u8) { tn += 1usize; };
     let outfile = zov_str_from_raw(templ, tn);
-    let script = str_concat3(shell_safe(cmd), " > ", outfile);
+    let script = str_concat3(shell_safe(cmd), " > ", str_concat(outfile, " 2>&1"));
     let _ = run_sh(script);
     defer fs::remove(outfile);
     let raw: nullable *c::FILE = compat::zov_fopen(outfile, "rb");
@@ -483,9 +483,9 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
             let unpack = str_concat5("tar -xzf \"", full_dl, "\" -C \"", full_unpack, "\"");
             let tar_rc = run_sh(unpack);
             io::println("zov pkg: tar status " + tar_rc + " script: " + unpack);
-            let dl_list = exec_capture(str_concat("ls -la \"", str_concat(dl_dir, "\" 2>&1")));
+            let dl_list = exec_capture(str_concat("ls -la \"", str_concat(dl_dir, "\"")));
             io::println("zov pkg: download listing follows\n" + dl_list);
-            let arc_list = exec_capture(str_concat("tar -tzf \"", str_concat(full_dl, "\" 2>&1")));
+            let arc_list = exec_capture(str_concat("tar -tzf \"", str_concat(full_dl, "\"")));
             io::println("zov pkg: archive listing follows\n" + arc_list);
             if (tar_rc != 0) {
                 io::println("zov pkg: error: failed to unpack " + full_dl);
