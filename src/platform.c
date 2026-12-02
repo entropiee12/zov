@@ -158,14 +158,47 @@ int zov_pclose(FILE *stream)
 #endif
 }
 
-int zov_run_executable(const char *path)
+int zov_run_executable(const char *path, const char *args)
 {
 #ifdef _WIN32
-    char *const args[] = { (char *)"zov-test", NULL };
-    return (int)_spawnvp(_P_WAIT, path, (const char * const *)args);
+    /* Spawn directly: cmd.exe cannot execute a "./"-prefixed command. */
+    char *argv[64];
+    char *owned[64];
+    int argc = 0;
+    int nowned = 0;
+    argv[argc++] = (char *)"zov-run";
+    if (args && args[0]) {
+        char *buf = malloc(strlen(args) + 1);
+        if (!buf)
+            return -1;
+        strcpy(buf, args);
+        for (char *tok = strtok(buf, " \t"); tok && argc < 62;
+             tok = strtok(NULL, " \t")) {
+            if (strpbrk(tok, " \t")) {
+                size_t n = strlen(tok) + 4;
+                char *quoted = malloc(n);
+                if (!quoted)
+                    break;
+                snprintf(quoted, n, "\"%s\"", tok);
+                argv[argc] = quoted;
+                owned[nowned++] = quoted;
+            } else {
+                argv[argc] = tok;
+            }
+            argc++;
+        }
+    }
+    argv[argc] = NULL;
+    int rc = (int)_spawnvp(_P_WAIT, path, (const char * const *)argv);
+    for (int i = 0; i < nowned; i++)
+        free(owned[i]);
+    return rc;
 #else
     char cmd[8192];
-    snprintf(cmd, sizeof(cmd), "'%s'", path);
+    if (args && args[0])
+        snprintf(cmd, sizeof(cmd), "'%s' %s", path, args);
+    else
+        snprintf(cmd, sizeof(cmd), "'%s'", path);
     int status = system(cmd);
     if (WIFEXITED(status))
         return WEXITSTATUS(status);

@@ -228,6 +228,22 @@ fn run_sh(script: str) i32 = {
     return run_process("sh", args[0..3]);
 };
 
+// The compiler resolves dependency paths with native APIs, so hand it a
+// form its own filesystem calls understand rather than an MSYS mount path.
+fn pkg_native_path(path: str) str = {
+    let raw = dupz(path);
+    defer mem::freeptr[u8](raw);
+    let buf: [1024]u8;
+    let got: nullable *u8 = compat::zov_native_path((&buf[0usize]) as *void, 1024usize, raw as *void) as nullable *u8;
+    let p: *u8 = match (got) {
+        case null => return str_dup(path),
+        case let value: *u8 => value,
+    };
+    let mut n: usize = 0usize;
+    while (p[n] != 0u8) { n += 1usize; };
+    return str_dup(zov_str_from_raw(p, n));
+};
+
 fn parse_quoted(s: str) str = {
     let t = str_trim(s);
     if (t.len < 2usize) { return ""; };
@@ -981,7 +997,7 @@ export fn main() i32 = {
         for (let di in 0..all_deps.len()) {
             let d = all_deps.get(di);
             zargs.push("--pkg");
-            zargs.push(str_concat3(d.name, "=", d.cached_path));
+            zargs.push(str_concat3(d.name, "=", pkg_native_path(d.cached_path)));
         };
         if (sub == "run" && extra_run_args.len > 0usize) {
             zargs.push(extra_run_args);

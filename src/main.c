@@ -368,12 +368,10 @@ static int cmd_project(const char *dir, int release, int test_mode,
             pkg_free(&pkg);
             return 1;
         }
-        char cmd[1200];
-        snprintf(cmd, sizeof(cmd), ZOV_SHQ "%s" ZOV_SHQ "%s", out,
-                 run_args ? run_args : "");
-        int st = system(cmd);
+        /* Spawn directly: cmd.exe cannot execute a "./"-prefixed command. */
+        int st = zov_run_executable(out, run_args ? run_args : "");
         pkg_free(&pkg);
-        return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+        return st >= 0 ? st : 1;
     }
     if (pkg_write_lock(&pkg) != 0) {
         pkg_free(&pkg);
@@ -381,11 +379,9 @@ static int cmd_project(const char *dir, int release, int test_mode,
     }
     printf("built %s\n", out);
     if (run_args != NULL) {
-        char cmd[1200];
-        snprintf(cmd, sizeof(cmd), ZOV_SHQ "%s" ZOV_SHQ "%s", out, run_args);
-        int st = system(cmd);
+        int st = zov_run_executable(out, run_args);
         pkg_free(&pkg);
-        return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+        return st >= 0 ? st : 1;
     }
     pkg_free(&pkg);
     return 0;
@@ -576,13 +572,9 @@ int main(int argc, char **argv)
                 remove(tmpbin);
                 return 1;
             }
-            char cmd[2048] = "";
-            snprintf(cmd, sizeof(cmd), ZOV_SHQ "%s" ZOV_SHQ "%s", tmpbin, runargs);
-            int st = system(cmd);
+            int st = zov_run_executable(tmpbin, runargs);
             remove(tmpbin);
-            if (WIFEXITED(st))
-                return WEXITSTATUS(st);
-            return 1;
+            return st >= 0 ? st : 1;
         }
         int rc = cmd_project(dir, rel, 0, runargs, 0, edition, pkgs.items, pkgs.len);
         free(pkgs.items);
@@ -779,7 +771,7 @@ int main(int argc, char **argv)
     if (rc == 0 && test_mode && !emit_c) {
         char resolved[4096];
         const char *run = zov_realpath(out, resolved) ? resolved : out;
-        int st = zov_run_executable(run);
+        int st = zov_run_executable(run, "");
         remove(out);
         return st >= 0 ? st : 1;
     }

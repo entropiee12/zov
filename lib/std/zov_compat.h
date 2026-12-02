@@ -52,13 +52,14 @@
 #include <unistd.h>
 #endif
 
-#ifdef _WIN32
 /* Native MinGW programs do not inherit MSYS's /tmp mount.  Keep the
  * standard library's conventional temporary path working in either
- * environment without changing the meaning of other Windows paths. */
+ * environment without changing the meaning of other Windows paths.
+ * On POSIX the path is returned unchanged. */
 ZOV_COMPAT_FN const char *zov_native_path(char *buf, size_t cap,
                                           const char *path)
 {
+#ifdef _WIN32
     if (strncmp(path, "/tmp", 4) != 0
         || (path[4] != '\0' && path[4] != '/' && path[4] != '\\'))
         return path;
@@ -70,8 +71,12 @@ ZOV_COMPAT_FN const char *zov_native_path(char *buf, size_t cap,
         tmp[--n] = '\0';
     int written = snprintf(buf, cap, "%s%s", tmp, path + 4);
     return written >= 0 && (size_t)written < cap ? buf : path;
-}
+#else
+    (void)buf;
+    (void)cap;
+    return path;
 #endif
+}
 
 ZOV_COMPAT_FN FILE *zov_fopen(const char *path, const char *mode)
 {
