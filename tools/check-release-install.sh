@@ -20,6 +20,8 @@ case "$target" in
 esac
 case "$work" in
     /*) ;;
+    [A-Za-z]:[/\\]*) ;; # Windows drive-qualified path (D:\ or D:/)
+    [A-Za-z]:*) ;;
     *)
         echo "error: work directory must be an absolute path: '$work'" >&2
         exit 1
