@@ -19,7 +19,11 @@ static void emit_calls(const char *symbol)
         {.instructions=&subtract, .instruction_count=1, .end={.kind=NIR_RETURN,.value=6}},
         {.instructions=&constant, .instruction_count=1, .end={.kind=NIR_RETURN,.value=0}}
     };
-    const NirFunction functions[] = {{6,&blocks[0],1},{6,&blocks[1],1},{0,&blocks[2],1}};
+    const NirFunction functions[] = {
+        {.parameter_count=6, .blocks=&blocks[0], .block_count=1},
+        {.parameter_count=6, .blocks=&blocks[1], .block_count=1},
+        {.blocks=&blocks[2], .block_count=1},
+    };
     const NirProgram program = {functions, 3};
     for (size_t f = 0; f < program.function_count; ++f) {
         uint8_t *bytes;
