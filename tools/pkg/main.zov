@@ -478,13 +478,18 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
         if (!fs::exists(full_unpack)) {
             ensure_dir(full_unpack);
             let tar_args: [4]str = ["-xzf", full_dl, "-C", full_unpack];
-            if (run_process("tar", tar_args[0..4]) != 0) {
-                io::println("zov pkg: error: failed to unpack " + full_dl);
+            let tar_rc = run_process("tar", tar_args[0..4]);
+            if (tar_rc != 0) {
+                io::println("zov pkg: error: failed to unpack " + full_dl + " (status " + tar_rc + ")");
                 return false;
             };
         };
         dep.cached_path = resolve_unpacked_root(full_unpack);
         io::println("zov pkg: resolved " + dep.name + " -> " + dep.cached_path);
+        let probe = exec_capture(str_concat("ls -la \"", str_concat(dep.cached_path, "/..\" 2>&1")));
+        io::println("zov pkg: cache listing follows\n" + probe);
+        let probe2 = exec_capture(str_concat("ls -laR \"", str_concat(dep.cached_path, "\" 2>&1")));
+        io::println("zov pkg: unpacked listing follows\n" + probe2);
         return true;
     };
     return false;
