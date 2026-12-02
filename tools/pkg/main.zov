@@ -491,28 +491,12 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
             unpack = str_concat(unpack, full_unpack);
             unpack = str_concat(unpack, "\"");
             let tar_rc = run_sh(unpack);
-            io::println("zov pkg: tar status " + tar_rc + " script: " + unpack);
-            let dl_list = exec_capture(str_concat("ls -la \"", str_concat(dl_dir, "\"")));
-            io::println("zov pkg: download listing follows\n" + dl_list);
-            let mut arc_cmd = str_concat("cd \"", dl_dir);
-            arc_cmd = str_concat(arc_cmd, "\" && tar -tzf \"");
-            arc_cmd = str_concat(arc_cmd, dep.name);
-            arc_cmd = str_concat(arc_cmd, "-");
-            arc_cmd = str_concat(arc_cmd, h);
-            arc_cmd = str_concat(arc_cmd, ".tar.gz\"");
-            let arc_list = exec_capture(arc_cmd);
-            io::println("zov pkg: archive listing follows\n" + arc_list);
             if (tar_rc != 0) {
                 io::println("zov pkg: error: failed to unpack " + full_dl);
                 return false;
             };
         };
         dep.cached_path = resolve_unpacked_root(full_unpack);
-        io::println("zov pkg: resolved " + dep.name + " -> " + dep.cached_path);
-        let probe = exec_capture(str_concat("ls -la \"", str_concat(dep.cached_path, "/..\" 2>&1")));
-        io::println("zov pkg: cache listing follows\n" + probe);
-        let probe2 = exec_capture(str_concat("ls -laR \"", str_concat(dep.cached_path, "\" 2>&1")));
-        io::println("zov pkg: unpacked listing follows\n" + probe2);
         return true;
     };
     return false;
@@ -1027,7 +1011,6 @@ export fn main() i32 = {
             let d = all_deps.get(di);
             zargs.push("--pkg");
             zargs.push(str_concat3(d.name, "=", pkg_native_path(d.cached_path)));
-            io::println("zov pkg: mapping " + d.name + " -> " + zargs.get(zargs.len() - 1usize));
         };
         if (sub == "run" && extra_run_args.len > 0usize) {
             zargs.push(extra_run_args);
