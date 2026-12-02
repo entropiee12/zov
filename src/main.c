@@ -296,12 +296,12 @@ static int cmd_project(const char *dir, int release, int test_mode,
             continue;
         if (d->git[0] != '\0' || d->url[0] != '\0') {
             char cand[1024];
-            snprintf(cand, sizeof(cand), "%s/.sklad/deps/%s", pkg.dir, d->name);
+            snprintf(cand, sizeof(cand), "%s/.zov/deps/%s", pkg.dir, d->name);
             if (access(cand, F_OK) == 0) {
                 copy_clamped(d->path, sizeof(d->path), cand);
                 continue;
             }
-            snprintf(cand, sizeof(cand), "%s/.sklad/cache/git/%s", pkg.dir, d->name);
+            snprintf(cand, sizeof(cand), "%s/.zov/cache/git/%s", pkg.dir, d->name);
             if (access(cand, F_OK) == 0) {
                 copy_clamped(d->path, sizeof(d->path), cand);
                 continue;
