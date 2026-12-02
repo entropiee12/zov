@@ -2,6 +2,48 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+static void emit_calls(const char *symbol)
+{
+    const NirInstruction instructions[] = {
+        {.opcode=NIR_CALL, .callee=1, .args={5,4,3,2,1,0}, .arg_count=6},
+        {.opcode=NIR_CALL, .callee=2},
+        {.opcode=NIR_ADD_I32, .args={6,7}, .arg_count=2},
+        {.opcode=NIR_SUB_I32, .args={8,0}, .arg_count=2}
+    };
+    const NirInstruction subtract = {.opcode=NIR_SUB_I32, .args={0,5}, .arg_count=2};
+    const NirInstruction constant = {.opcode=NIR_CONST_I32, .immediate=7};
+    const NirBlock blocks[] = {
+        {.instructions=instructions, .instruction_count=4, .end={.kind=NIR_RETURN,.value=9}},
+        {.instructions=&subtract, .instruction_count=1, .end={.kind=NIR_RETURN,.value=6}},
+        {.instructions=&constant, .instruction_count=1, .end={.kind=NIR_RETURN,.value=0}}
+    };
+    const NirFunction functions[] = {{6,&blocks[0],1},{6,&blocks[1],1},{0,&blocks[2],1}};
+    const NirProgram program = {functions, 3};
+    for (size_t f = 0; f < program.function_count; ++f) {
+        uint8_t *bytes;
+        size_t len, count, call = 0;
+        NirX86Call *calls;
+        assert(nir_x86_emit_relocatable(&program, f, &bytes, &len, &calls, &count, NULL));
+        assert(count == (f == 0 ? 2u : 0u));
+        if (f == 0)
+            printf(".globl %s_call\n%s_call:\n", symbol, symbol);
+        printf("Lcallee%zu:\n", f);
+        for (size_t i = 0; i < len;) {
+            if (call < count && i == calls[call].offset) {
+                assert(i && bytes[i - 1] == 0xe8 && len - i >= 4);
+                printf(".long Lcallee%zu - . - 4\n", calls[call++].callee);
+                i += 4;
+            } else {
+                printf(".byte %u\n", (unsigned)bytes[i++]);
+            }
+        }
+        assert(call == count);
+        free(calls);
+        free(bytes);
+    }
+}
 
 int main(int argc, char **argv)
 {
@@ -34,7 +76,10 @@ int main(int argc, char **argv)
         {.parameter_types=types, .parameter_count=1, .end={.kind=NIR_RETURN,.value=6}},
         {.end={.kind=NIR_RETURN,.value=2}}
     };
-    (void)argv;
+    if (argc == 3 && strcmp(argv[1], "calls") == 0) {
+        emit_calls(argv[2]);
+        return 0;
+    }
     if (argc > 1) {
         fn.blocks = blocks;
         fn.block_count = sizeof(blocks) / sizeof(blocks[0]);
