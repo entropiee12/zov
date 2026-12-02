@@ -484,6 +484,7 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
             };
         };
         dep.cached_path = resolve_unpacked_root(full_unpack);
+        io::println("zov pkg: resolved " + dep.name + " -> " + dep.cached_path);
         return true;
     };
     return false;
@@ -998,6 +999,7 @@ export fn main() i32 = {
             let d = all_deps.get(di);
             zargs.push("--pkg");
             zargs.push(str_concat3(d.name, "=", pkg_native_path(d.cached_path)));
+            io::println("zov pkg: mapping " + d.name + " -> " + zargs.get(zargs.len() - 1usize));
         };
         if (sub == "run" && extra_run_args.len > 0usize) {
             zargs.push(extra_run_args);
