@@ -480,12 +480,27 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
             ensure_dir(full_unpack);
             // tar needs the shell's path conversion on MSYS: a native parent
             // hands it a literal "/tmp/..." that it silently cannot enter.
-            let unpack = str_concat5("tar -xzf \"", full_dl, "\" -C \"", full_unpack, "\"");
+            // Extract from inside the download directory with a relative archive name:
+            // tar parses "D:/..." in the -f operand as a remote host.
+            let mut unpack = str_concat("cd \"", dl_dir);
+            unpack = str_concat(unpack, "\" && tar -xzf \"");
+            unpack = str_concat(unpack, dep.name);
+            unpack = str_concat(unpack, "-");
+            unpack = str_concat(unpack, h);
+            unpack = str_concat(unpack, ".tar.gz\" -C \"");
+            unpack = str_concat(unpack, full_unpack);
+            unpack = str_concat(unpack, "\"");
             let tar_rc = run_sh(unpack);
             io::println("zov pkg: tar status " + tar_rc + " script: " + unpack);
             let dl_list = exec_capture(str_concat("ls -la \"", str_concat(dl_dir, "\"")));
             io::println("zov pkg: download listing follows\n" + dl_list);
-            let arc_list = exec_capture(str_concat("tar -tzf \"", str_concat(full_dl, "\"")));
+            let mut arc_cmd = str_concat("cd \"", dl_dir);
+            arc_cmd = str_concat(arc_cmd, "\" && tar -tzf \"");
+            arc_cmd = str_concat(arc_cmd, dep.name);
+            arc_cmd = str_concat(arc_cmd, "-");
+            arc_cmd = str_concat(arc_cmd, h);
+            arc_cmd = str_concat(arc_cmd, ".tar.gz\"");
+            let arc_list = exec_capture(arc_cmd);
             io::println("zov pkg: archive listing follows\n" + arc_list);
             if (tar_rc != 0) {
                 io::println("zov pkg: error: failed to unpack " + full_dl);
