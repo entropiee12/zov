@@ -27,6 +27,8 @@
 
 #include "platform.h"
 
+#include <string.h>
+
 #ifdef _WIN32
 #include <windows.h>
 #include <direct.h>
@@ -40,7 +42,6 @@
 #endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
-#include <string.h>
 #endif
 
 ssize_t zov_executable_path(char *buf, size_t cap)
