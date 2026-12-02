@@ -92,8 +92,24 @@ fn str_hash8(s: str) str = {
     return zov_str_from_raw(p, 8usize);
 };
 
-// Run a command line through the platform shell so POSIX redirections and
-// quoting work on MSYS too, capturing stdout via a scratch file.
+// Windows paths use backslashes, which a shell would read as escapes.
+// Commands built by this tool therefore speak forward slashes on every OS.
+fn shell_safe(cmd: str) str = {
+    let p: *u8 = mem::alloc[u8](cmd.len + 1usize);
+    let mut i: usize = 0usize;
+    while (i < cmd.len) {
+        let ch = cmd.ptr[i];
+        if (ch == 92u8) {
+            p[i] = 47u8;
+        } else {
+            p[i] = ch;
+        };
+        i += 1usize;
+    };
+    p[cmd.len] = 0u8;
+    return zov_str_from_raw(p, cmd.len);
+};
+
 fn exec_capture(cmd: str) str = {
     let templ = dupz(".zov-capture-XXXXXX");
     defer mem::freeptr[u8](templ);
@@ -103,11 +119,8 @@ fn exec_capture(cmd: str) str = {
     let mut tn: usize = 0usize;
     while (templ[tn] != 0u8) { tn += 1usize; };
     let outfile = zov_str_from_raw(templ, tn);
-    let mut cargs = vec::new[str]();
-    cargs.push(cmd);
-    cargs.push(outfile);
-    let _ = run_sh("eval \"$1\" > \"$2\"", &cargs);
-    cargs.free();
+    let script = str_concat3(shell_safe(cmd), " > ", outfile);
+    let _ = run_sh(script);
     defer fs::remove(outfile);
     let raw: nullable *c::FILE = compat::zov_fopen(outfile, "rb");
     let fp: *c::FILE = match (raw) {
@@ -126,10 +139,7 @@ fn exec_capture(cmd: str) str = {
 };
 
 fn exec_run(cmd: str) i32 = {
-    let mut rargs = vec::new[str]();
-    let rc = run_sh(cmd, &rargs);
-    rargs.free();
-    return rc;
+    return run_sh(shell_safe(cmd));
 };
 
 fn run_process(command: str, args: []str) i32 = {
@@ -210,20 +220,12 @@ fn str_dup(s: str) str = {
     return zov_str_from_raw(p, s.len);
 };
 
-// Run a command through the platform shell so the runtime can convert
-// POSIX paths.  MSYS children such as git need this even though the Zov
-// process itself is a native Windows executable.
-fn run_sh(script: str, args: &vec::Vec[str]) i32 = {
-    let mut cmd = vec::new[str]();
-    cmd.push("-c");
-    cmd.push(script);
-    cmd.push("sh");
-    for (let i in 0..args.len()) {
-        cmd.push(args.get(i));
-    };
-    let rc = run_process("sh", cmd.asslice());
-    cmd.free();
-    return rc;
+// Run a script through the platform shell so the runtime can convert POSIX
+// paths.  MSYS children such as git need this even though the Zov process
+// itself is a native Windows executable.
+fn run_sh(script: str) i32 = {
+    let args: [3]str = ["-c", script, "sh"];
+    return run_process("sh", args[0..3]);
 };
 
 fn parse_quoted(s: str) str = {
@@ -394,7 +396,14 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
         ensure_dir(str_concat(home, "/cache/git"));
         if (!fs::exists(full_cache)) {
             io::println("zov pkg: fetching git dependency " + dep.name + " (" + dep.git + ")...");
-            let cmd = str_concat5("git clone \"", dep.git, "\" \"", full_cache, "\" >/dev/null 2>&1");
+            // git clone takes a URL or a local path.  A file:// URL keeps its
+            // literal form across the shell, so MinGW git cannot resolve the
+            // MSYS /tmp mount inside it; a plain POSIX path gets converted.
+            let mut clone_source = dep.git;
+            if (clone_source.len >= 7usize && clone_source[0usize..7usize] == "file://") {
+                clone_source = clone_source[7usize..];
+            };
+            let cmd = str_concat5("git clone \"", clone_source, "\" \"", full_cache, "\" >/dev/null 2>&1");
             if (exec_run(cmd) != 0) {
                 io::println("zov pkg: error: failed to clone " + dep.git);
                 return false;
