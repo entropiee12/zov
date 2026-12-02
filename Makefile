@@ -1,15 +1,22 @@
 CC      ?= cc
 CFLAGS   = -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Iinclude
-SRC      = src/lexer.c src/ast.c src/parser.c src/cimport.c src/modules.c src/pkg.c src/sema.c src/borrow.c src/codegen.c src/driver.c src/main.c src/diag.c src/frontend.c src/syntax_cli.c src/native_ir.c src/native_lower.c
+SRC      = src/lexer.c src/ast.c src/parser.c src/cimport.c src/modules.c src/pkg.c src/sema.c src/borrow.c src/codegen.c src/driver.c src/main.c src/diag.c src/frontend.c src/syntax_cli.c src/native_ir.c src/native_lower.c src/platform.c
 OBJ      = $(SRC:.c=.o)
 UNAME_S ?= $(shell uname -s)
 UNAME_M ?= $(shell uname -m)
 
-ifeq ($(UNAME_S),Darwin)
+ifeq ($(OS),Windows_NT)
   USE_LIBTCC ?= 0
+  EXEEXT = .exe
 else
-  USE_LIBTCC ?= 1
+  EXEEXT =
+  ifeq ($(UNAME_S),Darwin)
+    USE_LIBTCC ?= 0
+  else
+    USE_LIBTCC ?= 1
+  endif
 endif
+ZOV_EXE = zov$(EXEEXT)
 
 PREFIX   ?= /usr/local
 BINDIR   ?= $(PREFIX)/bin
@@ -36,7 +43,11 @@ all: zov zovc
 
 # The compiler name is an alias of the unified executable.
 zovc: zov
+ifeq ($(OS),Windows_NT)
+	cp -f $(ZOV_EXE) zovc$(EXEEXT)
+else
 	ln -sf zov $@
+endif
 
 build/pkg.c: zovc-bootstrap tools/pkg/main.zov $(wildcard lib/std/*.zov)
 	@mkdir -p build
@@ -44,7 +55,7 @@ build/pkg.c: zovc-bootstrap tools/pkg/main.zov $(wildcard lib/std/*.zov)
 	mv $@.tmp $@
 
 build/pkg.o: build/pkg.c
-	$(CC) -std=c99 -w -Dmain=zov_pkg_main -c -o $@ $<
+	$(CC) -std=c99 -w -Dmain=zov_pkg_main -Ilib/std -c -o $@ $<
 
 # Upstream tcc builds with relaxed flags; zovc's strict flags do not apply.
 $(TCC_STAMP):
@@ -65,7 +76,7 @@ zovc-bootstrap: $(filter-out src/main.o,$(OBJ)) src/main-bootstrap.o $(TCC_DEP)
 	$(CC) $(CFLAGS) -o $@ $(filter-out src/main.o,$(OBJ)) src/main-bootstrap.o $(LDLIBS)
 
 zov: $(OBJ) build/pkg.o $(TCC_DEP)
-	$(CC) $(CFLAGS) -o $@ $(OBJ) build/pkg.o $(LDLIBS)
+	$(CC) $(CFLAGS) -o $(ZOV_EXE) $(OBJ) build/pkg.o $(LDLIBS)
 
 src/%.o: src/%.c include/common.h include/token.h include/ast.h include/diag.h include/frontend.h $(TCC_DEP)
 	$(CC) $(CFLAGS) -c -o $@ $<
@@ -84,7 +95,9 @@ test: zovc
 UNAME_S := $(shell uname -s)
 UNAME_M := $(shell uname -m)
 
-ifeq ($(UNAME_S),Darwin)
+ifeq ($(OS),Windows_NT)
+  DETECTED_OS = windows
+else ifeq ($(UNAME_S),Darwin)
   DETECTED_OS = macos
 else ifeq ($(UNAME_S),Linux)
   DETECTED_OS = linux
@@ -110,8 +123,13 @@ DISTDIR ?= dist
 # Install one toolchain binary and compatibility command names.
 install: zov zovc
 	install -d "$(BINDIR)" "$(STDLIBDIR)" "$(RUNTIMEDIR)"
-	install -m 755 zov "$(BINDIR)/zov"
+	install -m 755 $(ZOV_EXE) "$(BINDIR)/zov$(EXEEXT)"
+ifeq ($(OS),Windows_NT)
+	cp -f $(ZOV_EXE) "$(BINDIR)/zovc$(EXEEXT)"
+else
 	ln -sf zov "$(BINDIR)/zovc"
+endif
+	@if [ "$$(readlink "$(BINDIR)/sklad")" = zov ]; then rm "$(BINDIR)/sklad"; fi
 	cp -R lib/std/. "$(STDLIBDIR)/"
 	cp -R runtime/. "$(RUNTIMEDIR)/"
 ifeq ($(USE_LIBTCC),1)
@@ -141,6 +159,6 @@ dist-source:
 	sh tools/dist-source.sh "$(DISTDIR)"
 
 clean:
-	rm -rf zov zovc zovc-bootstrap build $(OBJ) src/main-bootstrap.o .zov-test-bin $(DISTDIR) .tcc-built
+	rm -rf zov zovc zovc-bootstrap sklad build $(OBJ) src/main-bootstrap.o .zov-test-bin $(DISTDIR) .tcc-built
 
 .PHONY: all test clean install dist

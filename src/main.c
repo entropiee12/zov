@@ -12,12 +12,25 @@
 #include "sema.h"
 #include "borrow.h"
 #include "codegen.h"
+#include "platform.h"
 
+#ifndef _WIN32
 #include <sys/wait.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
+#endif
+
+#ifdef _WIN32
+#define ZOV_DEFAULT_OUT "a.exe"
+#define ZOV_EXE_SUFFIX ".exe"
+#define ZOV_SHQ "\""
+#else
+#define ZOV_DEFAULT_OUT "a.out"
+#define ZOV_EXE_SUFFIX ""
+#define ZOV_SHQ "'"
 #endif
 
 #ifndef ZOV_BOOTSTRAP
@@ -31,15 +44,11 @@ static int dispatch_pkg(int argc, char **argv)
         char self[4096];
         char resolved[4096];
         const char *exe = argv[0];
-#if defined(__linux__)
-        ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
-        if (n > 0) { self[n] = '\0'; exe = self; }
-#elif defined(__APPLE__)
-        uint32_t n = (uint32_t)sizeof(self);
-        if (_NSGetExecutablePath(self, &n) == 0) exe = self;
-#endif
-        if (realpath(exe, resolved)) exe = resolved;
-        setenv("ZOVC", exe, 0);
+        ssize_t n = zov_executable_path(self, sizeof(self));
+        if (n > 0)
+            exe = self;
+        if (zov_realpath(exe, resolved)) exe = resolved;
+        zov_setenv("ZOVC", exe);
     }
     return (int)zov_pkg_main(argc, argv);
 }
@@ -153,11 +162,11 @@ static void mkdirs(const char *path)
     for (char *p = tmp + 1; *p; p++) {
         if (*p == '/') {
             *p = '\0';
-            mkdir(tmp, 0755);
+            zov_mkdir(tmp, 0755);
             *p = '/';
         }
     }
-    mkdir(tmp, 0755);
+    zov_mkdir(tmp, 0755);
 }
 
 static void write_file_if_absent(const char *path, const char *text)
@@ -173,6 +182,17 @@ static void write_file_if_absent(const char *path, const char *text)
     fclose(f);
 }
 
+/* Basename of a path, accepting both POSIX and Windows separators. */
+static const char *path_basename(const char *path)
+{
+    const char *base = path;
+    for (const char *p = path; *p; p++) {
+        if (*p == '/' || *p == '\\')
+            base = p + 1;
+    }
+    return base;
+}
+
 static int cmd_init(const char *dir)
 {
     if (!dir || !*dir)
@@ -185,21 +205,16 @@ static int cmd_init(const char *dir)
     char dirbuf[512];
     copy_clamped(dirbuf, sizeof(dirbuf), dir);
     size_t dlen = strlen(dirbuf);
-    while (dlen > 1 && dirbuf[dlen - 1] == '/') {
+    while (dlen > 1 && (dirbuf[dlen - 1] == '/' || dirbuf[dlen - 1] == '\\')) {
         dirbuf[dlen - 1] = '\0';
         dlen--;
     }
     if (strcmp(dirbuf, ".") == 0) {
         char cwd[512];
-        if (getcwd(cwd, sizeof(cwd))) {
-            const char *base = strrchr(cwd, '/');
-            base = (base && base[1]) ? base + 1 : cwd;
-            copy_clamped(name, sizeof(name), base);
-        }
+        if (getcwd(cwd, sizeof(cwd)))
+            copy_clamped(name, sizeof(name), path_basename(cwd));
     } else {
-        const char *base = strrchr(dirbuf, '/');
-        base = (base && base[1]) ? base + 1 : dirbuf;
-        copy_clamped(name, sizeof(name), base);
+        copy_clamped(name, sizeof(name), path_basename(dirbuf));
     }
     char toml[1024];
     snprintf(toml, sizeof(toml),
@@ -327,12 +342,17 @@ static int cmd_project(const char *dir, int release, int test_mode,
     mkdirs(target);
     char out[900];
     if (test_mode)
-        snprintf(out, sizeof(out), "%s/%s_tests", target, pkg.name);
+        snprintf(out, sizeof(out), "%s/%s_tests%s", target, pkg.name,
+                 ZOV_EXE_SUFFIX);
     else if (pkg.freestanding)
         /* kernel objects link via the platform's own linker scripts */
         snprintf(out, sizeof(out), "%s/%s.o", target, pkg.name);
     else
-        snprintf(out, sizeof(out), "%s/%s", target, pkg.name);
+        snprintf(out, sizeof(out), "%s/%s%s", target, pkg.name,
+                 ZOV_EXE_SUFFIX);
+    char std_include[1024];
+    if (modules_std_root(std_include, sizeof(std_include)))
+        da_push(&pkg.include_dirs, strdup(std_include));
     char *c_src = codegen_generate_mode(&prog, test_mode);
     int rc = driver_compile_ex(c_src, out, 0, release, pkg.links.items,
                                pkg.links.len, pkg.include_dirs.items,
@@ -348,12 +368,10 @@ static int cmd_project(const char *dir, int release, int test_mode,
             pkg_free(&pkg);
             return 1;
         }
-        char cmd[1200];
-        snprintf(cmd, sizeof(cmd), "'%s'%s", out,
-                 run_args ? run_args : "");
-        int st = system(cmd);
+        /* Spawn directly: cmd.exe cannot execute a "./"-prefixed command. */
+        int st = zov_run_executable(out, run_args ? run_args : "");
         pkg_free(&pkg);
-        return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+        return st >= 0 ? st : 1;
     }
     if (pkg_write_lock(&pkg) != 0) {
         pkg_free(&pkg);
@@ -361,11 +379,9 @@ static int cmd_project(const char *dir, int release, int test_mode,
     }
     printf("built %s\n", out);
     if (run_args != NULL) {
-        char cmd[1200];
-        snprintf(cmd, sizeof(cmd), "'%s'%s", out, run_args);
-        int st = system(cmd);
+        int st = zov_run_executable(out, run_args);
         pkg_free(&pkg);
-        return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+        return st >= 0 ? st : 1;
     }
     pkg_free(&pkg);
     return 0;
@@ -385,7 +401,7 @@ static void usage(const char *prog)
             "  --version    print the compiler version\n"
             "  explain <CODE>     explain a diagnostic code\n"
             "  diagnostics        list every diagnostic code\n"
-            "  -o <path>    output executable path (default a.out)\n",
+            "  -o <path>    output executable path (default " ZOV_DEFAULT_OUT ")\n",
             prog);
 }
 
@@ -398,13 +414,23 @@ int main(int argc, char **argv)
         return zov_syntax_view();
 #ifndef ZOV_BOOTSTRAP
     const char *base = strrchr(argv[0], '/');
+#ifdef _WIN32
+    const char *backslash = strrchr(argv[0], '\\');
+    if (backslash && (!base || backslash > base))
+        base = backslash;
+#endif
     base = base ? base + 1 : argv[0];
+#ifdef _WIN32
+    char *exe_ext = strrchr(base, '.');
+    if (exe_ext && strcmp(exe_ext, ".exe") == 0)
+        *exe_ext = '\0';
+#endif
     if (argc >= 2 && strcmp(argv[1], "pkg") == 0)
         return dispatch_pkg(argc - 1, argv + 1);
 #endif
 
     const char *file = NULL;
-    const char *out = "a.out";
+    const char *out = ZOV_DEFAULT_OUT;
     int emit_c = 0;
     int force_cc = 0;
     int test_mode = 0;
@@ -509,7 +535,8 @@ int main(int argc, char **argv)
         if (target_file) {
             check_edition(edition);
             char tmpbin[128];
-            snprintf(tmpbin, sizeof(tmpbin), "/tmp/zov_run_%d", (int)getpid());
+            snprintf(tmpbin, sizeof(tmpbin), "%s/zov_run_%d%s",
+                     zov_tmp_dir(), (int)getpid(), ZOV_EXE_SUFFIX);
             char *src = read_file(target_file);
             if (!src) {
                 fprintf(stderr, "zovc: cannot open '%s'\n", target_file);
@@ -529,9 +556,14 @@ int main(int argc, char **argv)
             modules_load(&prog, target_file, &fake_pkg);
             sema_check(&prog, 0);
             borrow_check(&prog);
+            char std_include[1024];
+            char *incdirs[1];
+            size_t nincdirs = 0;
+            if (modules_std_root(std_include, sizeof(std_include)))
+                incdirs[nincdirs++] = std_include;
             char *c_src = codegen_generate_mode(&prog, 0);
             int rc = driver_compile_ex(c_src, tmpbin, 0, rel, NULL, 0,
-                                       NULL, 0, 0);
+                                       incdirs, nincdirs, 0);
             free(c_src);
             free(src);
             pkg_free(&fake_pkg);
@@ -540,13 +572,9 @@ int main(int argc, char **argv)
                 remove(tmpbin);
                 return 1;
             }
-            char cmd[2048] = "";
-            snprintf(cmd, sizeof(cmd), "'%s'%s", tmpbin, runargs);
-            int st = system(cmd);
+            int st = zov_run_executable(tmpbin, runargs);
             remove(tmpbin);
-            if (WIFEXITED(st))
-                return WEXITSTATUS(st);
-            return 1;
+            return st >= 0 ? st : 1;
         }
         int rc = cmd_project(dir, rel, 0, runargs, 0, edition, pkgs.items, pkgs.len);
         free(pkgs.items);
@@ -610,7 +638,7 @@ int main(int argc, char **argv)
     if (argc >= 2 && strcmp(argv[1], "test") == 0) {
         if (argc >= 3 && strstr(argv[2], ".zov")) {
             file = argv[2];
-            out = ".zov-test-bin";
+            out = "./.zov-test-bin" ZOV_EXE_SUFFIX;
             test_mode = 1;
         } else {
             const char *dir = ".";
@@ -728,21 +756,24 @@ int main(int argc, char **argv)
         free(cli_pkgs.items);
         return 0;
     }
+    char std_include[1024];
+    char *incdirs[1];
+    size_t nincdirs = 0;
+    if (modules_std_root(std_include, sizeof(std_include)))
+        incdirs[nincdirs++] = std_include;
     char *c_src = codegen_generate_mode(&prog, test_mode);
     int rc = driver_compile_ex(c_src, out, emit_c, force_cc, NULL, 0,
-                               NULL, 0, freestanding);
+                               incdirs, nincdirs, freestanding);
     free(c_src);
     free(src);
     pkg_free(&fake_pkg);
     free(cli_pkgs.items);
     if (rc == 0 && test_mode && !emit_c) {
-        char cmd[512];
-        snprintf(cmd, sizeof(cmd), "./%s", out);
-        int st = system(cmd);
+        char resolved[4096];
+        const char *run = zov_realpath(out, resolved) ? resolved : out;
+        int st = zov_run_executable(run, "");
         remove(out);
-        if (WIFEXITED(st))
-            return WEXITSTATUS(st);
-        return 1;
+        return st >= 0 ? st : 1;
     }
     return rc;
 }

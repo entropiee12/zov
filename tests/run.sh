@@ -16,7 +16,13 @@ cd "$(dirname "$0")/.." || {
 }
 
 ROOT=$(pwd)
-ZOV=$ROOT/zovc
+case "${OS:-}" in
+    Windows_NT)
+        ZOV=$ROOT/zovc.exe
+        PATH="$PATH:/c/Program Files/Git/cmd:/c/Program Files/Git/usr/bin"
+        ;;
+    *) ZOV=$ROOT/zovc ;;
+esac
 ZOV_STD_PATH=${ZOV_STD_PATH:-$ROOT/lib/std}
 export ZOV_STD_PATH
 ZOVC=$ZOV
@@ -132,10 +138,16 @@ run_limited() {
     _stderr=$2
     shift 2
 
-    if command -v timeout >/dev/null 2>&1; then
-        timeout "$TIMEOUT_SECS" "$@" >"$_stdout" 2>"$_stderr"
-        return $?
-    fi
+    case "$(uname -s)" in
+        *MSYS*|*MINGW*|*CYGWIN*) ;;
+        *)
+            if command -v timeout >/dev/null 2>&1 \
+                && timeout --help 2>&1 | grep -q 'DURATION'; then
+                timeout "$TIMEOUT_SECS" "$@" >"$_stdout" 2>"$_stderr"
+                return $?
+            fi
+            ;;
+    esac
 
     "$@" >"$_stdout" 2>"$_stderr" &
     _pid=$!
@@ -188,9 +200,11 @@ run_program() { # name executable stdin
     name=$1
     executable=$2
     input=$3
-    run_limited "$TMP/$name.out" "$TMP/$name.err" \
-        sh -c 'cd "$1" && exec "$2" < "$3"' \
-        sh "$TMP" "$executable" "$input"
+    output=$(sh -c 'cd "$1" && "$2" < "$3"; status=$?; printf x; exit "$status"' \
+        sh "$TMP" "$executable" "$input" 2>"$TMP/$name.err")
+    status=$?
+    printf '%s' "${output%x}" >"$TMP/$name.out"
+    return "$status"
 }
 
 check_program_status() { # name status expected_status
@@ -220,6 +234,9 @@ run_exit() { # name source expected_status
     source=$2
     want=$3
     output=$TMP/$name
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        output=$output.exe
+    fi
     compile_zov "$name" "$source" "$output" || return
     run_program "$name" "$output" /dev/null
     status=$?
@@ -233,16 +250,19 @@ run_stdout() { # name source expected_stdout
     expected=$3
     require_file "$expected" || return
     output=$TMP/$name
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        output=$output.exe
+    fi
     compile_zov "$name" "$source" "$output" || return
     run_program "$name" "$output" /dev/null
     status=$?
     check_program_status "$name" "$status" 0 || return
     if [ "$(uname -s)" = "Darwin" ]; then
-        sed 's|/private/tmp|/tmp|g' "$TMP/$name.out" > "$TMP/$name.out.tmp" && mv "$TMP/$name.out.tmp" "$TMP/$name.out"
+        output=$(printf '%s' "$output" | sed 's|/private/tmp|/tmp|g')
     fi
-    if ! cmp -s "$TMP/$name.out" "$expected"; then
+    if ! printf '%s' "${output%x}" | cmp -s - "$expected"; then
         fail "$name (stdout mismatch)"
-        diff "$expected" "$TMP/$name.out" | sed 's/^/    /'
+        printf '%s' "${output%x}" | diff "$expected" - | sed 's/^/    /'
         show_file "$TMP/$name.err"
         return
     fi
@@ -260,16 +280,19 @@ run_stdin() { # name source input_line expected_stdout
         return
     fi
     output=$TMP/$name
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        output=$output.exe
+    fi
     compile_zov "$name" "$source" "$output" || return
     run_program "$name" "$output" "$TMP/$name.stdin"
     status=$?
     check_program_status "$name" "$status" 0 || return
     if [ "$(uname -s)" = "Darwin" ]; then
-        sed 's|/private/tmp|/tmp|g' "$TMP/$name.out" > "$TMP/$name.out.tmp" && mv "$TMP/$name.out.tmp" "$TMP/$name.out"
+        output=$(printf '%s' "$output" | sed 's|/private/tmp|/tmp|g')
     fi
-    if ! cmp -s "$TMP/$name.out" "$expected"; then
+    if ! printf '%s' "${output%x}" | cmp -s - "$expected"; then
         fail "$name (stdout mismatch)"
-        diff "$expected" "$TMP/$name.out" | sed 's/^/    /'
+        printf '%s' "${output%x}" | diff "$expected" - | sed 's/^/    /'
         show_file "$TMP/$name.err"
         return
     fi
@@ -317,6 +340,9 @@ run_panic() { # name source expected_code expected_stderr_text [line:col]
     expected=$4
     site=${5:-}
     output=$TMP/$name
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        output=$output.exe
+    fi
     compile_zov "$name" "$source" "$output" || return
     run_program "$name" "$output" /dev/null
     status=$?
@@ -347,6 +373,9 @@ run_panic_release() { # name source expected_code expected_stderr_text [line:col
     expected=$4
     site=${5:-}
     output=$TMP/$label-release
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        output=$output.exe
+    fi
     run_limited "$TMP/$label-release.compile.out" \
         "$TMP/$label-release.compile.err" \
         "$ZOV" --release "$source" -o "$output"
@@ -427,6 +456,11 @@ EOF
     fi
 
     first_error=$(awk '/error:/ { print; exit }' "$TMP/neg_$base.err")
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        drive=$(printf '%s' "$first_error" | cut -c1)
+        rest=$(printf '%s' "$first_error" | cut -c3-)
+        first_error="/$(printf '%s' "$drive" | tr '[:upper:]' '[:lower:]')$rest"
+    fi
     if [ -z "$first_error" ]; then
         fail "$base (compiler failed without a Zov error diagnostic)"
         show_file "$TMP/neg_$base.err"
@@ -514,7 +548,7 @@ run_native_ir() {
 run_cleanup_provenance() {
     if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
         -I"$ROOT/include" "$ROOT/tests/cleanup_provenance.c" \
-        "$ROOT"/src/{ast,borrow,cimport,diag,lexer,modules,parser,pkg,sema}.c -lm \
+        "$ROOT"/src/{ast,borrow,cimport,diag,lexer,modules,parser,pkg,sema,platform}.c -lm \
         -o "$TMP/cleanup-provenance-test" >"$TMP/cleanup-provenance-build.out" 2>"$TMP/cleanup-provenance-build.err"; then
         fail "cleanup provenance (build failed)"
         show_file "$TMP/cleanup-provenance-build.err"
@@ -857,7 +891,7 @@ run_freestanding_link() {
         return
     fi
     run_limited "$TMP/rt_smoke.cc.out" "$TMP/rt_smoke.cc.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         -ffreestanding -c "$TMP/rt_smoke.c" -o "$TMP/rt_smoke.o"
     status=$?
     if [ "$status" -ne 0 ]; then
@@ -866,7 +900,7 @@ run_freestanding_link() {
         return
     fi
     run_limited "$TMP/rt_smoke.link.out" "$TMP/rt_smoke.link.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         "$ROOT/runtime/example/hosted_runtime.c" "$TMP/rt_smoke.o" \
         -o "$TMP/rt_smoke"
     status=$?
@@ -898,7 +932,7 @@ run_freestanding_link() {
         return
     fi
     run_limited "$TMP/rt_panic.cc.out" "$TMP/rt_panic.cc.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         -ffreestanding -c "$TMP/rt_panic.c" -o "$TMP/rt_panic.o"
     status=$?
     if [ "$status" -ne 0 ]; then
@@ -907,7 +941,7 @@ run_freestanding_link() {
         return
     fi
     run_limited "$TMP/rt_panic.link.out" "$TMP/rt_panic.link.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         "$ROOT/runtime/example/hosted_runtime.c" "$TMP/rt_panic.o" \
         -o "$TMP/rt_panic"
     status=$?
@@ -1020,7 +1054,7 @@ run_freestanding_minimal_runtime() {
         return
     fi
     run_limited "$TMP/rt_min.cc.out" "$TMP/rt_min.cc.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         -ffreestanding -c "$TMP/rt_min.c" -o "$TMP/rt_min.o"
     status=$?
     if [ "$status" -ne 0 ]; then
@@ -1029,7 +1063,7 @@ run_freestanding_minimal_runtime() {
         return
     fi
     run_limited "$TMP/rt_min.link.out" "$TMP/rt_min.link.err" \
-        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+        cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
         "$ROOT/runtime/example/minimal_hosted_runtime.c" "$TMP/rt_min.o" \
         -o "$TMP/rt_min"
     status=$?
@@ -1076,7 +1110,7 @@ run_strict_c99() {
         fi
         if ! run_limited "$TMP/strict-$base.cc.out" \
             "$TMP/strict-$base.cc.err" \
-            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
             -Wno-switch-bool \
             -c "$cfile" -o "$TMP/strict-$base.o"; then
             fail "strict C99 compile: $base"
@@ -1091,7 +1125,7 @@ run_strict_c99() {
         strict_count=$((strict_count + 1))
         if ! run_limited "$TMP/strict-test11.cc.out" \
             "$TMP/strict-test11.cc.err" \
-            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
             -Wno-switch-bool \
             -c "$TMP/strict-test11.c" -o "$TMP/strict-test11.o"; then
             fail "strict C99 compile: 11_test_blocks (test runner)"
@@ -1109,7 +1143,7 @@ run_strict_c99() {
         "$ROOT/tests/16_freestanding_smoke.zov"; then
         strict_count=$((strict_count + 1))
         if ! run_limited "$TMP/strict-fs.cc.out" "$TMP/strict-fs.cc.err" \
-            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+            cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
             -Wno-switch-bool \
             -ffreestanding -c "$TMP/strict-fs.c" -o "$TMP/strict-fs.o"; then
             fail "strict C99 compile: 16_freestanding_smoke"
@@ -1127,14 +1161,26 @@ run_strict_c99() {
     fi
 }
 
-run_freestanding_arch() {
+run_freestanding_arch() (
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        export ZOV_CC="$(cygpath -w "$TMP/fakebin/cc.cmd")"
+    else
+        export ZOV_CC="$TMP/fakebin/cc"
+    fi
     source=$ROOT/tests/16_freestanding_smoke.zov
     require_file "$source" || return
     mkdir -p "$TMP/fakebin" || {
         fail "freestanding arch (cannot create fake cc directory)"
         return
     }
-    cat >"$TMP/fakebin/cc" <<'SH'
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        cat >"$TMP/fakebin/cc.cmd" <<'CMD'
+@echo off
+echo %* >>"%ZOV_FAKECC_LOG%"
+exit /b 0
+CMD
+    else
+        cat >"$TMP/fakebin/cc" <<'SH'
 #!/bin/sh
 printf '%s\n' "$*" >>"$ZOV_FAKECC_LOG"
 out=
@@ -1148,14 +1194,19 @@ done
 cat >/dev/null
 exit 0
 SH
-    chmod +x "$TMP/fakebin/cc" || {
-        fail "freestanding arch (cannot make fake cc executable)"
-        return
-    }
+        chmod +x "$TMP/fakebin/cc" || {
+            fail "freestanding arch (cannot make fake cc executable)"
+            return
+        }
+    fi
 
+    fake_log=$TMP/fs-arch-aarch64.log
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        fake_log=$(cygpath -w "$fake_log")
+    fi
     : >"$TMP/fs-arch-aarch64.log"
     run_limited "$TMP/fs-arch-aarch64.out" "$TMP/fs-arch-aarch64.err" \
-        env ZOV_FAKECC_LOG="$TMP/fs-arch-aarch64.log" \
+        env ZOV_FAKECC_LOG="$fake_log" \
         ZOV_TARGET_ARCH=aarch64 PATH="$TMP/fakebin:$PATH" \
         "$ZOV" --freestanding "$source" -o "$TMP/fs-aarch64.o"
     status=$?
@@ -1170,9 +1221,13 @@ SH
         return
     fi
 
+    fake_log=$TMP/fs-arch-x86.log
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        fake_log=$(cygpath -w "$fake_log")
+    fi
     : >"$TMP/fs-arch-x86.log"
     run_limited "$TMP/fs-arch-x86.out" "$TMP/fs-arch-x86.err" \
-        env ZOV_FAKECC_LOG="$TMP/fs-arch-x86.log" \
+        env ZOV_FAKECC_LOG="$fake_log" \
         ZOV_TARGET_ARCH=x86_64 PATH="$TMP/fakebin:$PATH" \
         "$ZOV" --freestanding "$source" -o "$TMP/fs-x86.o"
     status=$?
@@ -1187,7 +1242,7 @@ SH
         return
     fi
     pass "freestanding arch flags"
-}
+)
 
 run_freestanding_package() {
     fsproj=$TMP/fsproj
@@ -1392,7 +1447,7 @@ run_sanitizer_sweep() {
             continue
         fi
         if ! "$sweep_cc" -std=c99 -O1 -g -fsanitize=address,undefined \
-            -fno-omit-frame-pointer "$sweep_c" \
+            -I"$ROOT/lib/std" -fno-omit-frame-pointer "$sweep_c" \
             -o "$TMP/san-$sweep_base" >"$TMP/san-$sweep_base.cc.out" \
             2>"$TMP/san-$sweep_base.cc.err"; then
             fail "sanitizer sweep: $sweep_base (sanitized build failed)"
@@ -1646,7 +1701,17 @@ run_staged_install() {
         return
     fi
 
-    if [ -x "$staged_prefix/bin/zov" ] \
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        if [ -x "$staged_prefix/bin/zov.exe" ] \
+           && [ -x "$staged_prefix/bin/zovc.exe" ] \
+           && [ -f "$staged_prefix/lib/std/io.zov" ] \
+           && [ -f "$staged_prefix/include/runtime/zov_rt.h" ]; then
+            pass "staged make install file layout"
+        else
+            fail "staged make install missing expected files"
+            return
+        fi
+    elif [ -x "$staged_prefix/bin/zov" ] \
        && [ "$(readlink "$staged_prefix/bin/zovc")" = zov ] \
        && [ -x "$staged_prefix/bin/zovc" ] \
        && [ -f "$staged_prefix/lib/std/io.zov" ] \
@@ -1657,11 +1722,17 @@ run_staged_install() {
         return
     fi
 
+    staged_zovc=$staged_prefix/bin/zovc
+    staged_zov=$staged_prefix/bin/zov
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        staged_zovc=$staged_zovc.exe
+        staged_zov=$staged_zov.exe
+    fi
     iso_dir=$TMP/iso_stage_dir
     rm -rf "$iso_dir"
     mkdir -p "$iso_dir"
     run_limited "$TMP/staged_zovc.out" "$TMP/staged_zovc.err" \
-        sh -c 'cd "$1" && exec "$2" --version' sh "$iso_dir" "$staged_prefix/bin/zovc"
+        sh -c 'cd "$1" && exec "$2" --version' sh "$iso_dir" "$staged_zovc"
     if [ $? -eq 0 ] && grep -q "zovc 0.10.0" "$TMP/staged_zovc.out"; then
         pass "staged zovc binary execution"
     else
@@ -1670,7 +1741,7 @@ run_staged_install() {
     fi
 
     run_limited "$TMP/staged_zov.out" "$TMP/staged_zov.err" \
-        sh -c 'unset ZOVC; cd "$1" && exec "$2" pkg version' sh "$iso_dir" "$staged_prefix/bin/zov"
+        sh -c 'unset ZOVC; cd "$1" && exec "$2" pkg version' sh "$iso_dir" "$staged_zov"
     if [ $? -eq 0 ] && grep -q "zov 0.10.0" "$TMP/staged_zov.out"; then
         pass "staged zov pkg execution"
     else
@@ -1858,14 +1929,19 @@ entry = "src/main.zov"
 edition = "2026"
 EOF
     printf '%s\n' 'export fn main() i32 = { return 42; };' >"$tool_source/src/main.zov"
+    tool_bin=$tool_prefix/bin/install_tool
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        tool_bin=$tool_bin.exe
+    fi
     run_limited "$TMP/tool_install.out" "$TMP/tool_install.err" \
         "$ZOV" pkg install "$tool_source" --prefix "$tool_prefix"
-    if [ "$?" -ne 0 ] || [ ! -x "$tool_prefix/bin/install_tool" ]; then
+    if [ "$?" -ne 0 ] || [ ! -x "$tool_bin" ]; then
         fail "zov pkg install builds and installs an executable"
+        show_file "$TMP/tool_install.out"
         show_file "$TMP/tool_install.err"
         return
     fi
-    "$tool_prefix/bin/install_tool"
+    "$tool_bin"
     if [ "$?" -ne 42 ]; then
         fail "installed Zov package returned wrong exit status"
         return
@@ -1877,7 +1953,7 @@ EOF
         fail "zov pkg install accepted invalid source"
         return
     fi
-    "$tool_prefix/bin/install_tool"
+    "$tool_bin"
     if [ "$?" -eq 42 ]; then
         pass "zov pkg install preserves prior executable on build failure"
     else
@@ -1900,7 +1976,18 @@ run_packaging_and_installer() {
     rm -rf "$both_prefix"
     run_limited "$TMP/inst_both.out" "$TMP/inst_both.err" \
         ./install.sh --from-dir dist --prefix "$both_prefix"
-    if [ $? -eq 0 ] \
+    both_install_status=$?
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        if [ "$both_install_status" -eq 0 ] \
+           && [ -x "$both_prefix/bin/zov.exe" ] \
+           && [ -x "$both_prefix/bin/zovc.exe" ] \
+           && [ -f "$both_prefix/lib/std/io.zov" ]; then
+            pass "install.sh unified archive layout"
+        else
+            fail "install.sh unified archive layout"
+            show_file "$TMP/inst_both.err"
+        fi
+    elif [ "$both_install_status" -eq 0 ] \
        && [ -x "$both_prefix/bin/zov" ] \
        && [ "$(readlink "$both_prefix/bin/zovc")" = zov ] \
        && [ -x "$both_prefix/bin/zovc" ] \
@@ -1911,12 +1998,16 @@ run_packaging_and_installer() {
         show_file "$TMP/inst_both.err"
     fi
 
+    both_zovc=$both_prefix/bin/zovc
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        both_zovc=$both_zovc.exe
+    fi
     # Test that zovc and zov pkg work together from both_prefix
     iso_both=$TMP/iso_both_dir
     rm -rf "$iso_both"
     mkdir -p "$iso_both"
     run_limited "$TMP/both_run.out" "$TMP/both_run.err" \
-        sh -c 'cd "$1" && exec "$2" pkg version' sh "$iso_both" "$both_prefix/bin/zovc"
+        sh -c 'cd "$1" && exec "$2" pkg version' sh "$iso_both" "$both_zovc"
     if [ $? -eq 0 ] && grep -Eq "zov(c)? 0\.10\.0" "$TMP/both_run.out"; then
         pass "install.sh unified binary execution"
     else
@@ -2052,18 +2143,20 @@ run_stdin 21_long_stdin tests/21_long_stdin.zov "$LONG_LINE" tests/21_long_stdin
 
 # Test-block runner.  Run from TMP so its temporary binary stays outside the
 # repository.
-run_limited "$TMP/11.out" "$TMP/11.err" \
-    sh -c 'cd "$1" && exec "$2" test "$3"' \
-    sh "$TMP" "$ZOV" "$ROOT/tests/11_test_blocks.zov"
+output=$(run_limited /dev/stdout "$TMP/11.err" \
+    sh -c 'cd "$1" && "$2" test "$3"; status=$?; printf x; exit "$status"' \
+    sh "$TMP" "$ZOV" "$ROOT/tests/11_test_blocks.zov")
 status=$?
+printf '%s' "${output%x}" >"$TMP/11.out"
 if [ "$status" -ne 0 ]; then
     fail "11_test_blocks (zovc test exited $status)"
     show_file "$TMP/11.err"
-elif cmp -s "$TMP/11.out" "$ROOT/tests/11_test_blocks.expected"; then
+elif printf '%s' "${output%x}" | cmp -s - "$ROOT/tests/11_test_blocks.expected"; then
     pass "11_test_blocks"
 else
     fail "11_test_blocks (output mismatch)"
-    diff "$ROOT/tests/11_test_blocks.expected" "$TMP/11.out" | sed 's/^/    /'
+    printf '%s' "${output%x}" | diff "$ROOT/tests/11_test_blocks.expected" - | sed 's/^/    /'
+    show_file "$TMP/11.err"
 fi
 
 # ---------------------------------------------------------------------------

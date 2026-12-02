@@ -23,8 +23,7 @@
 // POSSIBILITY OF SUCH DAMAGE.
 
 use <stdio.h> as c;
-use <unistd.h> as u;
-use <sys/stat.h> as st;
+use <zov_compat.h> as st;
 use <dirent.h> as d;
 
 use std::mem as mem;
@@ -33,7 +32,7 @@ export type FsError = !i32;
 
 // Reads the whole file into an owned String.  The caller must free it.
 export fn readstr(path: str) (String | FsError) = {
-    let raw: nullable *c::FILE = c::fopen(path, "rb");
+    let raw: nullable *c::FILE = st::zov_fopen(path, "rb");
     let fp: *c::FILE = match (raw) {
         case null => return 1,
         case let p: *c::FILE => p,
@@ -52,7 +51,7 @@ export fn readstr(path: str) (String | FsError) = {
 };
 
 export fn writestr(path: str, content: str) (void | FsError) = {
-    let raw: nullable *c::FILE = c::fopen(path, "w");
+    let raw: nullable *c::FILE = st::zov_fopen(path, "w");
     let fp: *c::FILE = match (raw) {
         case null => return 1,
         case let p: *c::FILE => p,
@@ -76,7 +75,7 @@ fn dupz(s: str) *u8 = {
 
 export fn exists(path: str) bool = {
     let p: *u8 = dupz(path);
-    let rc: i32 = u::access(p as *void, 0);
+    let rc: i32 = st::zov_access(p as *void, 0);
     mem::freeptr[u8](p);
     return rc == 0;
 };
@@ -84,7 +83,7 @@ export fn exists(path: str) bool = {
 export fn isdir(path: str) bool = {
     let p: *u8 = dupz(path);
     defer mem::freeptr[u8](p);
-    let raw: nullable *d::DIR = d::opendir(p as *void);
+    let raw: nullable *d::DIR = st::zov_opendir(p as *void);
     if (raw == null) { return false; };
     let dirp: *d::DIR = raw!;
     d::closedir(dirp);
@@ -97,21 +96,21 @@ export fn isfile(path: str) bool = {
 
 export fn remove(path: str) bool = {
     let p: *u8 = dupz(path);
-    let rc: i32 = u::unlink(p as *void);
+    let rc: i32 = st::zov_unlink(p as *void);
     mem::freeptr[u8](p);
     return rc == 0;
 };
 
 export fn rmdir(path: str) bool = {
     let p: *u8 = dupz(path);
-    let rc: i32 = u::rmdir(p as *void);
+    let rc: i32 = st::zov_fs_rmdir(p as *void);
     mem::freeptr[u8](p);
     return rc == 0;
 };
 
 export fn mkdir(path: str) bool = {
     let p: *u8 = dupz(path);
-    let rc: i32 = st::mkdir(p as *void, 493);
+    let rc: i32 = st::zov_fs_mkdir(p as *void, 493);
     mem::freeptr[u8](p);
     return rc == 0;
 };
@@ -119,7 +118,7 @@ export fn mkdir(path: str) bool = {
 export fn rename(oldpath: str, newpath: str) bool = {
     let a: *u8 = dupz(oldpath);
     let b: *u8 = dupz(newpath);
-    let rc: i32 = c::rename(a as *void, b as *void);
+    let rc: i32 = st::zov_rename(a as *void, b as *void);
     mem::freeptr[u8](a);
     mem::freeptr[u8](b);
     return rc == 0;

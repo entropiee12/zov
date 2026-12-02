@@ -6,8 +6,11 @@
 
 #include "cimport.h"
 #include "common.h"
+#include "platform.h"
 
+#ifndef _WIN32
 #include <sys/wait.h>
+#endif
 
 typedef struct CTok {
     const char *s;
@@ -54,7 +57,11 @@ static DA(char) g_incdirs_cmd; /* pre-joined " -I'a' -I'b'" fragment */
 void cimport_add_include_dir(const char *dir)
 {
     char frag[512];
+#ifdef _WIN32
+    int w = snprintf(frag, sizeof(frag), " -I\"%s\"", dir);
+#else
     int w = snprintf(frag, sizeof(frag), " -I'%s'", dir);
+#endif
     if (w <= 0)
         return;
     for (int i = 0; i < w; i++)
@@ -66,17 +73,24 @@ void cimport_add_include_dir(const char *dir)
 static char *preprocess(const char *path, int angle)
 {
     const char *incs = g_incdirs_cmd.items ? g_incdirs_cmd.items : "";
+    const char *cc = zov_cc();
     char cmd[1024];
-    if (angle)
+    if (angle) {
+#ifdef _WIN32
+        snprintf(cmd, sizeof(cmd), "%s -E -P -dD -x c %s -include %s nul",
+                 cc, incs, path);
+#else
         snprintf(cmd, sizeof(cmd),
-                 "printf '#include <%s>\\n' | cc -E -P -dD -x c - %s",
-                 path, incs);
-    else
-        snprintf(cmd, sizeof(cmd), "cc -E -P -dD -x c %s '%s'", incs,
+                 "printf '#include <%s>\\n' | %s -E -P -dD -x c - %s",
+                 path, cc, incs);
+#endif
+    } else {
+        snprintf(cmd, sizeof(cmd), "%s -E -P -dD -x c %s \"%s\"", cc, incs,
                  path);
+    }
     if ((int)strlen(cmd) >= (int)sizeof(cmd))
         return NULL;
-    FILE *out = popen(cmd, "r");
+    FILE *out = zov_popen(cmd, "r");
     if (!out)
         return NULL;
     DA(char) buf = {0};
@@ -86,7 +100,7 @@ static char *preprocess(const char *path, int angle)
         for (size_t i = 0; i < n; i++)
             da_push(&buf, tmp[i]);
     }
-    int st = pclose(out);
+    int st = zov_pclose(out);
     if (!WIFEXITED(st) || WEXITSTATUS(st) != 0)
         return NULL;
     if (!buf.items)

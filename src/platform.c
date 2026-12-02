@@ -1,0 +1,220 @@
+/*
+ * Copyright (c) 2026 entropiee and contributors
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include "platform.h"
+
+#include <string.h>
+
+#ifdef _WIN32
+#include <windows.h>
+#include <direct.h>
+#include <process.h>
+#include <stdlib.h>
+#else
+#include <unistd.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <stdlib.h>
+#endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+
+ssize_t zov_executable_path(char *buf, size_t cap)
+{
+    if (!buf || cap == 0)
+        return -1;
+#ifdef _WIN32
+    DWORD n = GetModuleFileNameA(NULL, buf, (DWORD)cap);
+    if (n == 0 || (size_t)n >= cap)
+        return -1;
+    buf[n] = '\0';
+    return (ssize_t)n;
+#elif defined(__APPLE__)
+    uint32_t size = (uint32_t)cap;
+    if (_NSGetExecutablePath(buf, &size) != 0)
+        return -1;
+    return (ssize_t)strlen(buf);
+#else
+    ssize_t n = readlink("/proc/self/exe", buf, cap - 1);
+    if (n >= 0)
+        buf[n] = '\0';
+    return n;
+#endif
+}
+
+int zov_setenv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    return _putenv_s(name, value);
+#else
+    return setenv(name, value, 0);
+#endif
+}
+
+int zov_mkdir(const char *path, unsigned mode)
+{
+#ifdef _WIN32
+    (void)mode;
+    return _mkdir(path);
+#else
+    return mkdir(path, (mode_t)mode);
+#endif
+}
+
+char *zov_realpath(const char *path, char *resolved)
+{
+#ifdef _WIN32
+    return _fullpath(resolved, path, _MAX_PATH);
+#else
+    return realpath(path, resolved);
+#endif
+}
+
+int zov_path_is_absolute(const char *path)
+{
+    if (!path || !path[0])
+        return 0;
+    if (path[0] == '/')
+        return 1;
+#ifdef _WIN32
+    /* drive-qualified: e.g. C:/dir or C:\dir */
+    if (path[0] && path[1] == ':')
+        return 1;
+#endif
+    return 0;
+}
+
+void zov_path_dirname(const char *path, char *dst, size_t cap)
+{
+    if (!path || !path[0]) {
+        snprintf(dst, cap, ".");
+        return;
+    }
+    size_t n = strlen(path);
+    while (n > 1 && (path[n - 1] == '/' || path[n - 1] == '\\'))
+        n--;
+    size_t cut = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (path[i] == '/' || path[i] == '\\')
+            cut = i;
+    }
+    if (cut == 0) {
+        snprintf(dst, cap, ".");
+        return;
+    }
+    if (cut == 1) { /* drive root, e.g. "C:" */
+        snprintf(dst, cap, "%.*s", 1, path);
+        return;
+    }
+    snprintf(dst, cap, "%.*s", (int)cut, path);
+}
+
+const char *zov_cc(void)
+{
+    const char *cc = getenv("ZOV_CC");
+    return cc && *cc ? cc : "cc";
+}
+
+FILE *zov_popen(const char *cmd, const char *mode)
+{
+#ifdef _WIN32
+    return _popen(cmd, mode);
+#else
+    return popen(cmd, mode);
+#endif
+}
+
+int zov_pclose(FILE *stream)
+{
+#ifdef _WIN32
+    return _pclose(stream);
+#else
+    return pclose(stream);
+#endif
+}
+
+int zov_run_executable(const char *path, const char *args)
+{
+#ifdef _WIN32
+    /* Spawn directly: cmd.exe cannot execute a "./"-prefixed command. */
+    char *argv[64];
+    char *owned[64];
+    int argc = 0;
+    int nowned = 0;
+    argv[argc++] = (char *)"zov-run";
+    if (args && args[0]) {
+        char *buf = malloc(strlen(args) + 1);
+        if (!buf)
+            return -1;
+        strcpy(buf, args);
+        for (char *tok = strtok(buf, " \t"); tok && argc < 62;
+             tok = strtok(NULL, " \t")) {
+            if (strpbrk(tok, " \t")) {
+                size_t n = strlen(tok) + 4;
+                char *quoted = malloc(n);
+                if (!quoted)
+                    break;
+                snprintf(quoted, n, "\"%s\"", tok);
+                argv[argc] = quoted;
+                owned[nowned++] = quoted;
+            } else {
+                argv[argc] = tok;
+            }
+            argc++;
+        }
+    }
+    argv[argc] = NULL;
+    int rc = (int)_spawnvp(_P_WAIT, path, (const char * const *)argv);
+    for (int i = 0; i < nowned; i++)
+        free(owned[i]);
+    return rc;
+#else
+    char cmd[8192];
+    if (args && args[0])
+        snprintf(cmd, sizeof(cmd), "'%s' %s", path, args);
+    else
+        snprintf(cmd, sizeof(cmd), "'%s'", path);
+    int status = system(cmd);
+    if (WIFEXITED(status))
+        return WEXITSTATUS(status);
+    return -1;
+#endif
+}
+
+const char *zov_tmp_dir(void)
+{
+#ifdef _WIN32
+    static char dir[1024];
+    DWORD n = GetTempPathA((DWORD)sizeof(dir), dir);
+    if (n > 0 && n < sizeof(dir))
+        return dir;
+    return ".";
+#else
+    return "/tmp";
+#endif
+}

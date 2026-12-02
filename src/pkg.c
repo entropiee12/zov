@@ -5,6 +5,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "pkg.h"
+#include "platform.h"
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -49,9 +50,9 @@ static char *dup_str(const char *s)
 static void trim(char **ps, char *end)
 {
     char *s = *ps;
-    while (s < end && (*s == ' ' || *s == '\t'))
+    while (s < end && (*s == ' ' || *s == '\t' || *s == '\r'))
         s++;
-    while (end > s && (end[-1] == ' ' || end[-1] == '\t'))
+    while (end > s && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r'))
         end--;
     *end = '\0';
     *ps = s;
@@ -168,12 +169,7 @@ int pkg_load(Pkg *p, const char *toml_path)
     text[n + 1] = '\0';
     fclose(f);
 
-    const char *slash = strrchr(toml_path, '/');
-    if (slash)
-        snprintf(p->dir, sizeof(p->dir), "%.*s", (int)(slash - toml_path),
-                 toml_path);
-    else
-        snprintf(p->dir, sizeof(p->dir), ".");
+    zov_path_dirname(toml_path, p->dir, sizeof(p->dir));
 
     PkgSection sec = SEC_NONE;
     PkgDep cur_dep;

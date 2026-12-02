@@ -21,7 +21,7 @@ export fn main() i32 = {
     let nums: [4]i32 = [1, 2, 3, 4];
     let n = count_elems[i32](nums[..]);
     let s = sum_range[i32](4usize);
-    c::printf("n=%lu s=%lu\n", n, s);
+    c::printf("n=%zu s=%zu\n", n, s);
     if (n != 4usize) { return 1; };
     if (s != 6usize) { return 2; };
     return 0;

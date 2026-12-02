@@ -7,6 +7,8 @@
 #include "modules.h"
 #include "parser.h"
 #include "pkg.h"
+#include "platform.h"
+#include "cimport.h"
 
 #include <unistd.h>
 #ifdef __APPLE__
@@ -63,7 +65,7 @@ static char *read_file(const char *path)
 }
 
 /* std root candidates: $ZOV_STD_PATH, ./lib/std, <exe dir>/lib/std */
-static int std_root(char *out, size_t cap)
+int modules_std_root(char *out, size_t cap)
 {
     const char *env = getenv("ZOV_STD_PATH");
     if (env) {
@@ -74,33 +76,26 @@ static int std_root(char *out, size_t cap)
     if (access(out, F_OK) == 0)
         return 1;
     char exe[1024];
-    ssize_t n = -1;
-#ifdef __APPLE__
-    uint32_t bufsize = (uint32_t)sizeof(exe);
-    if (_NSGetExecutablePath(exe, &bufsize) == 0)
-        n = (ssize_t)strlen(exe);
-#else
-    n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-#endif
+    ssize_t n = zov_executable_path(exe, sizeof(exe));
     if (n > 0) {
         exe[n] = '\0';
-        char *slash = strrchr(exe, '/');
-        if (slash) {
-            *slash = '\0';
-            int w = snprintf(out, cap, "%s/lib/std", exe);
+        char bindir[1024];
+        zov_path_dirname(exe, bindir, sizeof(bindir));
+        if (bindir[0]) {
+            int w = snprintf(out, cap, "%s/lib/std", bindir);
             if (w > 0 && (size_t)w < cap && access(out, F_OK) == 0)
                 return 1;
-            w = snprintf(out, cap, "%s/../lib/std", exe);
+            w = snprintf(out, cap, "%s/../lib/std", bindir);
             if (w > 0 && (size_t)w < cap && access(out, F_OK) == 0)
                 return 1;
-            w = snprintf(out, cap, "%s/../lib/zov/std", exe);
+            w = snprintf(out, cap, "%s/../lib/zov/std", bindir);
             if (w > 0 && (size_t)w < cap && access(out, F_OK) == 0)
                 return 1;
             if (access("/usr/local/lib/std", F_OK) == 0) {
                 snprintf(out, cap, "/usr/local/lib/std");
                 return 1;
             }
-            w = snprintf(out, cap, "%s/../lib/std", exe);
+            w = snprintf(out, cap, "%s/../lib/std", bindir);
             if (w > 0 && (size_t)w < cap)
                 return 1;
             return 0;
@@ -135,7 +130,7 @@ static char *resolve_module(const char *path, const char *dir)
     body[n] = '\0';
     if (is_std) {
         char root[1024];
-        if (!std_root(root, sizeof(root)))
+        if (!modules_std_root(root, sizeof(root)))
             die("cannot locate the std library root");
         size_t len = strlen(root) + n + 16;
         char *s = malloc(len);
@@ -212,7 +207,7 @@ static char *resolve_via_pkg(Loader *ld, const char *path,
         return NULL;
 
     char base[1024];
-    if (dep->path[0] == '/') {
+    if (zov_path_is_absolute(dep->path)) {
         snprintf(base, sizeof(base), "%s", dep->path);
     } else if (ld->pkg->dir[0] && strcmp(ld->pkg->dir, ".") != 0) {
         snprintf(base, sizeof(base), "%s/%s", ld->pkg->dir, dep->path);
@@ -257,6 +252,11 @@ static char *resolve_via_pkg(Loader *ld, const char *path,
         }
     }
     (void)srcdir;
+    /* Failure diagnostics: the caller reports the module name only, so
+     * surface what was actually probed. */
+    fprintf(stderr, "zovc: debug: module '%s' not found under '%s' "
+                    "(dependency path '%s', source dir '%s')\n",
+            first, base, dep->path[0] ? dep->path : "<unset>", srcdir);
     return NULL;
 }
 
@@ -387,6 +387,9 @@ static void load_module(Loader *ld, const char *path, const char *srcdir,
 
 void modules_load(Program *prog, const char *main_file, struct Pkg *pkg)
 {
+    char std_include[1024];
+    if (modules_std_root(std_include, sizeof(std_include)))
+        cimport_add_include_dir(std_include);
     Loader *ld = zalloc(sizeof(Loader));
     ld->prog = prog;
     ld->pkg = pkg;
