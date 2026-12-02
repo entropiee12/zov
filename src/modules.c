@@ -252,6 +252,11 @@ static char *resolve_via_pkg(Loader *ld, const char *path,
         }
     }
     (void)srcdir;
+    /* Failure diagnostics: the caller reports the module name only, so
+     * surface what was actually probed. */
+    fprintf(stderr, "zovc: debug: module '%s' not found under '%s' "
+                    "(dependency path '%s', source dir '%s')\n",
+            first, base, dep->path[0] ? dep->path : "<unset>", srcdir);
     return NULL;
 }
 
