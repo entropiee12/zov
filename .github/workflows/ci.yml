@@ -206,6 +206,35 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # BSD validation runs on master pushes and manual dispatch only: the QEMU
+  # VMs are slow, and BSD support is experimental, so PRs never wait on it.
+  test-freebsd:
+    name: Test (FreeBSD x86_64)
+    runs-on: macos-15
+    continue-on-error: true
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/master')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build, test, and package in FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          copyback: false
+          prepare: |
+            pkg install -y bash git gmake coreutils curl
+          run: |
+            set -e
+            gmake CC=cc
+            bash tests/run.sh
+            gmake dist TARGET=freebsd-x86_64
+            sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-check
+
   publish-ci-release:
     name: Publish CI Release
     needs: [test-linux, test-macos, test-linux-arm64, test-macos-x86_64, test-windows]
