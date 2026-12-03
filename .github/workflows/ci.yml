@@ -240,6 +240,11 @@ jobs:
             pkg install -y bash git gmake coreutils curl
           run: |
             set -e
+            # Ground truth for the cimport failure seen in the self-host
+            # step: dump the preprocessed stdlib.h abort declaration the
+            # same way `cc -E -P -dD` presents it to the compiler.
+            printf '#include <stdlib.h>\n' | cc -E -P -dD -x c - \
+              | grep -n -B 2 -A 2 'abort' | head -40 || true
             gmake CC=cc
             bash tests/run.sh
             gmake dist TARGET=freebsd-x86_64
