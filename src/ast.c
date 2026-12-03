@@ -222,7 +222,7 @@ Type *type_null(void)
 static DA(Type *) g_comp_types;
 
 static Type *type_comp(TypeKind k, Type *base, size_t count, int nullable,
-                        const char *name)
+                       const char *name)
 {
     for (size_t i = 0; i < g_comp_types.len; i++) {
         Type *t = g_comp_types.items[i];

@@ -1231,7 +1231,7 @@ static Decl *parse_use(Parser *p, Span sp, int exported)
         d->u.use.alias = last; /* default alias: last module segment */
     } else {
         fatal_at(E0212, tok(p)->span, "expected '<header.h>', \"header.h\" or "
-                                "module path after 'use'");
+                 "module path after 'use'");
     }
     if (at(p, TK_AS)) {
         advance(p);
@@ -1483,7 +1483,7 @@ static void parse_program_impl(const char *src, const char *file, Program *prog,
         }
         default:
             fatal_at(E0215, sp, "expected 'use', 'type' or 'fn' at top level, "
-                         "found %s", tok_desc(p));
+                     "found %s", tok_desc(p));
         }
     }
 }

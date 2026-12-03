@@ -233,15 +233,15 @@ typedef struct Decl {
         struct { int is_c_header; const char *path; const char *alias;
                  StrList zsyms;    /* exported plain symbol names */
                  StrList ztargets; /* registered (mangled) fn targets */
-                 } use;
+        } use;
         struct { const char *name; DA(struct Field) fields;
-                  Type *alias_ty; int is_resource; int is_enum;
-                  DA(struct EnumVariant) variants;
-                  StrList tparams; } type;
+                 Type *alias_ty; int is_resource; int is_enum;
+                 DA(struct EnumVariant) variants;
+                 StrList tparams; } type;
         struct { const char *name; DA(struct Param) params; Type *ret;
-                  Block *body; StrList tparams; struct Param *recv;
-                  const char *sname; const char *mname;
-                  const char *srcname; } fn;
+                 Block *body; StrList tparams; struct Param *recv;
+                 const char *sname; const char *mname;
+                 const char *srcname; } fn;
         struct { const char *desc; Block *body; } test;
     } u;
 } Decl;

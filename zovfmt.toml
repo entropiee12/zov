@@ -1,4 +1,4 @@
-# Keep whole-project formatting scoped to the standard library for now.
+# Format the standard library recursively; the Zov package manager is checked explicitly.
 root = "lib/std"
 indent_width = 4
 line_width = 100
