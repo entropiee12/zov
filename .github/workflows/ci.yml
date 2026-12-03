@@ -226,6 +226,9 @@ jobs:
         with:
           usesh: true
           copyback: false
+          # The default rsync sync dies mid-transfer against the aarch64
+          # guest ("unexpected end of file"); sshfs is the reliable mode.
+          sync: sshfs
           prepare: |
             pkg install -y bash git gmake coreutils curl
           run: |
