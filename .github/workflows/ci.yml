@@ -210,7 +210,10 @@ jobs:
   # VMs are slow, and BSD support is experimental, so PRs never wait on it.
   test-freebsd:
     name: Test (FreeBSD x86_64)
-    runs-on: macos-15
+    # Intel host: the amd64 FreeBSD guest runs natively here.  The arm64
+    # runner's aarch64 guest proved unstable (SSH dropped during both rsync
+    # and sshfs workspace sync).
+    runs-on: macos-15-intel
     continue-on-error: true
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -226,9 +229,6 @@ jobs:
         with:
           usesh: true
           copyback: false
-          # The default rsync sync dies mid-transfer against the aarch64
-          # guest ("unexpected end of file"); sshfs is the reliable mode.
-          sync: sshfs
           prepare: |
             pkg install -y bash git gmake coreutils curl
           run: |
