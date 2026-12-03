@@ -110,7 +110,7 @@ def check_local_paths():
     return not found
 
 
-def check_zovfmt():
+def format_stdlib():
     suffix = ".exe" if os.name == "nt" else ""
     compiler = ROOT / f"zov{suffix}"
     with tempfile.TemporaryDirectory(prefix="zov-pr-format-") as directory:
@@ -144,8 +144,10 @@ def check_zovfmt():
         formatter = prefix / "bin" / f"zovfmt{suffix}"
         if not formatter.is_file():
             return False, "Package install did not produce zovfmt."
+        if not run(formatter, "lib/std"):
+            return False, "Formatting failed. Review the diagnostics and any changes to lib/std."
         if not run(formatter, "--check", "lib/std"):
-            return False, "Run zovfmt lib/std with the pinned formatter and review the diff."
+            return False, "Formatted output did not pass a second check."
         return True, f"lib/std is formatted ({fields['commit'][:7]})."
 
 
@@ -172,7 +174,12 @@ def run_checks(options, report):
 
     if not report("Build", run(*make_args, "all")):
         return
-    report("Standard library formatting", *check_zovfmt())
+    if not report("Standard library formatting", *format_stdlib()):
+        return
+    # The initial build bootstraps the package manager. Rebuild against any
+    # newly formatted standard library modules before testing and packaging.
+    if not report("Build", run(*make_args, "all")):
+        return
     report("Test suite", run("bash", "tests/run.sh"))
     if options.sanitize:
         env = dict(os.environ, ZOV_SANITIZE="1")
