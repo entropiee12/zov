@@ -21,12 +21,13 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-
 use <zov_compat.h> as unistd;
 
 // sleeps for fractional seconds; sub-microsecond precision is truncated
 export fn sleep(secs: f64) void = {
-    if (secs <= 0.0) { return; };
+    if (secs <= 0.0) {
+        return;
+    };
     let usecs: u32 = (secs * 1000000.0) as u32;
     unistd::zov_usleep(usecs);
 };

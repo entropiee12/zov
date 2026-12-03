@@ -1,0 +1,4 @@
+# Keep whole-project formatting scoped to the standard library for now.
+root = "lib/std"
+indent_width = 4
+line_width = 100

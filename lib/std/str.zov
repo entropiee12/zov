@@ -21,7 +21,6 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-
 export type NotFound = !void;
 
 // all utilities are zero-allocation: results are sub-slices of the input
@@ -30,13 +29,17 @@ export fn eq(a: str, b: str) bool = {
 };
 
 export fn startswith(s: str, prefix: str) bool = {
-    if (s.len < prefix.len) { return false; };
+    if (s.len < prefix.len) {
+        return false;
+    };
     let head: str = s[0..prefix.len];
     return head == prefix;
 };
 
 export fn endswith(s: str, suffix: str) bool = {
-    if (s.len < suffix.len) { return false; };
+    if (s.len < suffix.len) {
+        return false;
+    };
     let start: usize = s.len - suffix.len;
     let tail: str = s[start..];
     return tail == suffix;
@@ -44,7 +47,9 @@ export fn endswith(s: str, suffix: str) bool = {
 
 export fn findbyte(s: str, ch: u8) (usize | NotFound) = {
     for (let i in 0..s.len) {
-        if (s.ptr[i] == ch) { return i; };
+        if (s.ptr[i] == ch) {
+            return i;
+        };
     };
     return NotFound;
 };

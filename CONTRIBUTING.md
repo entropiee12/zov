@@ -7,6 +7,13 @@ Read the [README](README.md) for setup and repository-specific commands. Create 
 Run `make test`. Follow the CI workflow for sanitizer and packaging checks when those paths change.
 
 Before opening or updating a pull request, run `./pr_ready.py` from the repository root.
+The script requires GitHub access to fetch the formatter pinned in
+`tools/pr-ready/zov.toml`. It installs that package into a temporary directory
+and checks `lib/std` without rewriting files.
+
+To format the standard library yourself, check out the pinned zovfmt revision,
+install it using `zov pkg install /path/to/zovfmt`, and run `zovfmt lib/std`
+from the compiler repository root.
 
 ## Pull request standard
 
