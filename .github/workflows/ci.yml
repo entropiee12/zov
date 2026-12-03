@@ -229,6 +229,11 @@ jobs:
         with:
           usesh: true
           copyback: false
+          # The FreeBSD 15.1 image has no working guest rsync when the
+          # workspace sync starts (it dies with "unexpected end of file"
+          # instantly), and prepare runs only after the sync.  sshfs needs
+          # only the base sftp-server, so mount the workspace instead.
+          sync: sshfs
           prepare: |
             pkg install -y bash git gmake coreutils curl
           run: |
