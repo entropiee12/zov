@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the Zov checks needed before opening or updating a pull request.
 
-Uses only the Python standard library. Builds and tests locally without fetching
-packages; the normal Makefile may build the checked-out TinyCC submodule.
+Uses only the Python standard library. Fetches the pinned formatter with Zov's
+package manager. The Makefile may also build the TinyCC submodule.
 """
 
 import argparse
@@ -20,9 +20,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 
 
-def run(*args, env=None):
+def run(*args, env=None, cwd=ROOT):
     print("\n+", " ".join(map(str, args)), flush=True)
-    return subprocess.run(args, cwd=ROOT, env=env, stdout=sys.stdout, check=False).returncode == 0
+    return subprocess.run(args, cwd=cwd, env=env, stdout=sys.stdout, check=False).returncode == 0
 
 
 # Assemble the home prefixes so this source does not match its own rule.
@@ -110,10 +110,51 @@ def check_local_paths():
     return not found
 
 
+def format_stdlib():
+    suffix = ".exe" if os.name == "nt" else ""
+    compiler = ROOT / f"zov{suffix}"
+    with tempfile.TemporaryDirectory(prefix="zov-pr-format-") as directory:
+        project = Path(directory)
+        shutil.copyfile(ROOT / "tools/pr-ready/zov.toml", project / "zov.toml")
+        env = dict(os.environ, ZOV_HOME=(project / "cache").as_posix(),
+                   ZOVC=compiler.as_posix())
+        if not run(compiler, "pkg", "fetch", env=env, cwd=project):
+            return False, "Could not fetch the pinned formatter."
+        lock_path = project / "zov.lock"
+        if not lock_path.is_file():
+            return False, "Package manager did not write zov.lock."
+        # The package manager writes plain quoted fields in its generated lock.
+        lock = lock_path.read_text(encoding="utf-8")
+        fields = {}
+        for field in ("name", "path", "commit", "rev"):
+            values = re.findall(rf'^{field} = "([^"\r\n]+)"$', lock, re.MULTILINE)
+            if len(values) != 1:
+                return False, f"Unexpected {field} field in formatter lock."
+            fields[field] = values[0]
+        if (fields["name"] != "zovfmt" or fields["commit"] != fields["rev"]
+                or not re.fullmatch(r"[0-9a-f]{40}", fields["rev"])):
+            return False, "Resolved formatter does not match its pinned revision."
+        source = Path(fields["path"]).resolve()
+        if not source.is_relative_to(project.resolve()) or not (source / "zov.toml").is_file():
+            return False, "Formatter package is missing from the temporary cache."
+        prefix = project / "installed"
+        if not run(compiler, "pkg", "install", source.as_posix(), "--prefix",
+                   prefix.as_posix(), env=env):
+            return False, "Could not install the pinned formatter."
+        formatter = prefix / "bin" / f"zovfmt{suffix}"
+        if not formatter.is_file():
+            return False, "Package install did not produce zovfmt."
+        if not run(formatter, "lib/std"):
+            return False, "Formatting failed. Review the diagnostics and any changes to lib/std."
+        if not run(formatter, "--check", "lib/std"):
+            return False, "Formatted output did not pass a second check."
+        return True, f"lib/std is formatted ({fields['commit'][:7]})."
+
+
 def run_checks(options, report):
     make_args = ["make"] + (["USE_LIBTCC=0"] if options.use_system_cc else [])
-    missing = [tool for tool in ("make", "cc", "bash") if shutil.which(tool) is None]
-    if not report("Required tools", not missing, ", ".join(missing) if missing else "make, cc, bash"):
+    missing = [tool for tool in ("make", "cc", "bash", "git") if shutil.which(tool) is None]
+    if not report("Required tools", not missing, ", ".join(missing) if missing else "make, cc, bash, git"):
         return
 
     if (ROOT / ".git").exists():
@@ -131,6 +172,12 @@ def run_checks(options, report):
         for name in ("Git whitespace", "Hardcoded paths", "Workspace hygiene"):
             report(name, None, "Outside a Git checkout")
 
+    if not report("Build", run(*make_args, "all")):
+        return
+    if not report("Standard library formatting", *format_stdlib()):
+        return
+    # The initial build bootstraps the package manager. Rebuild against any
+    # newly formatted standard library modules before testing and packaging.
     if not report("Build", run(*make_args, "all")):
         return
     report("Test suite", run("bash", "tests/run.sh"))
@@ -188,7 +235,7 @@ VERSION_COMMANDS = (("zov", "--version"), ("zovc", "--version"),
                     ("zov", "pkg", "version"), ("zovc", "pkg", "version"))
 CHECKS = (
     "Required tools", "Git whitespace", "Hardcoded paths", "Workspace hygiene",
-    "Build", "Test suite", "ASan / UBSan", "Package", "Archive contents",
+    "Build", "Standard library formatting", "Test suite", "ASan / UBSan", "Package", "Archive contents",
     "Archive aliases", "Local installer", "Installed aliases",
     *(" ".join(command) for command in VERSION_COMMANDS),
 )

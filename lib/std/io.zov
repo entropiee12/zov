@@ -21,9 +21,7 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-
 use <stdio.h> as c;
-
 use <zov_compat.h> as u;
 
 use std::mem as mem;
@@ -31,6 +29,7 @@ use std::mem as mem;
 // Distinct variants: a blank line is a String of length 0, Eof means no
 // bytes remained, and IoError carries the read failure code.
 export type Eof = !void;
+
 export type IoError = !i32;
 
 // one line from stdin; trailing \n and \r are stripped.  The returned

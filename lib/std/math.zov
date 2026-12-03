@@ -21,28 +21,37 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-
 use <math.h> as cmath;
 use <stdlib.h> as cstdlib;
 
 export fn min(a: i32, b: i32) i32 = {
-    if (a < b) { return a; };
+    if (a < b) {
+        return a;
+    };
     return b;
 };
 
 export fn max(a: i32, b: i32) i32 = {
-    if (a > b) { return a; };
+    if (a > b) {
+        return a;
+    };
     return b;
 };
 
 export fn clamp(val: i32, lo: i32, hi: i32) i32 = {
-    if (val < lo) { return lo; };
-    if (val > hi) { return hi; };
+    if (val < lo) {
+        return lo;
+    };
+    if (val > hi) {
+        return hi;
+    };
     return val;
 };
 
 export fn abs(x: i32) i32 = {
-    if (x < 0) { return -x; };
+    if (x < 0) {
+        return -x;
+    };
     return x;
 };
 
@@ -61,7 +70,9 @@ export fn popcnt(x: u32) i32 = {
 };
 
 export fn nextpow2(x: u32) u32 = {
-    if (x <= 1u32) { return 1u32; };
+    if (x <= 1u32) {
+        return 1u32;
+    };
     let mut v: u32 = x - 1u32;
     v = v | (v >> 1u32);
     v = v | (v >> 2u32);
@@ -91,7 +102,9 @@ export fn fabs(x: f64) f64 = {
 // Newton iteration, then undo the scale.  No libm dependency, so kernels
 // and other freestanding builds can use it.
 export fn sqrt(x: f64) f64 = {
-    if (x <= 0.0f64) { return 0.0f64; };
+    if (x <= 0.0f64) {
+        return 0.0f64;
+    };
     let mut scaled: f64 = x;
     let mut scale: f64 = 1.0f64;
     while (scaled < 1.0f64) {

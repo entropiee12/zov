@@ -21,24 +21,29 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-
 use std::mem as mem;
+
 use <stdlib.h> as c;
 
 export type MapNotFound = !void;
 
 // resource: the borrow checker rejects use-after-free and double-frees
 export type Map[K, V] = resource struct {
-    keys: nullable *K,
-    vals: nullable *V,
-    states: nullable *u8, // 0 empty, 1 occupied, 2 tombstone
+    keys: nullable * K,
+    vals: nullable * V,
+    states: nullable * u8, // 0 empty, 1 occupied, 2 tombstone
     length: usize,
     cap: usize,
 };
 
 export fn new[K, V]() Map[K, V] = {
-    return Map[K, V]{ keys = null, vals = null, states = null,
-                      length = 0usize, cap = 0usize };
+    return Map[K, V]{
+        keys = null,
+        vals = null,
+        states = null,
+        length = 0usize,
+        cap = 0usize
+    };
 };
 
 export fn (self: &mut Map[K, V]) grow() void = {
@@ -50,9 +55,9 @@ export fn (self: &mut Map[K, V]) grow() void = {
     let ns: *u8 = mem::alloc[u8](new_cap);
     let mut i: usize = 0usize;
     while (i < self.cap) {
-        if ((self.states!)[i] == 1u8) {
-            let k: K = (self.keys!)[i];
-            let v: V = (self.vals!)[i];
+        if ((self.states !)[i] == 1u8) {
+            let k: K = (self.keys !)[i];
+            let v: V = (self.vals !)[i];
             let h: u64 = hashval[K](k);
             let mut idx: usize = (h % (new_cap as u64)) as usize;
             while ((ns)[idx] == 1u8) {
@@ -64,9 +69,15 @@ export fn (self: &mut Map[K, V]) grow() void = {
         };
         i += 1usize;
     };
-    if (self.keys != null) { mem::freeptr[K](self.keys!); };
-    if (self.vals != null) { mem::freeptr[V](self.vals!); };
-    if (self.states != null) { mem::freeptr[u8](self.states!); };
+    if (self.keys != null) {
+        mem::freeptr[K](self.keys !);
+    };
+    if (self.vals != null) {
+        mem::freeptr[V](self.vals !);
+    };
+    if (self.states != null) {
+        mem::freeptr[u8](self.states !);
+    };
     self.keys = nk;
     self.vals = nv;
     self.states = ns;
@@ -85,22 +96,22 @@ export fn (self: &mut Map[K, V]) insert(key: K, val: V) void = {
     let mut inserted = false;
     let mut i: usize = 0usize;
     while (i < self.cap) {
-        let st: u8 = (self.states!)[idx];
+        let st: u8 = (self.states !)[idx];
         if (st == 0u8) {
-            (self.keys!)[idx] = key;
-            (self.vals!)[idx] = val;
-            (self.states!)[idx] = 1u8;
+            (self.keys !)[idx] = key;
+            (self.vals !)[idx] = val;
+            (self.states !)[idx] = 1u8;
             self.length += 1usize;
             inserted = true;
             break;
         };
         if (st == 1u8) {
-            let k: K = (self.keys!)[idx];
+            let k: K = (self.keys !)[idx];
             if (k == key) {
                 /* replacement owns the new value and releases the old one;
                  * the equal key argument is not stored, so it is dropped */
-                mem::drop[V]((self.vals!)[idx]);
-                (self.vals!)[idx] = val;
+                mem::drop[V]((self.vals !)[idx]);
+                (self.vals !)[idx] = val;
                 mem::drop[K](key);
                 inserted = true;
                 break;
@@ -109,31 +120,37 @@ export fn (self: &mut Map[K, V]) insert(key: K, val: V) void = {
         idx = (idx + 1usize) % self.cap;
         i += 1usize;
     };
-    if (!inserted) { c::abort(); };
+    if (!inserted) {
+        c::abort();
+    };
 };
 
 // Borrowed value access.  Missing keys abort, matching Vec.getref;
 // use get() for the fallible copy form (trivial values only).
-export fn (self: &Map[K, V]) getref(key: K) &V = {
-    if (self.cap == 0usize) { c::abort(); };
+export fn (self: &Map[K, V]) getref(key: K)&V = {
+    if (self.cap == 0usize) {
+        c::abort();
+    };
     let h: u64 = hashval[K](key);
     let mut idx: usize = (h % (self.cap as u64)) as usize;
     let mut i: usize = 0usize;
     while (i < self.cap) {
-        let st: u8 = (self.states!)[idx];
-        if (st == 0u8) { c::abort(); };
+        let st: u8 = (self.states !)[idx];
+        if (st == 0u8) {
+            c::abort();
+        };
         if (st == 1u8) {
-            let k: K = (self.keys!)[idx];
+            let k: K = (self.keys !)[idx];
             if (k == key) {
                 mem::drop[K](key);
-                return &((self.vals!)[idx]);
+                return &((self.vals !)[idx]);
             };
         };
         idx = (idx + 1usize) % self.cap;
         i += 1usize;
     };
     c::abort();
-    return &((self.vals!)[0usize]);
+    return &((self.vals !)[0usize]);
 };
 
 // Fallible borrowed lookup: missing keys return MapNotFound instead of
@@ -144,13 +161,15 @@ export fn (self: &Map[K, V]) findref(key: K) (&V | MapNotFound) = {
         let mut idx: usize = (h % (self.cap as u64)) as usize;
         let mut i: usize = 0usize;
         while (i < self.cap) {
-            let st: u8 = (self.states!)[idx];
-            if (st == 0u8) { break; };
+            let st: u8 = (self.states !)[idx];
+            if (st == 0u8) {
+                break;
+            };
             if (st == 1u8) {
-                let k: K = (self.keys!)[idx];
+                let k: K = (self.keys !)[idx];
                 if (k == key) {
                     mem::drop[K](key);
-                    return &((self.vals!)[idx]);
+                    return &((self.vals !)[idx]);
                 };
             };
             idx = (idx + 1usize) % self.cap;
@@ -169,12 +188,14 @@ export fn (self: &Map[String, V]) findstr(key: str) (&V | MapNotFound) = {
         let mut idx: usize = (h % (self.cap as u64)) as usize;
         let mut i: usize = 0usize;
         while (i < self.cap) {
-            let st: u8 = (self.states!)[idx];
-            if (st == 0u8) { break; }
+            let st: u8 = (self.states !)[idx];
+            if (st == 0u8) {
+                break;
+            }
             if (st == 1u8) {
-                let k: String = (self.keys!)[idx];
+                let k: String = (self.keys !)[idx];
                 if (k == key) {
-                    return &((self.vals!)[idx]);
+                    return &((self.vals !)[idx]);
                 }
             };
             idx = (idx + 1usize) % self.cap;
@@ -184,13 +205,13 @@ export fn (self: &Map[String, V]) findstr(key: str) (&V | MapNotFound) = {
     return MapNotFound;
 };
 
-export fn (self: &Map[String, V]) getstrref(key: str) &V = {
+export fn (self: &Map[String, V]) getstrref(key: str)&V = {
     let r = self.findstr(key);
     let v: &V = match (r) {
         case let p: &V => p,
         case MapNotFound => {
             c::abort();
-            return &((self.vals!)[0usize]);
+            return &((self.vals !)[0usize]);
         },
     };
     return v;
@@ -202,11 +223,15 @@ export fn (self: &Map[String, V]) containsstr(key: str) bool = {
         let mut idx: usize = (h % (self.cap as u64)) as usize;
         let mut i: usize = 0usize;
         while (i < self.cap) {
-            let st: u8 = (self.states!)[idx];
-            if (st == 0u8) { return false; }
+            let st: u8 = (self.states !)[idx];
+            if (st == 0u8) {
+                return false;
+            }
             if (st == 1u8) {
-                let k: String = (self.keys!)[idx];
-                if (k == key) { return true; }
+                let k: String = (self.keys !)[idx];
+                if (k == key) {
+                    return true;
+                }
             };
             idx = (idx + 1usize) % self.cap;
             i += 1usize;
@@ -221,14 +246,16 @@ export fn (self: &mut Map[String, V]) removestr(key: str) bool = {
         let mut idx: usize = (h % (self.cap as u64)) as usize;
         let mut i: usize = 0usize;
         while (i < self.cap) {
-            let st: u8 = (self.states!)[idx];
-            if (st == 0u8) { break; }
+            let st: u8 = (self.states !)[idx];
+            if (st == 0u8) {
+                break;
+            }
             if (st == 1u8) {
-                let k: String = (self.keys!)[idx];
+                let k: String = (self.keys !)[idx];
                 if (k == key) {
-                    mem::drop[String]((self.keys!)[idx]);
-                    mem::drop[V]((self.vals!)[idx]);
-                    (self.states!)[idx] = 2u8;
+                    mem::drop[String]((self.keys !)[idx]);
+                    mem::drop[V]((self.vals !)[idx]);
+                    (self.states !)[idx] = 2u8;
                     self.length -= 1usize;
                     return true;
                 }
@@ -246,14 +273,16 @@ export fn (self: &mut Map[String, V]) takestr(key: str) (V | MapNotFound) = {
         let mut idx: usize = (h % (self.cap as u64)) as usize;
         let mut i: usize = 0usize;
         while (i < self.cap) {
-            let st: u8 = (self.states!)[idx];
-            if (st == 0u8) { break; }
+            let st: u8 = (self.states !)[idx];
+            if (st == 0u8) {
+                break;
+            }
             if (st == 1u8) {
-                let k: String = (self.keys!)[idx];
+                let k: String = (self.keys !)[idx];
                 if (k == key) {
-                    let v: V = (self.vals!)[idx];
-                    mem::drop[String]((self.keys!)[idx]);
-                    (self.states!)[idx] = 2u8;
+                    let v: V = (self.vals !)[idx];
+                    mem::drop[String]((self.keys !)[idx]);
+                    (self.states !)[idx] = 2u8;
                     self.length -= 1usize;
                     return v;
                 }
@@ -274,15 +303,15 @@ export fn (self: &Map[K, V]) get(key: K) (V | MapNotFound) = {
     let mut idx: usize = (h % (self.cap as u64)) as usize;
     let mut i: usize = 0usize;
     while (i < self.cap) {
-        let st: u8 = (self.states!)[idx];
+        let st: u8 = (self.states !)[idx];
         if (st == 0u8) {
             mem::drop[K](key);
             return MapNotFound;
         };
         if (st == 1u8) {
-            let k: K = (self.keys!)[idx];
+            let k: K = (self.keys !)[idx];
             if (k == key) {
-                let out: V = (self.vals!)[idx];
+                let out: V = (self.vals !)[idx];
                 mem::drop[K](key);
                 return out;
             };
@@ -304,13 +333,13 @@ export fn (self: &Map[K, V]) contains(key: K) bool = {
     let mut idx: usize = (h % (self.cap as u64)) as usize;
     let mut i: usize = 0usize;
     while (i < self.cap) {
-        let st: u8 = (self.states!)[idx];
+        let st: u8 = (self.states !)[idx];
         if (st == 0u8) {
             mem::drop[K](key);
             return false;
         };
         if (st == 1u8) {
-            let k: K = (self.keys!)[idx];
+            let k: K = (self.keys !)[idx];
             if (k == key) {
                 mem::drop[K](key);
                 return true;
@@ -335,18 +364,18 @@ export fn (self: &mut Map[K, V]) remove(key: K) bool = {
     let mut idx: usize = (h % (self.cap as u64)) as usize;
     let mut i: usize = 0usize;
     while (i < self.cap) {
-        let st: u8 = (self.states!)[idx];
+        let st: u8 = (self.states !)[idx];
         if (st == 0u8) {
             mem::drop[K](key);
             return false;
         };
         if (st == 1u8) {
-            let k: K = (self.keys!)[idx];
+            let k: K = (self.keys !)[idx];
             if (k == key) {
-                mem::drop[K]((self.keys!)[idx]);
-                mem::drop[V]((self.vals!)[idx]);
+                mem::drop[K]((self.keys !)[idx]);
+                mem::drop[V]((self.vals !)[idx]);
                 mem::drop[K](key);
-                (self.states!)[idx] = 2u8;
+                (self.states !)[idx] = 2u8;
                 self.length -= 1usize;
                 return true;
             };
@@ -369,18 +398,18 @@ export fn (self: &mut Map[K, V]) take(key: K) (V | MapNotFound) = {
     let mut idx: usize = (h % (self.cap as u64)) as usize;
     let mut i: usize = 0usize;
     while (i < self.cap) {
-        let st: u8 = (self.states!)[idx];
+        let st: u8 = (self.states !)[idx];
         if (st == 0u8) {
             mem::drop[K](key);
             return MapNotFound;
         };
         if (st == 1u8) {
-            let k: K = (self.keys!)[idx];
+            let k: K = (self.keys !)[idx];
             if (k == key) {
-                let v: V = (self.vals!)[idx];
-                mem::drop[K]((self.keys!)[idx]);
+                let v: V = (self.vals !)[idx];
+                mem::drop[K]((self.keys !)[idx]);
                 mem::drop[K](key);
-                (self.states!)[idx] = 2u8;
+                (self.states !)[idx] = 2u8;
                 self.length -= 1usize;
                 return v;
             };
@@ -400,9 +429,9 @@ export fn (self: &Map[K, V]) len() usize = {
 // tables are zeroed so stale owned handles are never revisited.
 export fn (self: &mut Map[K, V]) clear() void = {
     if (self.states != null && self.keys != null && self.vals != null) {
-        let keys: *K = self.keys!;
-        let vals: *V = self.vals!;
-        let states: *u8 = self.states!;
+        let keys: *K = self.keys !;
+        let vals: *V = self.vals !;
+        let states: *u8 = self.states !;
         let mut i: usize = 0usize;
         while (i < self.cap) {
             if (states[i] == 1u8) {
@@ -422,9 +451,9 @@ export fn (self: &mut Map[K, V]) clear() void = {
 // inert afterwards.
 export fn (self: Map[K, V]) free() void = {
     if (self.states != null && self.keys != null && self.vals != null) {
-        let keys: *K = self.keys!;
-        let vals: *V = self.vals!;
-        let states: *u8 = self.states!;
+        let keys: *K = self.keys !;
+        let vals: *V = self.vals !;
+        let states: *u8 = self.states !;
         let mut i: usize = 0usize;
         while (i < self.cap) {
             if (states[i] == 1u8) {
@@ -434,9 +463,15 @@ export fn (self: Map[K, V]) free() void = {
             i += 1usize;
         };
     };
-    if (self.keys != null) { mem::freeptr[K](self.keys!); };
-    if (self.vals != null) { mem::freeptr[V](self.vals!); };
-    if (self.states != null) { mem::freeptr[u8](self.states!); };
+    if (self.keys != null) {
+        mem::freeptr[K](self.keys !);
+    };
+    if (self.vals != null) {
+        mem::freeptr[V](self.vals !);
+    };
+    if (self.states != null) {
+        mem::freeptr[u8](self.states !);
+    };
 };
 
 // Kept for callers written before Map.free() destroyed entries.
