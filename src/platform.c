@@ -40,8 +40,11 @@
 #include <sys/wait.h>
 #include <stdlib.h>
 #endif
-#ifdef __APPLE__
+#if defined(__APPLE__)
 #include <mach-o/dyld.h>
+#elif defined(__FreeBSD__) || defined(__DragonFly__) || defined(__NetBSD__)
+#include <sys/param.h>
+#include <sys/sysctl.h>
 #endif
 
 ssize_t zov_executable_path(char *buf, size_t cap)
@@ -59,6 +62,30 @@ ssize_t zov_executable_path(char *buf, size_t cap)
     if (_NSGetExecutablePath(buf, &size) != 0)
         return -1;
     return (ssize_t)strlen(buf);
+#elif defined(__FreeBSD__) || defined(__DragonFly__) || defined(__NetBSD__)
+    int mib[4];
+    size_t len = cap;
+    mib[0] = CTL_KERN;
+#if defined(__NetBSD__)
+    mib[1] = KERN_PROC_ARGS;
+    mib[2] = getpid();
+    mib[3] = KERN_PROC_PATHNAME;
+#else
+    mib[1] = KERN_PROC;
+    mib[2] = KERN_PROC_PATHNAME;
+    mib[3] = -1;
+#endif
+    if (sysctl(mib, 4, buf, &len, NULL, 0) != 0)
+        return -1;
+    if (len == 0 || len > cap)
+        return -1;
+    buf[len - 1] = '\0';
+    return (ssize_t)strlen(buf);
+#elif defined(__OpenBSD__)
+    ssize_t n = readlink("/proc/curproc/file", buf, cap - 1);
+    if (n >= 0)
+        buf[n] = '\0';
+    return n;
 #else
     ssize_t n = readlink("/proc/self/exe", buf, cap - 1);
     if (n >= 0)

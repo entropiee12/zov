@@ -46,6 +46,9 @@ ARCH_RAW="$(uname -m)"
 case "$OS_RAW" in
     Linux)  OS="linux" ;;
     Darwin) OS="macos" ;;
+    FreeBSD) OS="freebsd" ;;
+    NetBSD) OS="netbsd" ;;
+    OpenBSD) OS="openbsd" ;;
     MSYS*|MINGW*|CYGWIN*) OS="windows" ;;
     *)
         echo "error: unsupported operating system '$OS_RAW'" >&2
@@ -108,6 +111,12 @@ install_archive() {
     else
         url="${BASE_URL}/${archive}"
         echo "==> downloading ${archive} for ${TARGET}..."
+        if ! command -v curl >/dev/null 2>&1; then
+            echo "error: curl is required to download ${archive}." >&2
+            echo "       install curl first (e.g. 'pkg install curl' on FreeBSD," >&2
+            echo "       'pkg_add curl' on OpenBSD, or 'pkgin install curl' on NetBSD)" >&2
+            exit 1
+        fi
         curl -fsSL "$url" -o "${TMPDIR}/${archive}"
     fi
 
