@@ -263,12 +263,16 @@ jobs:
           sync: scp
           prepare: |
             pkg install -y bash git gmake coreutils curl
-            # The Makefile is GNU-make-only; the guest's `make` is bmake,
-            # which cannot parse it.  Point `make` at gmake so the build,
-            # `make dist`, and the test suite's internal make calls work.
-            ln -sf "$PREFIX/bin/gmake" /usr/local/bin/make
           run: |
             set -e
+            # The Makefile is GNU-make-only; the guest's base `make` is
+            # bmake, which cannot parse it, and FreeBSD's default PATH
+            # searches /usr/bin before /usr/local/bin.  Symlink gmake into
+            # /usr/local/bin and put that ahead of the base directories so
+            # the build, `make dist`, and the test suite's internal make
+            # calls all resolve to GNU make.
+            ln -sf /usr/local/bin/gmake /usr/local/bin/make
+            export PATH="/usr/local/bin:$PATH"
             # Ground truth for the cimport failure seen in the self-host
             # step: capture the FULL preprocessed view of stdlib.h exactly
             # as the compiler's cimport pipeline consumes it.  scp sync
