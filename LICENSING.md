@@ -5,6 +5,7 @@ This repository contains components with separate licenses. The license for a co
 | Component | License | Scope |
 | --- | --- | --- |
 | Compiler, integrated package manager, and native backend | GPL-3.0-only | First-party compiler and integrated package-manager files identified by GPL-3.0-only SPDX headers |
+| zovlint | GPL-3.0-only | Source, specification, and tests in `tools/zovlint/` |
 | Standard library, runtime, ABI support, generated support code, and examples | BSD-2-Clause | `lib/std/`, `runtime/`, and explicitly marked support-code/example files |
 | Documentation prose | CC-BY-4.0 | Documentation content in `docs/` |
 | TinyCC | Upstream terms | The `vendor/tinycc` submodule, including its COPYING, RELICENSING, and individual source notices |

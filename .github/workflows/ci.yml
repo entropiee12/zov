@@ -57,6 +57,12 @@ jobs:
       - name: Run standard test suite
         run: bash tests/run.sh
 
+      - name: Test zovlint package installation and diagnostics
+        run: |
+          prefix="$RUNNER_TEMP/zovlint-install"
+          ./zov pkg install ./tools/zovlint --prefix "$prefix"
+          python3 tools/zovlint/tests/smoke.py "$prefix/bin/zovlint"
+
       - name: Run sanitizer sweep (ASan / UBSan)
         run: ZOV_SANITIZE=1 bash tests/run.sh
 
