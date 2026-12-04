@@ -25,7 +25,7 @@ static int is_punct_ch(char c)
     return strchr(";*(),{}[].", c) != NULL;
 }
 
-static CTok tok_at(CTokList * t, size_t i)
+static CTok tok_at(CTokList *t, size_t i)
 {
     static const CTok eof_tok = { "", 0, 0 };
     return i < t->len ? t->items[i] : eof_tok;
@@ -196,7 +196,7 @@ static Type *c_struct_tag(const char *kw, const char *tag)
 static int is_qualifier(CTok *t)
 {
     static const char *q[] = {"const", "volatile", "restrict", "__restrict",
-                               "__restrict__", "__extension__", "register"};
+                              "__restrict__", "__extension__", "register"};
     for (size_t k = 0; k < sizeof(q) / sizeof(q[0]); k++)
         if (tok_is(t, q[k]))
             return 1;
@@ -204,7 +204,7 @@ static int is_qualifier(CTok *t)
 }
 
 /* Consume `__attribute__((...))` / `__asm__(...)` noise starting at i. */
-static size_t skip_gcc_noise(CTokList * t, size_t i)
+static size_t skip_gcc_noise(CTokList *t, size_t i)
 {
     for (;;) {
         CTok tok = tok_at(t, i);
@@ -405,7 +405,7 @@ static void header_add(CHeader *h, CMember m)
 }
 
 /* Try to interpret head[0..len) as a function prototype. */
-static void parse_prototype(CHeader *h, CTokList * t, size_t i, size_t end)
+static void parse_prototype(CHeader *h, CTokList *t, size_t i, size_t end)
 {
     CTok tok = tok_at(t, i);
     if (tok_is(&tok, "typedef"))
@@ -460,7 +460,7 @@ static void parse_prototype(CHeader *h, CTokList * t, size_t i, size_t end)
 
 /* Register a typedef alias: scalars map to primitives, the rest stay
  * opaque with verbatim C spelling. */
-static void parse_typedef(CHeader *h, CTokList * t, size_t i, size_t end)
+static void parse_typedef(CHeader *h, CTokList *t, size_t i, size_t end)
 {
     i++; /* 'typedef' */
     size_t j = i;
@@ -554,7 +554,7 @@ static void parse_define(CHeader *h, char *line)
 
 /* ---- tokenization + top-level scan ---- */
 
-static void tokenize(const char *text, CTokList * out)
+static void tokenize(const char *text, CTokList *out)
 {
     const char *p = text;
     while (*p) {
@@ -577,7 +577,7 @@ static void tokenize(const char *text, CTokList * out)
     }
 }
 
-static size_t skip_braces(CTokList * t, size_t i)
+static size_t skip_braces(CTokList *t, size_t i)
 {
     int depth = 0;
     do {

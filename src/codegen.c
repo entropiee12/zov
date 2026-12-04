@@ -523,7 +523,7 @@ static void append_fmt_str(Buf *b, const char *s, size_t len)
 static int ty_is_owned_string(Type *t)
 {
     return t && t->kind == TY_STRUCT && t->name
-        && zstr_eq(t->name, "String");
+           && zstr_eq(t->name, "String");
 }
 
 static int ty_is_stringish(Type *t)
@@ -601,17 +601,17 @@ static void emit_seg_param(CG *cg, Expr *e, int idx, Buf *sig, Buf *body)
         cg->needs_io = 1;
         buf_printf(sig, "%svoid *a%d", idx ? ", " : "", idx);
         buf_printf(body, "    char _spb%d[32];\n"
-                         "    zov_str _sz%d;\n"
-                         "    if (a%d == NULL) {\n"
-                         "        _sz%d.data = (const uint8_t *)\"null\";\n"
-                         "        _sz%d.len = 4u;\n"
-                         "    } else {\n"
-                         "        int _spl%d = snprintf(_spb%d, "
-                         "sizeof _spb%d, \"%%p\", a%d);\n"
-                         "        _sz%d.data = (const uint8_t *)_spb%d;\n"
-                         "        _sz%d.len = _spl%d < 0 ? 0u : "
-                         "(size_t)_spl%d;\n"
-                         "    }\n",
+                   "    zov_str _sz%d;\n"
+                   "    if (a%d == NULL) {\n"
+                   "        _sz%d.data = (const uint8_t *)\"null\";\n"
+                   "        _sz%d.len = 4u;\n"
+                   "    } else {\n"
+                   "        int _spl%d = snprintf(_spb%d, "
+                   "sizeof _spb%d, \"%%p\", a%d);\n"
+                   "        _sz%d.data = (const uint8_t *)_spb%d;\n"
+                   "        _sz%d.len = _spl%d < 0 ? 0u : "
+                   "(size_t)_spl%d;\n"
+                   "    }\n",
                    idx, idx, idx, idx, idx, idx, idx, idx, idx, idx, idx,
                    idx, idx, idx);
         return;
@@ -620,7 +620,7 @@ static void emit_seg_param(CG *cg, Expr *e, int idx, Buf *sig, Buf *body)
         cg->needs_io = 1;
         buf_printf(sig, "%s%s a%d", idx ? ", " : "", c_type(cg, t), idx);
         buf_printf(body, "    char _snb%d[128]; int _snl%d = snprintf("
-                         "_snb%d, sizeof _snb%d, ", idx, idx, idx, idx);
+                   "_snb%d, sizeof _snb%d, ", idx, idx, idx, idx);
         if (t->kind == TY_PTR)
             buf_printf(body, "\"%%p\", (void *)a%d);\n", idx);
         else if (ty_is_float(t->kind))
@@ -671,8 +671,8 @@ static void emit_str_value(CG *cg, Expr *e)
                helper);
     buf_puts(&cg->str_helpers, sig.len ? sig.data : "void");
     buf_puts(&cg->str_helpers, ")\n{\n"
-                              "    zov_type_String out;\n"
-                              "    zov_string_init(&out);\n");
+             "    zov_type_String out;\n"
+             "    zov_string_init(&out);\n");
     if (body.len)
         buf_puts(&cg->str_helpers, body.data);
     for (size_t i = 0; i < segs.len; i++)
@@ -2168,19 +2168,19 @@ static int emit_stmt_body(CG *cg, Stmt *s)
             buf_puts(cur, " = (");
             emit_expr(cg, s->u.foreach.iter, 0);
             buf_printf(cur, ");\nfor (size_t _i%d = 0; _i%d < %luu; "
-                             "_i%d++) {\n", id, id,
+                       "_i%d++) {\n", id, id,
                        (unsigned long)it->count, id);
         } else if (ty_is_owned_string(it)) {
             buf_puts(cur, "zov_str _zv_it = zov_string_view(");
             emit_expr(cg, s->u.foreach.iter, 0);
             buf_printf(cur, ");\nfor (size_t _i%d = 0; _i%d < "
-                             "(size_t)_zv_it.len; _i%d++) {\n", id, id, id);
+                       "(size_t)_zv_it.len; _i%d++) {\n", id, id, id);
         } else {
             emit_var(cur, cg, it, "_zv_it");
             buf_puts(cur, " = (");
             emit_expr(cg, s->u.foreach.iter, 0);
             buf_printf(cur, ");\nfor (size_t _i%d = 0; _i%d < "
-                             "(size_t)_zv_it.len; _i%d++) {\n",
+                       "(size_t)_zv_it.len; _i%d++) {\n",
                        id, id, id);
         }
         buf_puts(cur, "size_t zov_cont_guard = 0; (void)zov_cont_guard;\n");
@@ -2387,10 +2387,10 @@ static void emit_fn(CG *cg, Decl *d, int proto_only)
              mangle_fn(d->regname ? d->regname : d->u.fn.name));
     if (is_main)
         buf_puts(&*cg->cur, "(int argc, char **argv)\n{\n"
-                            "zov_rt_argc = argc; zov_rt_argv = argv;\n"
-                            /* read the captured args so compilers that warn
-                             * on set-but-unused statics stay quiet */
-                            "(void)zov_rt_argc; (void)zov_rt_argv;\n");
+                 "zov_rt_argc = argc; zov_rt_argv = argv;\n"
+                 /* read the captured args so compilers that warn
+                  * on set-but-unused statics stay quiet */
+                 "(void)zov_rt_argc; (void)zov_rt_argv;\n");
     else {
         buf_puts(&*cg->cur, "(");
         emit_params(cg, d);
@@ -2423,9 +2423,9 @@ static void emit_test_main(CG *cg, Program *prog)
     }
     cg->cur = &cg->body;
     buf_puts(&cg->body, "int main(int argc, char **argv)\n{\n"
-                        "zov_rt_argc = argc; zov_rt_argv = argv;\n"
-                        "(void)zov_rt_argc; (void)zov_rt_argv;\n"
-                        "int _zv_passed = 0;\n");
+             "zov_rt_argc = argc; zov_rt_argv = argv;\n"
+             "(void)zov_rt_argc; (void)zov_rt_argv;\n"
+             "int _zv_passed = 0;\n");
     n = 0;
     for (size_t i = 0; i < prog->decls.len; i++) {
         Decl *d = prog->decls.items[i];
@@ -3023,7 +3023,7 @@ char *codegen_generate_mode(Program *prog, int test_mode)
         if (!used)
             continue;
         buf_printf(&out, "static const char *zov_enum_%s_name("
-                         "%s v) { switch (v) { ",
+                   "%s v) { switch (v) { ",
                    d->u.type.name, mangle_type(d->u.type.name));
         for (size_t j = 0; j < d->u.type.variants.len; j++) {
             EnumVariant *v = &d->u.type.variants.items[j];
@@ -3185,7 +3185,7 @@ char *codegen_generate_mode(Program *prog, int test_mode)
     }
     if (cg->needs_env) {
         buf_puts(&out, "#include <stdio.h>\n#include <stdlib.h>\n"
-                       "#include <string.h>\n");
+                 "#include <string.h>\n");
         buf_puts(&out,
                  "static size_t zov_rt_args_count(void) { "
                  "return (size_t)zov_rt_argc; }\n"

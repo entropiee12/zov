@@ -1,0 +1,17 @@
+# Allocation failures are reported through the compiler's fatal-error paths.
+nullPointerOutOfMemory
+ctunullpointerOutOfMemory
+
+# Semantic analysis establishes these invariants before code generation.
+nullPointerRedundantCheck
+ctunullpointer:src/codegen.c:253
+
+# Fatal diagnostics do not return, so these values cannot be used uninitialized.
+nullPointer:src/sema.c:1223
+uninitvar:src/sema.c:1593
+uninitvar:src/sema.c:2230
+
+# This sentinel pointer is compared by identity, never dereferenced.
+intToPointerCast:src/sema.c:3484
+intToPointerCast:src/sema.c:3494
+intToPointerCast:src/sema.c:3506

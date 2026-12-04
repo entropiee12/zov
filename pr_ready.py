@@ -110,6 +110,13 @@ def check_local_paths():
     return not found
 
 
+def check_c_quality():
+    ok = run("sh", "tools/check-c-quality.sh")
+    if ok:
+        return True, "Uncrustify and Cppcheck passed."
+    return False, "Review the Uncrustify and Cppcheck diagnostics."
+
+
 def format_stdlib():
     suffix = ".exe" if os.name == "nt" else ""
     compiler = ROOT / f"zov{suffix}"
@@ -144,17 +151,18 @@ def format_stdlib():
         formatter = prefix / "bin" / f"zovfmt{suffix}"
         if not formatter.is_file():
             return False, "Package install did not produce zovfmt."
-        if not run(formatter, "lib/std"):
-            return False, "Formatting failed. Review the diagnostics and any changes to lib/std."
-        if not run(formatter, "--check", "lib/std"):
+        if not run(formatter, "lib/std", "tools/pkg/main.zov"):
+            return False, "Formatting failed. Review the diagnostics and any changes to lib/std and tools/pkg/main.zov."
+        if not run(formatter, "--check", "lib/std", "tools/pkg/main.zov"):
             return False, "Formatted output did not pass a second check."
-        return True, f"lib/std is formatted ({fields['commit'][:7]})."
+        return True, f"lib/std and tools/pkg/main.zov are formatted ({fields['commit'][:7]})."
 
 
 def run_checks(options, report):
     make_args = ["make"] + (["USE_LIBTCC=0"] if options.use_system_cc else [])
-    missing = [tool for tool in ("make", "cc", "bash", "git") if shutil.which(tool) is None]
-    if not report("Required tools", not missing, ", ".join(missing) if missing else "make, cc, bash, git"):
+    missing = [tool for tool in ("make", "cc", "bash", "git", "uncrustify", "cppcheck")
+               if shutil.which(tool) is None]
+    if not report("Required tools", not missing, ", ".join(missing) if missing else "make, cc, bash, git, uncrustify, cppcheck"):
         return
 
     if (ROOT / ".git").exists():
@@ -174,10 +182,12 @@ def run_checks(options, report):
 
     if not report("Build", run(*make_args, "all")):
         return
-    if not report("Standard library formatting", *format_stdlib()):
+    if not report("C quality", *check_c_quality()):
+        return
+    if not report("Zov formatting", *format_stdlib()):
         return
     # The initial build bootstraps the package manager. Rebuild against any
-    # newly formatted standard library modules before testing and packaging.
+    # newly formatted sources before testing and packaging.
     if not report("Build", run(*make_args, "all")):
         return
     report("Test suite", run("bash", "tests/run.sh"))
@@ -235,7 +245,7 @@ VERSION_COMMANDS = (("zov", "--version"), ("zovc", "--version"),
                     ("zov", "pkg", "version"), ("zovc", "pkg", "version"))
 CHECKS = (
     "Required tools", "Git whitespace", "Hardcoded paths", "Workspace hygiene",
-    "Build", "Standard library formatting", "Test suite", "ASan / UBSan", "Package", "Archive contents",
+    "Build", "C quality", "Zov formatting", "Test suite", "ASan / UBSan", "Package", "Archive contents",
     "Archive aliases", "Local installer", "Installed aliases",
     *(" ".join(command) for command in VERSION_COMMANDS),
 )

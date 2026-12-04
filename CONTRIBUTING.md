@@ -8,13 +8,18 @@ Run `make test`. Follow the CI workflow for sanitizer and packaging checks when 
 
 Before opening or updating a pull request, run `./pr_ready.py` from the repository root.
 The script requires GitHub access to fetch the formatter pinned in
-`tools/pr-ready/zov.toml`. It installs that package into a temporary directory
-and formats `lib/std` in place before testing. Review and stage any formatting
-changes before committing.
+`tools/pr-ready/zov.toml`, plus [Uncrustify](https://github.com/uncrustify/uncrustify)
+and [Cppcheck](https://cppcheck.sourceforge.io/) for the compiler C sources.
+It installs the pinned Zov formatter into a temporary directory, formats
+`lib/std` and `tools/pkg/main.zov` in place, runs `tools/check-c-quality.sh`
+for Uncrustify formatting and Cppcheck analysis, and then rebuilds and tests.
+Review and stage any formatting changes before committing.
 
-To format the standard library yourself, check out the pinned zovfmt revision,
-install it using `zov pkg install /path/to/zovfmt`, and run `zovfmt lib/std`
-from the compiler repository root.
+To format the Zov sources yourself, check out the pinned zovfmt revision,
+install it using `zov pkg install /path/to/zovfmt`, and run
+`zovfmt lib/std tools/pkg/main.zov` from the compiler repository root.
+For the C sources, run `sh tools/check-c-quality.sh`; this applies
+`uncrustify.cfg` and runs Cppcheck with `.cppcheck-suppressions`.
 
 ## Pull request standard
 

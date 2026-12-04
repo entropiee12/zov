@@ -980,7 +980,7 @@ static void bx_call(Borrow *b, Expr *e)
         }
     }
     /* print/println args are printable (hence Copy) per sema, so they
-     * can never move; inline consuming calls inside args still move */
+    * can never move; inline consuming calls inside args still move */
     Decl *callee_decl = callee->kind == EX_IDENT
                             ? find_fn_decl(b, callee->u.ident) : NULL;
     DA(TempLoan) temps = {0};
@@ -1124,7 +1124,7 @@ static void extract_call_roots(Borrow *b, Expr *call, CallRootList *roots)
             && call->type->kind != TY_SLICE
             && !type_contains_ref(call->type, 0)) {
             /* method returning an element copy (Vec[str].get): the copy
-             * inherits loans held by the receiver, not a borrow of it */
+            * inherits loans held by the receiver, not a borrow of it */
             const char *recv = resolve_root(b, arg->u.unary.e);
             for (size_t k = 0; recv && k < b->loans.len; k++)
                 if (b->loans.items[k].active
@@ -1537,9 +1537,9 @@ static void bx_expr(Borrow *b, Expr *e)
             stringish = (lt && (lt->kind == TY_STR
                                 || (lt->kind == TY_STRUCT && lt->name
                                     && zstr_eq(lt->name, "String"))))
-                     || (rt && (rt->kind == TY_STR
-                                || (rt->kind == TY_STRUCT && rt->name
-                                    && zstr_eq(rt->name, "String"))));
+                        || (rt && (rt->kind == TY_STR
+                                   || (rt->kind == TY_STRUCT && rt->name
+                                       && zstr_eq(rt->name, "String"))));
         }
         int prev = b->read_only;
         if (stringish)

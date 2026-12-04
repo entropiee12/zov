@@ -14,6 +14,29 @@ permissions:
   contents: write
 
 jobs:
+  quality:
+    name: Code quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build and analysis tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang uncrustify cppcheck python3
+
+      - name: Build unified Zov toolchain
+        run: make
+
+      - name: Check C formatting and static analysis
+        run: sh tools/check-c-quality.sh
+
+      - name: Check Zov formatting
+        run: python3 tools/check-zov-format.py
+
   test-linux:
     name: Test (Linux x86_64)
     runs-on: ubuntu-latest
@@ -267,7 +290,7 @@ jobs:
 
   publish-ci-release:
     name: Publish CI Release
-    needs: [test-linux, test-macos, test-linux-arm64, test-macos-x86_64, test-windows]
+    needs: [quality, test-linux, test-macos, test-linux-arm64, test-macos-x86_64, test-windows]
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     concurrency:
