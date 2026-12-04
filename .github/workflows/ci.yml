@@ -263,6 +263,10 @@ jobs:
           sync: scp
           prepare: |
             pkg install -y bash git gmake coreutils curl
+            # The Makefile is GNU-make-only; the guest's `make` is bmake,
+            # which cannot parse it.  Point `make` at gmake so the build,
+            # `make dist`, and the test suite's internal make calls work.
+            ln -sf "$PREFIX/bin/gmake" /usr/local/bin/make
           run: |
             set -e
             # Ground truth for the cimport failure seen in the self-host
@@ -285,7 +289,7 @@ jobs:
         with:
           name: freebsd-stdlib-preprocessed
           path: stdlib.preprocessed.c
-          if-no-files-found: warn
+          if-no-files-found: ignore
 
   publish-ci-release:
     name: Publish CI Release
