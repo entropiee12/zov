@@ -251,7 +251,9 @@ jobs:
         uses: vmactions/freebsd-vm@v1
         with:
           usesh: true
-          copyback: false
+          # scp sync copies the workspace to the guest without write-through,
+          # so enable copyback to bring the cimport diagnostic dump home.
+          copyback: true
           # The FreeBSD 15.1 image has no working guest rsync when the
           # workspace sync starts (it dies with "unexpected end of file"
           # instantly), and prepare runs only after the sync.  scp sync
@@ -271,7 +273,7 @@ jobs:
             printf '#include <stdlib.h>\n' | cc -E -P -dD -x c - \
               > stdlib.preprocessed.c
             wc -c stdlib.preprocessed.c
-            grep -c 'abort' stdlib.preprocessed.c || true
+            grep -n -B 2 -A 2 'abort' stdlib.preprocessed.c | head -40 || true
             gmake CC=cc
             bash tests/run.sh
             gmake dist TARGET=freebsd-x86_64
@@ -284,9 +286,6 @@ jobs:
           name: freebsd-stdlib-preprocessed
           path: stdlib.preprocessed.c
           if-no-files-found: warn
-            bash tests/run.sh
-            gmake dist TARGET=freebsd-x86_64
-            sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-check
 
   publish-ci-release:
     name: Publish CI Release
