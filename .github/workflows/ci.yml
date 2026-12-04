@@ -287,7 +287,7 @@ jobs:
 
   publish-ci-release:
     name: Publish CI Release
-    needs: [quality, test-linux, test-macos, test-linux-arm64, test-macos-x86_64, test-windows]
+    needs: [quality, test-linux, test-macos, test-linux-arm64, test-macos-x86_64, test-windows, test-freebsd]
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     concurrency:
