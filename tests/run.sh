@@ -2177,6 +2177,11 @@ done
 
 run_frontend_api
 run_native_ir
+if sh "$ROOT/tests/native_x86.sh" "$ROOT" "$TMP"; then
+    pass "native x86 scalar emission"
+else
+    fail "native x86 scalar emission"
+fi
 run_cleanup_provenance
 run_optional_cleanup
 run_check

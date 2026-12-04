@@ -51,6 +51,8 @@ typedef struct {
     size_t parameter_count;
     const NirBlock *blocks;
     size_t block_count;
+    const char *name; /* Optional for synthetic IR. */
+    bool exported;   /* Source visibility. The driver identifies main by name. */
 } NirFunction;
 
 /* All functions take i32 parameters and return i32 in this subset. */
