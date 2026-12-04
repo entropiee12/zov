@@ -273,27 +273,17 @@ jobs:
             # calls all resolve to GNU make.
             ln -sf /usr/local/bin/gmake /usr/local/bin/make
             export PATH="/usr/local/bin:$PATH"
-            # Ground truth for the cimport failure seen in the self-host
-            # step: capture the FULL preprocessed view of stdlib.h exactly
-            # as the compiler's cimport pipeline consumes it.  scp sync
-            # does not write through, but copyback brings the file home
-            # after the VM step, so the artifact upload below still runs.
-            printf '#include <stdlib.h>\n' | cc -E -P -dD -x c - \
-              > stdlib.preprocessed.c
-            wc -c stdlib.preprocessed.c
-            grep -n -B 2 -A 2 'abort' stdlib.preprocessed.c | head -40 || true
             gmake CC=cc
             bash tests/run.sh
             gmake dist TARGET=freebsd-x86_64
             sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-check
 
-      - name: Upload cimport diagnostic dump
-        if: always()
+      - name: Upload FreeBSD dist artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: freebsd-stdlib-preprocessed
-          path: stdlib.preprocessed.c
-          if-no-files-found: ignore
+          name: dist-freebsd-x86_64
+          path: dist/*
+          if-no-files-found: error
 
   publish-ci-release:
     name: Publish CI Release
