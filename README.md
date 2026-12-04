@@ -36,6 +36,7 @@ zov hello.zov -o hello
 ## Resources
 
 - [Documentation](https://entropiee12.github.io/zov-docs/) — installation, language guide, toolchain, packages, and production-readiness status
+- [zovlint](tools/zovlint/SPEC.md) — source linter, installation, and diagnostic format
 - [Language server](https://github.com/entropiee12/zov-lsp)
 - [Editor extensions](https://github.com/entropiee12/zov-extensions) — VS Code, Zed, and IntelliJ
 - [Releases](https://github.com/entropiee12/zov/releases)

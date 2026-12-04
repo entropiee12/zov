@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: GPL-3.0-only
+use std::env as env;
+use std::fs as fs;
+use std::io as io;
+use std::str as text;
+use std::strsplit as split;
+use std::vec as vec;
+use <stdio.h> as c;
+
+type Settings = struct {
+    levels: [4]u8,
+    json: bool,
+    seen: [4]bool,
+};
+
+type Report = struct {
+    errors: bool,
+};
+
+fn error[T](message: T) void = {
+    let output = "" + message;
+    let view: str = output.view();
+    c::fwrite(view.data as *void, 1usize, view.len, c::stderr);
+    output.free();
+    c::fputc(10, c::stderr);
+};
+
+fn rule_id(rule: usize) str = {
+    if (rule == 0usize) { return "ZL001"; };
+    if (rule == 1usize) { return "ZL002"; };
+    if (rule == 2usize) { return "ZL003"; };
+    return "ZL004";
+};
+
+fn rule_message(rule: usize) str = {
+    if (rule == 0usize) { return "Use spaces for indentation."; };
+    if (rule == 1usize) { return "Remove trailing horizontal whitespace."; };
+    if (rule == 2usize) { return "End the file with a newline."; };
+    return "Add a space before the control-flow parenthesis.";
+};
+
+fn json_string(value: str) void = {
+    let hex: str = "0123456789abcdef";
+    io::print("\"");
+    for (let i in 0..value.len) {
+        let ch = value.data[i];
+        if (ch == 34u8 || ch == 92u8) {
+            io::print("\\");
+            io::print(value[i..i + 1usize]);
+        } else if (ch < 32u8) {
+            let hi = (ch / 16u8) as usize;
+            let lo = (ch % 16u8) as usize;
+            io::print("\\u00");
+            io::print(hex[hi..hi + 1usize]);
+            io::print(hex[lo..lo + 1usize]);
+        } else {
+            io::print(value[i..i + 1usize]);
+        };
+    };
+    io::print("\"");
+};
+
+fn emit(settings: &Settings, report: &mut Report, path: str, rule: usize,
+        line: usize, column: usize, offset: usize, end: usize) void = {
+    let level = settings.levels[rule];
+    if (level == 0u8) { return; };
+    let mut severity: str = "warning";
+    if (level == 2u8) {
+        severity = "error";
+        report.errors = true;
+    };
+    let id = rule_id(rule);
+    let message = rule_message(rule);
+    if (settings.json) {
+        io::print("\{\"version\":1,\"path\":");
+        json_string(path);
+        io::print(",\"id\":");
+        json_string(id);
+        io::print(",\"severity\":");
+        json_string(severity);
+        io::print(",\"message\":");
+        json_string(message);
+        io::println(",\"line\":{line},\"column\":{column},\"start\":{offset},\"end\":{end}}");
+    } else {
+        io::println("{path}:{line}:{column}: {severity} [{id}] {message}");
+    };
+};
+
+fn horizontal(ch: u8) bool = {
+    return ch == 32u8 || ch == 9u8;
+};
+
+fn word(ch: u8) bool = {
+    return ch == 95u8 || (ch >= 65u8 && ch <= 90u8) ||
+           (ch >= 97u8 && ch <= 122u8) || (ch >= 48u8 && ch <= 57u8);
+};
+
+fn lint_lines(source: str, path: str, settings: &Settings, report: &mut Report) void = {
+    let mut line = 1usize;
+    let mut start = 0usize;
+    while (start < source.len) {
+        let mut next = start;
+        while (next < source.len && source.data[next] != 10u8) { next += 1usize; };
+        let mut end = next;
+        if (next < source.len && end > start && source.data[end - 1usize] == 13u8) {
+            end -= 1usize;
+        };
+        let mut i = start;
+        while (i < end && horizontal(source.data[i])) {
+            if (source.data[i] == 9u8) {
+                emit(settings, report, path, 0usize, line, i - start + 1usize, i, i + 1usize);
+                break;
+            };
+            i += 1usize;
+        };
+        i = end;
+        while (i > start && horizontal(source.data[i - 1usize])) { i -= 1usize; };
+        if (i < end) {
+            emit(settings, report, path, 1usize, line, i - start + 1usize, i, end);
+        };
+        if (next == source.len) {
+            emit(settings, report, path, 2usize, line, next - start + 1usize, next, next);
+            break;
+        };
+        start = next + 1usize;
+        line += 1usize;
+    };
+};
+
+fn lint_tokens(source: str, path: str, settings: &Settings, report: &mut Report) void = {
+    let mut i = 0usize;
+    let mut line = 1usize;
+    let mut line_start = 0usize;
+    let mut quote = 0u8;
+    let mut comment = 0u8;
+    let mut header = false;
+    let mut after_use = false;
+    while (i < source.len) {
+        let ch = source.data[i];
+        let mut next = 0u8;
+        if (i + 1usize < source.len) { next = source.data[i + 1usize]; };
+        if (ch == 10u8) {
+            line += 1usize;
+            line_start = i + 1usize;
+            if (comment == 1u8) { comment = 0u8; };
+        };
+        if (comment == 2u8) {
+            if (ch == 42u8 && next == 47u8) { comment = 0u8; i += 1usize; };
+        } else if (comment == 1u8) {
+        } else if (quote != 0u8) {
+            if (ch == quote) { quote = 0u8; }
+            else if (ch == 92u8 && next != 10u8 && i + 1usize < source.len) { i += 1usize; };
+        } else if (header) {
+            if (ch == 62u8) { header = false; };
+        } else if (ch == 47u8 && next == 47u8) {
+            comment = 1u8;
+            i += 1usize;
+        } else if (ch == 47u8 && next == 42u8) {
+            comment = 2u8;
+            i += 1usize;
+        } else if (ch == 34u8 || ch == 39u8) {
+            quote = ch;
+            after_use = false;
+        } else if (ch == 60u8 && after_use) {
+            header = true;
+            after_use = false;
+        } else if (word(ch)) {
+            let start = i;
+            i += 1usize;
+            while (i < source.len && word(source.data[i])) { i += 1usize; };
+            let token = source[start..i];
+            after_use = token == "use";
+            if (i < source.len && source.data[i] == 40u8) {
+                if (token == "if" || token == "while" || token == "for" || token == "match") {
+                    emit(settings, report, path, 3usize, line, i - line_start + 1usize, i, i);
+                };
+            };
+            continue;
+        } else if (!horizontal(ch) && ch != 10u8 && ch != 13u8) {
+            after_use = false;
+        };
+        i += 1usize;
+    };
+};
+
+fn set_level(entry: str, settings: &mut Settings) bool = {
+    let pair = split::splitbyte(entry, 61u8);
+    defer pair.free();
+    if (pair.length != 2usize) { return false; };
+    let id = text::trim(pair.get(0usize));
+    let value = text::trim(pair.get(1usize));
+    let mut level = 0u8;
+    if (value == "warning") { level = 1u8; }
+    else if (value == "error") { level = 2u8; }
+    else if (value != "off") { return false; };
+    for (let rule in 0..4usize) {
+        if (rule_id(rule) == id) {
+            if (settings.seen[rule]) { return false; };
+            settings.levels[rule] = level;
+            settings.seen[rule] = true;
+            return true;
+        };
+    };
+    return false;
+};
+
+fn load_settings(path: str, settings: &mut Settings) bool = {
+    let input = match (fs::readstr(path)) {
+        case let s: String => s,
+        case _ => { error("zovlint: cannot read config {path}"); return false; },
+    };
+    defer input.free();
+    let lines = split::lines(input.view());
+    defer lines.free();
+    for (let i in 0..lines.length) {
+        let line = text::trim(lines.get(i));
+        if (line.len == 0usize) { continue; };
+        if (line.data[0usize] == 35u8) { continue; };
+        if (!set_level(line, settings)) {
+            let number = i + 1usize;
+            error("{path}:{number}: expected a unique rule ID with off, warning, or error");
+            return false;
+        };
+    };
+    return true;
+};
+
+export fn main() i32 = {
+    let mut settings: Settings;
+    settings.json = false;
+    for (let rule in 0..4usize) {
+        settings.levels[rule] = 1u8;
+        settings.seen[rule] = false;
+    };
+    let mut paths = vec::new[str]();
+    defer paths.free();
+    let mut config: str = "";
+    let mut literal = false;
+    let mut i = 1usize;
+    while (i < env::argscount()) {
+        let arg = env::argat(i);
+        if (literal) { paths.push(arg); }
+        else if (arg == "--") { literal = true; }
+        else if (arg == "--json") { settings.json = true; }
+        else if (arg == "--help" || arg == "-h") {
+            io::println("Usage: zovlint [--json] [--config PATH] FILE ...");
+            return 0;
+        } else if (arg == "--version") {
+            io::println("zovlint 0.1.0");
+            return 0;
+        } else if (arg == "--config") {
+            i += 1usize;
+            if (i >= env::argscount()) { error("zovlint: --config needs a path"); return 2; };
+            config = env::argat(i);
+        } else if (text::startswith(arg, "-")) {
+            error("zovlint: unknown option {arg}");
+            return 2;
+        } else {
+            paths.push(arg);
+        };
+        i += 1usize;
+    };
+    if (paths.length == 0usize) { error("zovlint: provide at least one file"); return 2; };
+    if (config != "" && !load_settings(config, &mut settings)) { return 2; };
+    let mut report = Report{ errors = false };
+    let mut failed = false;
+    for (let index in 0..paths.length) {
+        let path = paths.get(index);
+        if (fs::isdir(path)) {
+            error("zovlint: expected a source file: {path}");
+            failed = true;
+            continue;
+        };
+        let result = fs::readstr(path);
+        match (result) {
+            case let source: String => {
+                lint_lines(source.view(), path, &settings, &mut report);
+                lint_tokens(source.view(), path, &settings, &mut report);
+                source.free();
+            },
+            case _ => {
+                error("zovlint: cannot read {path}");
+                failed = true;
+            },
+        };
+    };
+    if (failed) { return 2; };
+    if (report.errors) { return 1; };
+    return 0;
+};
