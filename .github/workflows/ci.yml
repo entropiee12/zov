@@ -11,16 +11,25 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   quality:
     name: Code quality
     runs-on: ubuntu-latest
+    outputs:
+      patch: ${{ steps.patch.outputs.changed }}
+    env:
+      AUTO_FORMAT: ${{ github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref != github.event.repository.default_branch &&
+        github.head_ref != 'master' && github.head_ref != 'main' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ env.AUTO_FORMAT == 'true' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
           submodules: recursive
 
       - name: Install build and analysis tools
@@ -31,11 +40,85 @@ jobs:
       - name: Build unified Zov toolchain
         run: make
 
-      - name: Check C formatting and static analysis
+      - name: Format C sources
+        run: |
+          uncrustify -c uncrustify.cfg --no-backup src/*.c include/*.h
+          uncrustify -c uncrustify.cfg --check src/*.c include/*.h
+
+      - name: Format Zov sources
+        run: python3 tools/check-zov-format.py
+
+      - name: Collect formatting edits
+        id: patch
+        run: |
+          git diff --binary --no-ext-diff -- ':(glob)src/*.c' ':(glob)include/*.h' \
+            ':(glob)lib/std/**/*.zov' tools/pkg/main.zov > "$RUNNER_TEMP/formatting.patch"
+          if [ -s "$RUNNER_TEMP/formatting.patch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload formatting patch
+        if: env.AUTO_FORMAT == 'true' && steps.patch.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: formatting-patch
+          path: ${{ runner.temp }}/formatting.patch
+          if-no-files-found: error
+
+      - name: Run Cppcheck
         run: sh tools/check-c-quality.sh
 
-      - name: Check Zov formatting
-        run: python3 tools/check-zov-format.py
+      - name: Require clean formatting on branches CI cannot update
+        if: ${{ !cancelled() && env.AUTO_FORMAT != 'true' && steps.patch.outputs.changed == 'true' }}
+        run: |
+          cat "$RUNNER_TEMP/formatting.patch"
+          echo "::error::Source formatting changes are required."
+          exit 1
+
+  commit-formatting:
+    name: Commit formatting edits
+    needs: quality
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref != github.event.repository.default_branch &&
+      github.head_ref != 'master' && github.head_ref != 'main' &&
+      needs.quality.outputs.patch == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: formatting-patch
+          path: ${{ runner.temp }}/formatting
+
+      - name: Push the formatter changes and start CI on the new commit
+        shell: bash
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          remote_head=$(git ls-remote origin "refs/heads/$HEAD_REF" | cut -f1)
+          if [ "$remote_head" != "$HEAD_SHA" ]; then
+            echo "The PR branch moved. Its newer run will format it."
+            exit 0
+          fi
+          git apply --index --include='src/*.c' --include='include/*.h' \
+            --include='lib/std/*.zov' --include='tools/pkg/main.zov' \
+            "$RUNNER_TEMP/formatting/formatting.patch"
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'Apply Uncrustify and zovfmt formatting'
+          git push origin "HEAD:refs/heads/$HEAD_REF"
+          gh workflow run ci.yml --ref "$HEAD_REF"
 
   test-linux:
     name: Test (Linux x86_64)
@@ -288,6 +371,8 @@ jobs:
 
   publish-ci-release:
     name: Publish CI Release
+    permissions:
+      contents: write
     needs: [quality, test-linux, test-macos, test-linux-arm64, test-macos-x86_64, test-windows, test-freebsd]
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
