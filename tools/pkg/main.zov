@@ -1038,7 +1038,7 @@ export fn main() i32 = {
         zargs.free();
         return rc;
     };
-    io::println(  "zov pkg: unknown command '" + sub + "'");
+    io::println("zov pkg: unknown command '" + sub + "'");
     all_deps.free();
     return 1;
 };
