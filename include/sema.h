@@ -8,6 +8,6 @@
 #include "ast.h"
 
 /* test_mode: relax the main() requirement for test-only compilations */
-void sema_check(Program *prog, int test_mode);
+void sema_check(Program *prog, int allow_missing_main);
 
 #endif /* ZOV_SEMA_H */

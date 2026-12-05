@@ -1541,6 +1541,10 @@ static Type *check_call_ns(Sema *se, Expr *e, Expr *callee)
                          type_spelling(at));
         }
     }
+    e->ffi_params = (const Type **)fn->params.items;
+    e->ffi_param_count = fn->params.len;
+    e->ffi_variadic = fn->variadic;
+    e->ffi_call = 1;
     e->type = fn->ret; /* callers read e->type for concat/arg typing */
     return fn->ret;
 }
@@ -3444,7 +3448,7 @@ static void push_module_scope(Sema *se, const char *modname)
     se->scope->parent = saved;
 }
 
-void sema_check(Program *prog, int test_mode)
+void sema_check(Program *prog, int allow_missing_main)
 {
     Sema *se = zalloc(sizeof(Sema));
     se->prog = prog;
@@ -3457,7 +3461,7 @@ void sema_check(Program *prog, int test_mode)
     se->curmod = NULL;
     check_all_type_cycles(se);
     /* freestanding kernels may use kmain or no entry at all */
-    if (!se->has_main && !test_mode && !prog->freestanding)
+    if (!se->has_main && !allow_missing_main && !prog->freestanding)
         diag_fatal_global(E0411, "no 'fn main' found in program");
     /* is_move fixpoint: a struct is linear if it is a resource or has a
      * linear field; iterate until the mark stops propagating */

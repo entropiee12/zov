@@ -13,6 +13,7 @@
 #include "borrow.h"
 #include "codegen.h"
 #include "platform.h"
+#include "native_elf.h"
 
 #ifndef _WIN32
 #include <sys/wait.h>
@@ -397,6 +398,8 @@ static void usage(const char *prog)
     fprintf(stderr,
             "usage: %s [options] file.zov\n"
             "options:\n"
+            "  --backend=native  experimental Linux x86-64 backend\n"
+            "  --emit-obj   write an ELF object with the native backend\n"
             "  --emit-c     print generated ISO C99 to stdout\n"
             "  --check      run the frontend only, exit 0/1 with "
             "diagnostics\n"
@@ -437,6 +440,7 @@ int main(int argc, char **argv)
     const char *file = NULL;
     const char *out = ZOV_DEFAULT_OUT;
     int emit_c = 0;
+    bool native = false, object_only = false, explicit_output = false;
     int force_cc = 0;
     int test_mode = 0;
     int check_only = 0;
@@ -685,6 +689,12 @@ int main(int argc, char **argv)
     for (int i = file ? 2 : 1; i < argc; i++) {
         if (strcmp(argv[i], "--emit-c") == 0) {
             emit_c = 1;
+        } else if (strcmp(argv[i], "--backend=native") == 0) {
+            native = true;
+        } else if (strcmp(argv[i], "--backend=c99") == 0) {
+            native = false;
+        } else if (strcmp(argv[i], "--emit-obj") == 0) {
+            object_only = true;
         } else if (strcmp(argv[i], "--test") == 0) {
             test_mode = 1;
         } else if (strcmp(argv[i], "--check") == 0) {
@@ -714,6 +724,7 @@ int main(int argc, char **argv)
                 return 1;
             }
             out = argv[i];
+            explicit_output = true;
         } else if (strcmp(argv[i], "-h") == 0
                    || strcmp(argv[i], "--help") == 0) {
             usage(argv[0]);
@@ -738,6 +749,21 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    const char *native_error = NULL;
+    if (object_only && !native)
+        native_error = "--emit-obj requires --backend=native";
+    else if (native && (emit_c || test_mode || check_only || freestanding))
+        native_error = "--backend=native requires hosted single-file compilation";
+    else if (native && !native_elf_supported())
+        native_error = "--backend=native requires Linux x86-64";
+    if (native_error) {
+        fprintf(stderr, "zovc: %s\n", native_error);
+        free(cli_pkgs.items);
+        return 1;
+    }
+    if (object_only && !explicit_output)
+        out = "a.o";
+
     check_edition(cli_edition);
 
     char *src = read_file(file);
@@ -753,13 +779,20 @@ int main(int argc, char **argv)
         da_push(&fake_pkg.deps, d);
     }
     modules_load(&prog, file, &fake_pkg);
-    sema_check(&prog, test_mode);
+    sema_check(&prog, test_mode || object_only);
     borrow_check(&prog);
     if (check_only) {
         free(src);
         pkg_free(&fake_pkg);
         free(cli_pkgs.items);
         return 0;
+    }
+    if (native) {
+        int rc = native_elf_compile(&prog, out, object_only);
+        free(src);
+        pkg_free(&fake_pkg);
+        free(cli_pkgs.items);
+        return rc;
     }
     char std_include[1024];
     char *incdirs[1];

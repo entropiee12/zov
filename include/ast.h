@@ -159,6 +159,10 @@ typedef struct Expr {
     const struct Stmt *cleanup_consumed;
     const struct Stmt *cleanup_reinitialized;
     int builtin_drop;      /* EX_CALL to std::mem::drop: explicit destruction */
+    const Type **ffi_params; /* Imported C function signature, when applicable. */
+    size_t ffi_param_count;
+    int ffi_variadic;
+    int ffi_call;
 } Expr;
 
 Expr *expr_new(ExprKind kind, Span span);
