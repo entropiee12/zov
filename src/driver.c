@@ -64,9 +64,9 @@ static int compile_via_cc_ex(const char *c_src, const char *out_path,
     const char *cc_mode = release
                               ? " -x c -std=c99 -O3 -DNDEBUG"
                               : " -x c -std=c99 -O0 -g"
-                                " -Wno-unused-variable"
-                                " -Wno-unused-function"
-                                " -Wno-unused-but-set-variable";
+                          " -Wno-unused-variable"
+                          " -Wno-unused-function"
+                          " -Wno-unused-but-set-variable";
     size_t off = (size_t)snprintf(cmd, sizeof(cmd), "%s%s", zov_cc(),
                                   cc_mode);
     for (size_t i = 0; i < ninclude && off < sizeof(cmd) - 256; i++)
@@ -305,9 +305,9 @@ static int cc_via_tcc(int argc, char **argv)
             }
         } else if (strncmp(a, "-l", 2) == 0) {
             if (a[2]) {
-                if (nlibs < 64) libs[nlibs++] = a + 2;
+                if (nlibs < 64)libs[nlibs++] = a + 2;
             } else if (i + 1 < argc) {
-                if (nlibs < 64) libs[nlibs++] = argv[++i];
+                if (nlibs < 64)libs[nlibs++] = argv[++i];
             }
         } else if (a[0] == '-') {
             // optimization, warning, and debug flags are accepted silently

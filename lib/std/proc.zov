@@ -21,7 +21,6 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-
 // Hosted process execution through the platform compatibility layer.
 use <zov_compat.h> as pw;
 
@@ -29,7 +28,7 @@ use std::mem as mem;
 
 export type ProcError = !i32;
 
-fn dupz(s: str) *u8 = {
+fn dupz(s: str)*u8 = {
     let p: *u8 = mem::alloc[u8](s.len + 1usize);
     let mut i: usize = 0usize;
     while (i < s.len) {
@@ -45,7 +44,7 @@ fn dupz(s: str) *u8 = {
 // ProcError.  All temporary argv buffers are freed before returning.
 export fn run(prog: str, args: []str) (i32 | ProcError) = {
     let argc: usize = args.len;
-    let argv: * *i8 = mem::alloc[*i8](argc + 2usize);
+    let argv: **i8 = mem::alloc[*i8](argc + 2usize);
     let p0: *u8 = dupz(prog);
     argv[0usize] = p0 as *i8;
     let mut i: usize = 0usize;
@@ -55,16 +54,13 @@ export fn run(prog: str, args: []str) (i32 | ProcError) = {
         i += 1usize;
     };
     argv[argc + 1usize] = (0i64 as *i8);
-
     let got: i32 = pw::zov_proc_run(argv[0usize] as *void, argv as *void);
-
     let mut k: usize = 0usize;
     while (k < argc + 1usize) {
         mem::freeptr[u8](argv[k] as *u8);
         k += 1usize;
     };
     mem::freeptr[*i8](argv);
-
     if (got < 0) {
         return 2;
     };

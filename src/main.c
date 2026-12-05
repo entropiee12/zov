@@ -47,7 +47,7 @@ static int dispatch_pkg(int argc, char **argv)
         ssize_t n = zov_executable_path(self, sizeof(self));
         if (n > 0)
             exe = self;
-        if (zov_realpath(exe, resolved)) exe = resolved;
+        if (zov_realpath(exe, resolved))exe = resolved;
         zov_setenv("ZOVC", exe);
     }
     return (int)zov_pkg_main(argc, argv);
@@ -63,21 +63,26 @@ static char *read_file(const char *path)
     }
     if (fseek(f, 0, SEEK_END) != 0) {
         failure("cannot seek '%s'", path);
+        fclose(f);
         return NULL;
     }
     long n = ftell(f);
     if (n < 0) {
         failure("cannot stat '%s'", path);
+        fclose(f);
         return NULL;
     }
     rewind(f);
     char *buf = malloc((size_t)n + 1);
     if (!buf) {
         failure("out of memory");
+        fclose(f);
         return NULL;
     }
     if (fread(buf, 1, (size_t)n, f) != (size_t)n) {
         failure("short read on '%s'", path);
+        free(buf);
+        fclose(f);
         return NULL;
     }
     buf[n] = '\0';
@@ -118,7 +123,7 @@ static int parse_cli_pkg(const char *arg, CliPkg *out)
 static void parse_ver(const char *s, int *maj, int *min, int *pat)
 {
     *maj = *min = *pat = 0;
-    if (!s) return;
+    if (!s)return;
     *maj = atoi(s);
     const char *d1 = strchr(s, '.');
     if (d1) {
@@ -135,8 +140,8 @@ static int semver_ge(const char *cur, const char *req)
     int rmaj, rmin, rpat;
     parse_ver(cur, &cmaj, &cmin, &cpat);
     parse_ver(req, &rmaj, &rmin, &rpat);
-    if (cmaj != rmaj) return cmaj > rmaj;
-    if (cmin != rmin) return cmin > rmin;
+    if (cmaj != rmaj)return cmaj > rmaj;
+    if (cmin != rmin)return cmin > rmin;
     return cpat >= rpat;
 }
 
@@ -270,8 +275,8 @@ static int cmd_project(const char *dir, int release, int test_mode,
     if (pkg.min_zovc[0]) {
         if (!semver_ge("0.10.0", pkg.min_zovc)) {
             fprintf(stderr, "zovc: manifest error: package requires zovc >= %s, "
-                            "but active compiler is 0.10.0; please update zovc or "
-                            "run 'zov pkg toolchain'\n", pkg.min_zovc);
+                    "but active compiler is 0.10.0; please update zovc or "
+                    "run 'zov pkg toolchain'\n", pkg.min_zovc);
             pkg_free(&pkg);
             return 1;
         }
@@ -307,8 +312,8 @@ static int cmd_project(const char *dir, int release, int test_mode,
                 continue;
             }
             fprintf(stderr, "zovc: error: dependency '%s' requires network access. "
-                            "Run 'zov pkg fetch' or 'zov pkg build' to fetch dependencies, "
-                            "or map locally with --pkg\n", d->name);
+                    "Run 'zov pkg fetch' or 'zov pkg build' to fetch dependencies, "
+                    "or map locally with --pkg\n", d->name);
             pkg_free(&pkg);
             return 1;
         }
@@ -668,7 +673,7 @@ int main(int argc, char **argv)
     }
 
     if (argc >= 2 && (strcmp(argv[1], "--version") == 0
-                       || strcmp(argv[1], "-V") == 0)) {
+                      || strcmp(argv[1], "-V") == 0)) {
 #ifndef ZOV_BOOTSTRAP
         printf("%s 0.10.0\n", strcmp(base, "zovc") == 0 ? "zovc" : "zov");
 #else

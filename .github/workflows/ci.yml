@@ -11,9 +11,188 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  quality:
+    name: Code quality
+    runs-on: ubuntu-latest
+    outputs:
+      patch: ${{ steps.patch.outputs.changed }}
+    env:
+      AUTO_FORMAT: ${{ github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref != github.event.repository.default_branch &&
+        github.head_ref != 'master' && github.head_ref != 'main' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.AUTO_FORMAT == 'true' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install build and analysis tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang uncrustify cppcheck python3
+
+      - name: Build unified Zov toolchain
+        run: make
+
+      - name: Format C sources
+        id: uncrustify
+        shell: bash
+        continue-on-error: true
+        run: |
+          (uncrustify -c uncrustify.cfg --no-backup src/*.c include/*.h &&
+            uncrustify -c uncrustify.cfg --check src/*.c include/*.h) 2>&1 \
+            | tee "$RUNNER_TEMP/uncrustify.log"
+
+      - name: Format Zov sources
+        id: zovfmt
+        shell: bash
+        continue-on-error: true
+        run: python3 tools/check-zov-format.py 2>&1 | tee "$RUNNER_TEMP/zovfmt.log"
+
+      - name: Collect formatting edits
+        id: patch
+        if: steps.uncrustify.outcome == 'success' && steps.zovfmt.outcome == 'success'
+        run: |
+          git diff --binary --no-ext-diff -- ':(glob)src/*.c' ':(glob)include/*.h' \
+            ':(glob)lib/std/**/*.zov' tools/pkg/main.zov > "$RUNNER_TEMP/formatting.patch"
+          if [ -s "$RUNNER_TEMP/formatting.patch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload formatting patch
+        if: env.AUTO_FORMAT == 'true' && steps.patch.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: formatting-patch
+          path: ${{ runner.temp }}/formatting.patch
+          if-no-files-found: error
+
+      - name: Run Cppcheck
+        id: cppcheck
+        if: ${{ !cancelled() && steps.uncrustify.outcome != 'skipped' }}
+        shell: bash
+        continue-on-error: true
+        run: sh tools/check-c-quality.sh 2>&1 | tee "$RUNNER_TEMP/cppcheck.log"
+
+      - name: Prepare PR quality report
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          UNCRUSTIFY_RESULT: ${{ steps.uncrustify.outcome }}
+          ZOVFMT_RESULT: ${{ steps.zovfmt.outcome }}
+          CPPCHECK_RESULT: ${{ steps.cppcheck.outcome }}
+          FORMAT_CHANGED: ${{ steps.patch.outputs.changed }}
+        run: python3 tools/ci-quality-report.py > "$RUNNER_TEMP/quality-report.md"
+
+      - name: Upload PR quality report
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-report
+          path: ${{ runner.temp }}/quality-report.md
+          if-no-files-found: error
+
+      - name: Require successful quality tools
+        if: ${{ !cancelled() && (steps.uncrustify.outcome == 'failure' ||
+          steps.zovfmt.outcome == 'failure' || steps.cppcheck.outcome == 'failure') }}
+        run: exit 1
+
+      - name: Require clean formatting on branches CI cannot update
+        if: ${{ !cancelled() && env.AUTO_FORMAT != 'true' && steps.patch.outputs.changed == 'true' }}
+        run: |
+          cat "$RUNNER_TEMP/formatting.patch"
+          echo "::error::Source formatting changes are required."
+          exit 1
+
+  comment-quality:
+    name: Report quality results on PR
+    needs: quality
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: quality-comment-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: quality-report
+          path: ${{ runner.temp }}/quality-report
+
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const target = {...context.repo, issue_number: context.payload.pull_request.number};
+            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: target.issue_number});
+            const sha = context.payload.pull_request.head.sha;
+            if (pr.state !== 'open' || pr.head.sha !== sha) return;
+
+            const marker = '<!-- zov-ci-quality -->';
+            const report = fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'quality-report', 'quality-report.md'), 'utf8');
+            const run = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${context.runId}`;
+            const body = [marker, '### Code quality', `[${sha.slice(0, 7)} · Full CI logs](${run})`, report].join('\n\n');
+            const comments = await github.paginate(github.rest.issues.listComments, target);
+            const previous = comments.find(comment =>
+              comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({...context.repo, comment_id: previous.id, body});
+            } else {
+              await github.rest.issues.createComment({...target, body});
+            }
+
+  commit-formatting:
+    name: Commit formatting edits
+    needs: [quality, comment-quality]
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref != github.event.repository.default_branch &&
+      github.head_ref != 'master' && github.head_ref != 'main' &&
+      needs.quality.outputs.patch == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: formatting-patch
+          path: ${{ runner.temp }}/formatting
+
+      - name: Push the formatter changes and start CI on the new commit
+        shell: bash
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          remote_head=$(git ls-remote origin "refs/heads/$HEAD_REF" | cut -f1)
+          if [ "$remote_head" != "$HEAD_SHA" ]; then
+            echo "The PR branch moved. Its newer run will format it."
+            exit 0
+          fi
+          git apply --index --include='src/*.c' --include='include/*.h' \
+            --include='lib/std/*.zov' --include='tools/pkg/main.zov' \
+            "$RUNNER_TEMP/formatting/formatting.patch"
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'Apply Uncrustify and zovfmt formatting'
+          git push origin "HEAD:refs/heads/$HEAD_REF"
+          gh workflow run ci.yml --ref "$HEAD_REF"
+
   test-linux:
     name: Test (Linux x86_64)
     runs-on: ubuntu-latest
@@ -206,9 +385,68 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The QEMU guest runs for master pushes, manual dispatch, and scheduled
+  # nightlies. The nightly release needs its archive. PRs skip the guest.
+  test-freebsd:
+    name: Test (FreeBSD x86_64)
+    # Intel host: the amd64 FreeBSD guest runs natively here.  The arm64
+    # runner's aarch64 guest proved unstable (SSH dropped during both rsync
+    # and sshfs workspace sync).
+    runs-on: macos-15-intel
+    continue-on-error: true
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/master')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build, test, and package in FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          # scp sync copies the workspace to the guest without write-through,
+          # so enable copyback to bring the cimport diagnostic dump home.
+          copyback: true
+          # The FreeBSD 15.1 image has no working guest rsync when the
+          # workspace sync starts (it dies with "unexpected end of file"
+          # instantly), and prepare runs only after the sync.  scp sync
+          # needs only ssh+scp on both ends, which the base system and
+          # the runner both provide (sshfs would additionally require a
+          # host FUSE helper that the runner does not guarantee).
+          sync: scp
+          prepare: |
+            pkg install -y bash git gmake coreutils curl
+          run: |
+            set -e
+            # The Makefile is GNU-make-only; the guest's base `make` is
+            # bmake, which cannot parse it, and FreeBSD's default PATH
+            # searches /usr/bin before /usr/local/bin.  Symlink gmake into
+            # /usr/local/bin and put that ahead of the base directories so
+            # the build, `make dist`, and the test suite's internal make
+            # calls all resolve to GNU make.
+            ln -sf /usr/local/bin/gmake /usr/local/bin/make
+            export PATH="/usr/local/bin:$PATH"
+            gmake CC=cc
+            bash tests/run.sh
+            gmake dist TARGET=freebsd-x86_64
+            sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-check
+
+      - name: Upload FreeBSD dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-freebsd-x86_64
+          path: dist/*
+          if-no-files-found: error
+
   publish-ci-release:
     name: Publish CI Release
-    needs: [test-linux, test-macos, test-linux-arm64, test-macos-x86_64, test-windows]
+    permissions:
+      contents: write
+    needs: [quality, test-linux, test-macos, test-linux-arm64, test-macos-x86_64, test-windows, test-freebsd]
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     concurrency:

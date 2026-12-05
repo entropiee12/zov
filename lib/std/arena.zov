@@ -21,30 +21,34 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-
 use std::mem as mem;
+
 use <stdlib.h> as c;
 
 // resource: moves are tracked; a moved Arena cannot be reused or freed twice
 export type Arena = resource struct {
-    buf: nullable *u8,
+    buf: nullable * u8,
     cap: usize,
     offset: usize,
 };
 
 export fn new(cap: usize) Arena = {
-    return Arena{ buf = mem::alloc[u8](cap), cap = cap, offset = 0usize };
+    return Arena{
+        buf = mem::alloc[u8](cap),
+        cap = cap,
+        offset = 0usize
+    };
 };
 
 // Bump allocation with 8-byte alignment.  Capacity exhaustion and size
 // overflow are diagnostics (E1006) rather than a wrapped offset.
-export fn (self: &mut Arena) allocbytes(size: usize) *u8 = {
+export fn (self: &mut Arena) allocbytes(size: usize)*u8 = {
     assert(self.offset <= ((~0usize) - 7usize));
     let start: usize = (self.offset + 7usize) & (~7usize);
     assert(start <= self.cap);
     assert(size <= (self.cap - start));
     self.offset = start + size;
-    let d: *u8 = self.buf!;
+    let d: *u8 = self.buf !;
     return ((&d[start]) as *u8);
 };
 
@@ -56,8 +60,10 @@ export fn (self: &mut Arena) reset() void = {
 };
 
 export fn (self: Arena) free() void = {
-    if (self.buf == null) { return; };
-    let d: *u8 = self.buf!;
+    if (self.buf == null) {
+        return;
+    };
+    let d: *u8 = self.buf !;
     mem::freeptr[u8](d);
 };
 

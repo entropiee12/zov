@@ -37,6 +37,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -234,7 +235,13 @@ ZOV_COMPAT_FN void zov_usleep(unsigned int usecs)
 #ifdef _WIN32
     Sleep((usecs + 999u) / 1000u);
 #else
-    usleep(usecs);
+    /* nanosleep is POSIX.1-2001 and always declared under
+     * _POSIX_C_SOURCE 200809L; usleep is a BSD/GNU extension that
+     * FreeBSD hides when __BSD_VISIBLE is off. */
+    struct timespec ts;
+    ts.tv_sec = (time_t)(usecs / 1000000u);
+    ts.tv_nsec = (long)(usecs % 1000000u) * 1000L;
+    nanosleep(&ts, NULL);
 #endif
 }
 

@@ -237,25 +237,25 @@ static char *resolve_via_pkg(Loader *ld, const char *path,
     } else {
         if (rest) {
             snprintf(cand, sizeof(cand), "%s/src/%s.zov", base, rest);
-            if (access(cand, F_OK) == 0) return strdup(cand);
+            if (access(cand, F_OK) == 0)return strdup(cand);
             snprintf(cand, sizeof(cand), "%s/%s.zov", base, rest);
-            if (access(cand, F_OK) == 0) return strdup(cand);
+            if (access(cand, F_OK) == 0)return strdup(cand);
         } else {
             snprintf(cand, sizeof(cand), "%s/src/lib.zov", base);
-            if (access(cand, F_OK) == 0) return strdup(cand);
+            if (access(cand, F_OK) == 0)return strdup(cand);
             snprintf(cand, sizeof(cand), "%s/src/%s.zov", base, first);
-            if (access(cand, F_OK) == 0) return strdup(cand);
+            if (access(cand, F_OK) == 0)return strdup(cand);
             snprintf(cand, sizeof(cand), "%s/%s.zov", base, first);
-            if (access(cand, F_OK) == 0) return strdup(cand);
+            if (access(cand, F_OK) == 0)return strdup(cand);
             snprintf(cand, sizeof(cand), "%s/lib.zov", base);
-            if (access(cand, F_OK) == 0) return strdup(cand);
+            if (access(cand, F_OK) == 0)return strdup(cand);
         }
     }
     (void)srcdir;
     /* Failure diagnostics: the caller reports the module name only, so
      * surface what was actually probed. */
     fprintf(stderr, "zovc: searched dependency path '%s' for module '%s' "
-                    "(source dir '%s')\n",
+            "(source dir '%s')\n",
             base, first, srcdir);
     return NULL;
 }
@@ -331,7 +331,7 @@ static void load_module(Loader *ld, const char *path, const char *srcdir,
         Decl *d = sub.decls.items[i];
         if (d->kind == DL_USE && !d->u.use.is_c_header)
             load_module(ld, d->u.use.path, subdir, &d->u.use.zsyms,
-                    &d->u.use.ztargets);
+                        &d->u.use.ztargets);
     }
     const char *canon = canonical_modname(path);
     for (size_t i = 0; i < sub.decls.len; i++) {
@@ -345,7 +345,7 @@ static void load_module(Loader *ld, const char *path, const char *srcdir,
             d->modname = canon;
             if (d->kind == DL_FN) {
                 d->regname = mangled_mod_fn(canon,
-                        d->u.fn.recv ? d->u.fn.mname : d->u.fn.name);
+                                            d->u.fn.recv ? d->u.fn.mname : d->u.fn.name);
                 da_push(&ld->staged, d);
             } else if (d->kind == DL_TYPE) {
                 /* private types live in the module scope, not the global

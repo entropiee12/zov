@@ -7,6 +7,17 @@ Read the [README](README.md) for setup and repository-specific commands. Create 
 Run `make test`. Follow the CI workflow for sanitizer and packaging checks when those paths change.
 
 Before opening or updating a pull request, run `./pr_ready.py` from the repository root.
+The local script builds and tests the compiler and checks its packages.
+GitHub Actions runs Uncrustify, the pinned zovfmt, and Cppcheck. On pull
+requests from branches in this repository, CI pushes one formatting commit
+when Uncrustify or zovfmt changes tracked source files. CI then tests the
+new commit. CI posts one updated PR comment with Cppcheck findings and any
+formatter errors.
+
+For fork pull requests, CI reports formatting differences in the job log.
+To reproduce the edits, install the formatter pinned in
+`tools/pr-ready/zov.toml` and run `zovfmt lib/std tools/pkg/main.zov`.
+For C, use `uncrustify -c uncrustify.cfg --no-backup src/*.c include/*.h`.
 
 ## Pull request standard
 

@@ -1,13 +1,35 @@
+#include "native_lower.h"
 #include "native_x86.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+static void check_synthetic_type(void)
+{
+    Type i32 = {.kind = TY_I32};
+    Expr constant = {.kind = EX_INT, .type = &i32, .u.ilit.v = 7};
+    Stmt ret = {.kind = ST_RETURN, .u.ret = &constant};
+    Stmt *stmts[] = {&ret};
+    Block body = {.stmts = {.items = stmts, .len = 1}};
+    Decl main = {.kind = DL_FN, .u.fn = {.name = "main", .ret = &i32, .body = &body}};
+    Decl string = {.kind = DL_TYPE, .u.type.name = "String"};
+    Decl *decls[] = {&main, &string};
+    Program checked = {.decls = {.items = decls, .len = 2}};
+    NirProgram ir = {0};
+    assert(nir_lower_checked(&checked, &ir, NULL));
+    assert(ir.function_count == 1 && strcmp(ir.functions[0].name, "main") == 0);
+    nir_lower_free(&ir);
+
+    string.span.file = "user.zov";
+    assert(!nir_lower_checked(&checked, &ir, NULL));
+    assert(ir.functions == NULL && ir.function_count == 0);
+}
+
 static void emit_calls(const char *symbol)
 {
     const NirInstruction instructions[] = {
-        {.opcode=NIR_CALL, .callee=1, .args={5,4,3,2,1,0}, .arg_count=6},
+        {.opcode=NIR_CALL, .callee=0, .args={5,4,3,2,1,0}, .arg_count=6},
         {.opcode=NIR_CALL, .callee=2},
         {.opcode=NIR_ADD_I32, .args={6,7}, .arg_count=2},
         {.opcode=NIR_SUB_I32, .args={8,0}, .arg_count=2}
@@ -20,37 +42,54 @@ static void emit_calls(const char *symbol)
         {.instructions=&constant, .instruction_count=1, .end={.kind=NIR_RETURN,.value=0}}
     };
     const NirFunction functions[] = {
-        {.parameter_count=6, .blocks=&blocks[0], .block_count=1},
         {.parameter_count=6, .blocks=&blocks[1], .block_count=1},
+        {.parameter_count=6, .blocks=&blocks[0], .block_count=1},
         {.blocks=&blocks[2], .block_count=1},
     };
     const NirProgram program = {functions, 3};
-    for (size_t f = 0; f < program.function_count; ++f) {
-        uint8_t *bytes;
-        size_t len, count, call = 0;
-        NirX86Call *calls;
-        assert(nir_x86_emit_relocatable(&program, f, &bytes, &len, &calls, &count, NULL));
-        assert(count == (f == 0 ? 2u : 0u));
-        if (f == 0)
-            printf(".globl %s_call\n%s_call:\n", symbol, symbol);
-        printf("Lcallee%zu:\n", f);
-        for (size_t i = 0; i < len;) {
-            if (call < count && i == calls[call].offset) {
-                assert(i && bytes[i - 1] == 0xe8 && len - i >= 4);
-                printf(".long Lcallee%zu - . - 4\n", calls[call++].callee);
-                i += 4;
-            } else {
-                printf(".byte %u\n", (unsigned)bytes[i++]);
-            }
-        }
-        assert(call == count);
-        free(calls);
-        free(bytes);
+    uint8_t *bytes;
+    size_t len;
+    NirX86Function *layout;
+    assert(nir_x86_emit_program(&program, &bytes, &len, &layout, NULL));
+    assert(layout[0].offset == 0);
+    for (size_t f = 1; f < program.function_count; ++f)
+        assert(layout[f].offset == layout[f - 1].offset + layout[f - 1].length);
+    assert(len == layout[2].offset + layout[2].length);
+
+    uint8_t *relocatable;
+    size_t relocatable_len, count;
+    NirX86Call *calls;
+    assert(nir_x86_emit_relocatable(&program, 1, &relocatable, &relocatable_len,
+                                    &calls, &count, NULL));
+    assert(count == 2 && relocatable_len == layout[1].length);
+    for (size_t i = 0; i < count; ++i) {
+        size_t field = layout[1].offset + calls[i].offset;
+        assert(calls[i].offset > 0 && bytes[field - 1] == 0xe8);
+        uint32_t encoded = 0;
+        for (unsigned octet = 0; octet < 4; ++octet)
+            encoded |= (uint32_t)bytes[field + octet] << (8 * octet);
+        assert(encoded == (uint32_t)(layout[calls[i].callee].offset - (field + 4)));
     }
+    free(relocatable);
+    free(calls);
+
+    /* The assembler only wraps prelinked bytes. It resolves no call targets. */
+    for (size_t i = 0; i < len; ++i) {
+        if (i == layout[1].offset)
+            printf(".globl %s_call\n%s_call:\n", symbol, symbol);
+        printf(".byte %u\n", (unsigned)bytes[i]);
+    }
+    free(layout);
+    free(bytes);
+
+    const NirProgram invalid = {NULL, 0};
+    assert(!nir_x86_emit_program(&invalid, &bytes, &len, &layout, NULL));
+    assert(bytes == NULL && layout == NULL && len == 0);
 }
 
 int main(int argc, char **argv)
 {
+    check_synthetic_type();
     NirInstruction ops[] = {
         {.opcode=NIR_CONST_I32, .immediate=-3},
         {.opcode=NIR_ADD_I32, .args={5,6}, .arg_count=2},

@@ -71,7 +71,7 @@ static void pop_scope(Sema *se)
             continue;
         char help[256];
         snprintf(help, sizeof(help), "prefix with an underscore to "
-                "silence: '_%s'", s->name);
+                 "silence: '_%s'", s->name);
         Diagnostic d;
         memset(&d, 0, sizeof(d));
         d.severity = DIAG_WARN;
@@ -267,7 +267,7 @@ static void cyc_walk_type(CycCtx *c, Type *t, Span span)
                 size_t off = 0;
                 for (int j = i; j < c->npath && off + 4 < sizeof(chain); j++)
                     off += (size_t)snprintf(chain + off, sizeof(chain) - off,
-                                           "%s -> ", c->path[j]);
+                                            "%s -> ", c->path[j]);
                 snprintf(chain + off, sizeof(chain) - off, "%s -> %s",
                          type_spelling(t), m->name);
                 fatal_at(E0410, span,
@@ -322,7 +322,7 @@ static int is_unknown(Type *t)
 static int is_string_type(Type *t)
 {
     return t && t->kind == TY_STRUCT && t->name
-        && zstr_eq(t->name, "String");
+           && zstr_eq(t->name, "String");
 }
 
 static int is_stringish(Type *t)
@@ -427,15 +427,15 @@ static int is_ptrish(Type *t)
 static int ptr_widens(Type *from, Type *to)
 {
     return from && to && from->kind == TY_PTR && to->kind == TY_PTR
-        && !from->nullable && to->nullable
-        && type_eq(from->base, to->base);
+           && !from->nullable && to->nullable
+           && type_eq(from->base, to->base);
 }
 
 /* The null literal may initialize any nullable pointer target. */
 static int null_fits(Expr *e, Type *to)
 {
     return e && e->kind == EX_NULL && to && to->kind == TY_PTR
-        && to->nullable;
+           && to->nullable;
 }
 
 /* printable covers every intrinsic format a print segment can emit */
@@ -529,7 +529,7 @@ static Type *union_payload(Type *u)
  * aliases/error types, and structural recursion into composites. */
 static Type *resolve_type(Sema *se, Type *t);
 static Type *instantiate_struct(Sema *se, const char *tname,
-                                 TypeList *args);
+                                TypeList *args);
 static void push_module_scope(Sema *se, const char *modname);
 static const char *fn_display_name(Sym *fn);
 
@@ -887,7 +887,7 @@ static char *inst_key(const char *base, TypeList *args)
     for (size_t i = 0; i < args->len; i++)
         off += (size_t)sprintf(key + off, "__%s",
                                mangle_spelling(type_spelling(
-                                   args->items[i])));
+                                                   args->items[i])));
     return key;
 }
 
@@ -921,7 +921,7 @@ static Type *instantiate_struct(Sema *se, const char *tname, TypeList *args)
     StrList *tps = &sym->decl->u.type.tparams;
     if (tps->len != args->len)
         diag_fatal_global(E0802, "'%s' expects %lu type argument(s), got %lu", tname,
-              (unsigned long)tps->len, (unsigned long)args->len);
+                          (unsigned long)tps->len, (unsigned long)args->len);
     char *key = inst_key(tname, args);
     Decl *existing = find_decl_by_name(se, str_intern_c(key));
     if (existing) {
@@ -969,7 +969,7 @@ static Block *clone_block(Sema *se, Block *b, StrList *tps,
 }
 
 static Stmt *clone_stmt(Sema *se, Stmt *s, StrList *tps,
-                       TypeList *args)
+                        TypeList *args)
 {
     Stmt *n = stmt_new(s->kind, s->span);
     switch (s->kind) {
@@ -1151,7 +1151,7 @@ static Expr *clone_expr(Sema *se, Expr *e, StrList *tps,
 }
 
 static Sym *instantiate_fn_from(Sema *se, Sym *sym, StrList *tps,
-                               TypeList *args, const char *key)
+                                TypeList *args, const char *key)
 {
     const char *keyi = str_intern_c(key);
     Decl *existing = find_decl_by_name(se, keyi);
@@ -1209,7 +1209,7 @@ static Sym *instantiate_fn(Sema *se, const char *fname, TypeList *args,
 /* Receiver args follow the struct template's tparam order, so the
  * placeholder -> concrete mapping is purely positional. */
 static Sym *instantiate_method(Sema *se, Sym *m, const char *key,
-                              const char *tmpl_sname, TypeList *inst_args)
+                               const char *tmpl_sname, TypeList *inst_args)
 {
     Decl *td = NULL;
     for (size_t i = 0; i < se->prog->decls.len; i++) {
@@ -1234,7 +1234,7 @@ static Sym *instantiate_method(Sema *se, Sym *m, const char *key,
             }
         if (!found)
             diag_fatal_global(E0804, "method type parameter '%s' is not bound by the receiver",
-                  want);
+                              want);
     }
     StrList *tps = &m->decl->u.fn.tparams;
     return instantiate_fn_from(se, m, tps, &margs, key);
@@ -1713,7 +1713,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
         int bitwise = (op == TK_AMP || op == TK_PIPE || op == TK_CARET
                        || op == TK_SHL || op == TK_SHR);
         Type *lt = check_expr(se, e->u.binary.lhs,
-                             (comparison || bitwise) ? NULL : hint);
+                              (comparison || bitwise) ? NULL : hint);
         Type *rt = check_expr(se, e->u.binary.rhs, lt);
         if (bitwise) {
             if (!is_unknown(lt) && !ty_is_int(lt->kind))
@@ -2149,7 +2149,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
                     Type *pt = check_expr(se, e->u.call.args.items[0],
                                           NULL);
                     Type *nt = check_expr(se, e->u.call.args.items[1],
-                                         type_prim(TY_USIZE));
+                                          type_prim(TY_USIZE));
                     if (!is_unknown(pt) && !is_ptrish(pt))
                         fatal_at(E0806, e->u.call.args.items[0]->span,
                                  "zov_str_from_raw needs a pointer");
@@ -2165,7 +2165,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
                 if (zstr_eq(callee->u.ident, "zov_env_args_count")) {
                     if (e->u.call.args.len != 0)
                         fatal_at(E0806, e->span, "zov_env_args_count takes no "
-                                          "arguments");
+                                 "arguments");
                     e->builtin_env_kind = 1;
                     e->type = type_prim(TY_USIZE);
                     return e->type;
@@ -2210,7 +2210,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
                     && !scope_find(se->scope, "assert")) {
                     if (e->u.call.args.len != 1)
                         fatal_at(E0602, e->span, "assert(cond) takes one "
-                                          "argument");
+                                 "argument");
                     Type *t = check_expr(se, e->u.call.args.items[0], NULL);
                     if (!is_unknown(t) && t->kind != TY_BOOL)
                         fatal_at(E0604, e->u.call.args.items[0]->span,
@@ -2402,7 +2402,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
         if (bt->kind == TY_PTR) {
             if (bt->nullable)
                 fatal_at(E0605, e->span, "cannot index nullable %s; narrow it "
-                                  "via match or unwrap",
+                         "via match or unwrap",
                          type_spelling(bt));
             // raw pointer indexing: unchecked, for low-level containers
             e->type = bt->base;
@@ -2432,7 +2432,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
     case EX_GENERIC:
         /* call/literal sites handle their own instantiation */
         fatal_at(E0804, e->span, "generic instantiation requires a call or struct "
-                          "literal");
+                 "literal");
         return NULL;
     case EX_DEREF: {
         Type *t = check_expr(se, e->u.deref, NULL);
@@ -2802,11 +2802,11 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
             if (st->kind == TY_BOOL) {
                 if (!wild && (!has_t || !has_f))
                     fatal_at(E0608, e->span, "non-exhaustive bool match: cover "
-                                      "'true' and 'false' (or use '_')");
+                             "'true' and 'false' (or use '_')");
             } else if (!wild) {
                 /* integers, char, and str have open domains: demand '_' */
                 fatal_at(E0608, e->span, "value match on %s requires a case _ => "
-                                  "arm for exhaustiveness",
+                         "arm for exhaustiveness",
                          type_spelling(st));
             }
             e->type = type_prim(TY_VOID);
@@ -2830,7 +2830,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
             return e->type;
         }
         fatal_at(E0605, e->span, "match requires a tagged union or nullable "
-                          "pointer, got %s", type_spelling(st));
+                 "pointer, got %s", type_spelling(st));
         return NULL;
     }
     case EX_TRY: {
@@ -2980,7 +2980,7 @@ static int block_terminates_stmt(Stmt *s)
         if (!s->u.iff.else_stmt)
             return 0;
         return block_terminates(s->u.iff.then_blk)
-            && block_terminates_stmt(s->u.iff.else_stmt);
+               && block_terminates_stmt(s->u.iff.else_stmt);
     case ST_EXPR:
         return all_match_arms_terminate(s->u.expr);
     default:

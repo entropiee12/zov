@@ -2,6 +2,8 @@ CC      ?= cc
 CFLAGS   = -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Iinclude
 SRC      = src/lexer.c src/ast.c src/parser.c src/cimport.c src/modules.c src/pkg.c src/sema.c src/borrow.c src/codegen.c src/driver.c src/main.c src/diag.c src/frontend.c src/syntax_cli.c src/native_ir.c src/native_lower.c src/platform.c src/native_x86.c
 OBJ      = $(SRC:.c=.o)
+# This Makefile requires GNU make.  BSD builds additionally need the
+# coreutils package (sha256sum is used by the test suite).
 UNAME_S ?= $(shell uname -s)
 UNAME_M ?= $(shell uname -m)
 
@@ -33,7 +35,11 @@ TCC_LIB   = $(TCC_DIR)/libtcc.a
 LDLIBS   += -lm
 ifeq ($(USE_LIBTCC),1)
 TCC_DEP   = $(TCC_STAMP)
-LDLIBS   += $(TCC_LIB) -ldl -lpthread
+LDLIBS   += $(TCC_LIB) -lpthread
+# dlopen lives in libc on the BSDs (there is no libdl to link).
+ifeq ($(UNAME_S),Linux)
+LDLIBS   += -ldl
+endif
 CFLAGS   += -DUSE_LIBTCC -I$(TCC_DIR)
 else
 TCC_DEP   =

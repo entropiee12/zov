@@ -1,0 +1,12 @@
+// The cimport declaration parser must tolerate the C11 _Noreturn specifier
+// (FreeBSD declares abort this way; see cimport_noreturn.h).  Registration
+// is compile-time, so the call sits behind a never-taken branch and the
+// program exits normally.
+use <cimport_noreturn.h> as x;
+
+export fn main() i32 = {
+    if (false) {
+        x::zov_cimport_die();
+    };
+    return 0;
+};

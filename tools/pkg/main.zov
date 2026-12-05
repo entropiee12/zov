@@ -3,7 +3,6 @@
 //
 // zov pkg: the networked package, cache, and toolchain manager for Zov.
 // Strictly layered on top of offline zovc.
-
 use <stdio.h> as c;
 use <zov_compat.h> as compat;
 use <stdlib.h> as stdlib;
@@ -29,7 +28,7 @@ export type Dep = struct {
     source_type: str,
 };
 
-fn dupz(s: str) *u8 = {
+fn dupz(s: str)*u8 = {
     let p: *u8 = mem::alloc[u8](s.len + 1usize);
     let mut i: usize = 0usize;
     while (i < s.len) {
@@ -42,7 +41,9 @@ fn dupz(s: str) *u8 = {
 
 fn str_concat(a: str, b: str) str = {
     let cap: usize = a.len + b.len;
-    if (cap == 0usize) { return ""; };
+    if (cap == 0usize) {
+        return "";
+    };
     let p: *u8 = mem::alloc[u8](cap + 1usize);
     let mut i: usize = 0usize;
     while (i < a.len) {
@@ -80,7 +81,8 @@ fn str_hash8(s: str) str = {
         h = h ^ (ch as u64);
         h = h * 1099511628211u64;
     };
-    let hex: [16]u8 = [48u8, 49u8, 50u8, 51u8, 52u8, 53u8, 54u8, 55u8, 56u8, 57u8, 97u8, 98u8, 99u8, 100u8, 101u8, 102u8];
+    let hex: [16]u8 = [48u8, 49u8, 50u8, 51u8, 52u8, 53u8, 54u8, 55u8, 56u8, 57u8, 97u8, 98u8, 99u8,
+        100u8, 101u8, 102u8];
     let p: *u8 = mem::alloc[u8](9usize);
     let mut v: u64 = h;
     for (let i in 0..8) {
@@ -114,15 +116,19 @@ fn exec_capture(cmd: str) str = {
     let templ = dupz(".zov-capture-XXXXXX");
     defer mem::freeptr[u8](templ);
     let fd = compat::zov_mkstemp(templ as *void);
-    if (fd < 0i32) { return ""; };
+    if (fd < 0i32) {
+        return "";
+    };
     compat::zov_close(fd);
     let mut tn: usize = 0usize;
-    while (templ[tn] != 0u8) { tn += 1usize; };
+    while (templ[tn] != 0u8) {
+        tn += 1usize;
+    };
     let outfile = zov_str_from_raw(templ, tn);
     let script = str_concat3(shell_safe(cmd), " > ", str_concat(outfile, " 2>&1"));
     let _ = run_sh(script);
     defer fs::remove(outfile);
-    let raw: nullable *c::FILE = compat::zov_fopen(outfile, "rb");
+    let raw: nullable * c::FILE = compat::zov_fopen(outfile, "rb");
     let fp: *c::FILE = match (raw) {
         case null => return "",
         case let p: *c::FILE => p,
@@ -130,7 +136,9 @@ fn exec_capture(cmd: str) str = {
     defer c::fclose(fp);
     c::fseek(fp, 0, c::SEEK_END);
     let size: i64 = c::ftell(fp);
-    if (size < 0i64) { return ""; };
+    if (size < 0i64) {
+        return "";
+    };
     c::fseek(fp, 0, c::SEEK_SET);
     let cap: usize = (size as usize) + 1usize;
     let buf: *u8 = mem::alloc[u8](cap);
@@ -150,7 +158,9 @@ fn run_process(command: str, args: []str) i32 = {
 };
 
 fn ensure_dir(path: str) void = {
-    if (fs::exists(path)) { return; };
+    if (fs::exists(path)) {
+        return;
+    };
     let args: [3]str = ["-p", "--", path];
     let _ = run_process("mkdir", args[0..3]);
 };
@@ -161,14 +171,17 @@ fn pkg_home() str = {
         case let s: str => s,
         case env::EnvNotFound => "",
     };
-    if (h1.len > 0usize) { return h1; };
-
+    if (h1.len > 0usize) {
+        return h1;
+    };
     let eh = env::get("HOME");
     let h2: str = match (eh) {
         case let s: str => s,
         case env::EnvNotFound => "",
     };
-    if (h2.len > 0usize) { return str_concat(h2, "/.zov"); };
+    if (h2.len > 0usize) {
+        return str_concat(h2, "/.zov");
+    };
     return "/tmp/.zov";
 };
 
@@ -181,7 +194,6 @@ fn zovc_bin() str = {
     if (z_env.len > 0usize && fs::exists(z_env)) {
         return z_env;
     };
-
     let mut exe_buf: [1024]u8;
     let cz = dupz("/proc/self/exe");
     let n = compat::zov_readlink(cz as *void, (&exe_buf[0usize]) as *void, 1023usize);
@@ -204,12 +216,16 @@ fn zovc_bin() str = {
             };
         };
     };
-    if (fs::exists("./zovc")) { return "./zovc"; };
+    if (fs::exists("./zovc")) {
+        return "./zovc";
+    };
     return "zovc";
 };
 
 fn str_dup(s: str) str = {
-    if (s.len == 0usize) { return ""; };
+    if (s.len == 0usize) {
+        return "";
+    };
     let p: *u8 = mem::alloc[u8](s.len + 1usize);
     let mut i: usize = 0usize;
     while (i < s.len) {
@@ -234,26 +250,34 @@ fn pkg_native_path(path: str) str = {
     let raw = dupz(path);
     defer mem::freeptr[u8](raw);
     let buf: [1024]u8;
-    let got: nullable *u8 = compat::zov_native_path((&buf[0usize]) as *void, 1024usize, raw as *void) as nullable *u8;
+    let got: nullable * u8 = compat::zov_native_path((&buf[0usize]) as *void, 1024usize, raw as *void) as nullable * u8;
     let p: *u8 = match (got) {
         case null => return str_dup(path),
         case let value: *u8 => value,
     };
     let mut n: usize = 0usize;
-    while (p[n] != 0u8) { n += 1usize; };
+    while (p[n] != 0u8) {
+        n += 1usize;
+    };
     return str_dup(zov_str_from_raw(p, n));
 };
 
 fn parse_quoted(s: str) str = {
     let t = str_trim(s);
-    if (t.len < 2usize) { return ""; };
-    if (t.ptr[0usize] != 34u8) { return ""; };
+    if (t.len < 2usize) {
+        return "";
+    };
+    if (t.ptr[0usize] != 34u8) {
+        return "";
+    };
     let mut i: usize = 1usize;
     while (i < t.len && t.ptr[i] != 34u8) {
         i += 1usize;
     };
     let n = i - 1usize;
-    if (n == 0usize) { return ""; };
+    if (n == 0usize) {
+        return "";
+    };
     let p: *u8 = mem::alloc[u8](n + 1usize);
     let mut j: usize = 0usize;
     while (j < n) {
@@ -281,7 +305,9 @@ fn parse_dep_table(line_val: str, dep: &mut Dep) void = {
             case let v: usize => v,
             case strlib::NotFound => 0usize,
         };
-        if (idx == 0usize) { continue; };
+        if (idx == 0usize) {
+            continue;
+        };
         let k = str_trim(part[0usize..idx]);
         let v = parse_quoted(part[(idx + 1usize)..]);
         if (k == "path") {
@@ -301,19 +327,16 @@ fn parse_dep_table(line_val: str, dep: &mut Dep) void = {
     };
 };
 
-fn parse_manifest_file(toml_path: str, out_name: &mut str, out_ver: &mut str,
-                       out_edition: &mut str, out_min_zovc: &mut str,
-                       deps: &mut vec::Vec[Dep]) bool = {
+fn parse_manifest_file(toml_path: str, out_name: &mut str, out_ver: &mut str, out_edition: &mut str,
+    out_min_zovc: &mut str, deps: &mut vec::Vec[Dep]) bool = {
     let res = fs::readstr(toml_path);
     let toml_content: String = match (res) {
         case let s: String => s,
         case fs::FsError => return false,
     };
     defer toml_content.free();
-
     let ls = strsplit::lines(toml_content.view());
     defer ls.free();
-
     let mut section: i32 = 0; // 1 = package, 2 = deps
     for (let li in 0..ls.len()) {
         let line = str_trim(ls.get(li));
@@ -335,7 +358,9 @@ fn parse_manifest_file(toml_path: str, out_name: &mut str, out_ver: &mut str,
             case let v: usize => v,
             case strlib::NotFound => 0usize,
         };
-        if (idx == 0usize) { continue; };
+        if (idx == 0usize) {
+            continue;
+        };
         let k = str_trim(line[0usize..idx]);
         let v = str_trim(line[(idx + 1usize)..]);
         if (section == 1) {
@@ -388,7 +413,9 @@ fn resolve_unpacked_root(unpack_dir: str) str = {
 
 fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
     if (dep.source_type == "path") {
-        if (dep.path.len == 0usize) { return false; };
+        if (dep.path.len == 0usize) {
+            return false;
+        };
         if (dep.path.ptr[0usize] == 47u8) {
             dep.cached_path = dep.path;
         } else {
@@ -401,7 +428,8 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
         let full_cache = str_concat(cache_dir, h);
         if (offline) {
             if (!fs::exists(full_cache)) {
-                io::println("zov pkg: error: dependency '" + dep.name + "' is not cached and --offline was specified. Run 'zov pkg fetch' first.");
+                io::println("zov pkg: error: dependency '" + dep.name
+                    + "' is not cached and --offline was specified. Run 'zov pkg fetch' first.");
                 return false;
             };
             dep.cached_path = full_cache;
@@ -446,7 +474,8 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
         let full_unpack = str_concat(unpack_dir, h);
         if (offline) {
             if (!fs::exists(full_unpack)) {
-                io::println("zov pkg: error: dependency '" + dep.name + "' is not cached and --offline was specified. Run 'zov pkg fetch' first.");
+                io::println("zov pkg: error: dependency '" + dep.name
+                    + "' is not cached and --offline was specified. Run 'zov pkg fetch' first.");
                 return false;
             };
             dep.cached_path = resolve_unpacked_root(full_unpack);
@@ -471,7 +500,8 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
                 got_hash = sum_out[0usize..64usize];
             };
             if (got_hash != dep.sha256) {
-                io::println("zov pkg: error: checksum mismatch for '" + dep.name + "': expected " + dep.sha256 + ", got " + got_hash);
+                io::println("zov pkg: error: checksum mismatch for '" + dep.name + "': expected "
+                    + dep.sha256 + ", got " + got_hash);
                 let _ = fs::remove(full_dl);
                 return false;
             };
@@ -502,24 +532,20 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
     return false;
 };
 
-fn resolve_all_deps(root_deps: &vec::Vec[Dep], home: str, base_dir: str,
-                    offline: bool, out_all: &mut vec::Vec[Dep]) bool = {
+fn resolve_all_deps(root_deps: &vec::Vec[Dep], home: str, base_dir: str, offline: bool, out_all: &mut vec::Vec[Dep]) bool = {
     let mut queue = vec::new[Dep]();
     defer queue.free();
-
     for (let i in 0..root_deps.len()) {
         queue.push(root_deps.get(i));
     };
-
     let mut q_idx: usize = 0usize;
     while (q_idx < queue.len()) {
         let mut dep = queue.get(q_idx);
         q_idx += 1usize;
-
         // Check if already in out_all
         let mut found = false;
         let mut j: usize = 0usize;
-        let all_d: *Dep = out_all.data!;
+        let all_d: *Dep = out_all.data !;
         while (j < out_all.length) {
             if (all_d[j].name == dep.name) {
                 found = true;
@@ -527,13 +553,14 @@ fn resolve_all_deps(root_deps: &vec::Vec[Dep], home: str, base_dir: str,
             };
             j += 1usize;
         };
-        if (found) { continue; };
-
+        if (found) {
+            continue;
+        };
         let ok = fetch_dep(&mut dep, home, base_dir, offline);
-        if (!ok) { return false; };
-
+        if (!ok) {
+            return false;
+        };
         out_all.push(dep);
-
         // Check transitive dependencies in dep.cached_path/zov.toml
         let sub_toml = str_concat(dep.cached_path, "/zov.toml");
         if (fs::exists(sub_toml)) {
@@ -542,7 +569,8 @@ fn resolve_all_deps(root_deps: &vec::Vec[Dep], home: str, base_dir: str,
             let mut sub_ed: str = "";
             let mut sub_zovc: str = "";
             let mut sub_deps = vec::new[Dep]();
-            if (parse_manifest_file(sub_toml, &mut sub_name, &mut sub_ver, &mut sub_ed, &mut sub_zovc, &mut sub_deps)) {
+            if (parse_manifest_file(sub_toml, &mut sub_name, &mut sub_ver, &mut sub_ed, &mut sub_zovc,
+                &mut sub_deps)) {
                 for (let k in 0..sub_deps.len()) {
                     let sub_dep = sub_deps.get(k);
                     queue.push(sub_dep);
@@ -690,7 +718,6 @@ fn do_add(name: str, args: &vec::Vec[str], home: str) i32 = {
     let mut tar_url: str = "";
     let mut tar_sha: str = "";
     let mut local_path: str = "";
-
     let mut i: usize = 2usize;
     while (i < args.len()) {
         let a = args.get(i);
@@ -712,7 +739,6 @@ fn do_add(name: str, args: &vec::Vec[str], home: str) i32 = {
         };
         i += 1usize;
     };
-
     let mut entry: str = str_concat(name, " = \{ ");
     if (git_url.len > 0usize) {
         entry = str_concat4(entry, "git = \"", git_url, "\"");
@@ -731,7 +757,6 @@ fn do_add(name: str, args: &vec::Vec[str], home: str) i32 = {
         return 1;
     };
     entry = str_concat(entry, " }\n");
-
     let toml_res = fs::readstr("zov.toml");
     let toml_data: String = match (toml_res) {
         case let s: String => s,
@@ -739,7 +764,6 @@ fn do_add(name: str, args: &vec::Vec[str], home: str) i32 = {
     };
     defer toml_data.free();
     let old_content = toml_data.view();
-
     let mut new_content: str = "";
     let has_deps = exec_capture("grep -n '\\[dependencies\\]' zov.toml");
     if (has_deps.len > 0usize) {
@@ -748,7 +772,6 @@ fn do_add(name: str, args: &vec::Vec[str], home: str) i32 = {
         new_content = str_concat4(old_content, "\n[dependencies]\n", entry, "");
     };
     let _ = fs::writestr("zov.toml", new_content);
-
     // Fetch and regenerate lock
     let mut pkg_name: str = "";
     let mut pkg_ver: str = "";
@@ -773,11 +796,17 @@ fn do_add(name: str, args: &vec::Vec[str], home: str) i32 = {
 };
 
 fn valid_executable_name(name: str) bool = {
-    if (name.len == 0usize || name == "zov" || name == "zovc") { return false; };
-    if (name.ptr[0usize] == 45u8) { return false; };
+    if (name.len == 0usize || name == "zov" || name == "zovc") {
+        return false;
+    };
+    if (name.ptr[0usize] == 45u8) {
+        return false;
+    };
     for (let ch in name) {
-        if (!((ch >= 65u8 && ch <= 90u8) || (ch >= 97u8 && ch <= 122u8) ||
-              (ch >= 48u8 && ch <= 57u8) || ch == 45u8 || ch == 95u8)) { return false; };
+        if (!((ch >= 65u8 && ch <= 90u8) || (ch >= 97u8 && ch <= 122u8) || (ch >= 48u8 && ch <= 57u8)
+            || ch == 45u8 || ch == 95u8)) {
+            return false;
+        };
     };
     return true;
 };
@@ -805,7 +834,6 @@ fn install_tool(args: &vec::Vec[str]) i32 = {
             return 1;
         };
     };
-
     if (source == "") {
         io::println("zov pkg: provide a path to a local Zov package");
         return 1;
@@ -817,8 +845,8 @@ fn install_tool(args: &vec::Vec[str]) i32 = {
     let mut deps = vec::new[Dep]();
     defer deps.free();
     let manifest = str_concat(source, "/zov.toml");
-    if (!parse_manifest_file(manifest, &mut name, &mut version, &mut edition, &mut minimum, &mut deps) ||
-        !valid_executable_name(name)) {
+    if (!parse_manifest_file(manifest, &mut name, &mut version, &mut edition, &mut minimum, &mut deps)
+        || !valid_executable_name(name)) {
         io::println("zov pkg: expected a Zov package with a valid executable name at " + source);
         return 1;
     };
@@ -841,12 +869,14 @@ fn install_tool(args: &vec::Vec[str]) i32 = {
         io::println("zov pkg: cannot return to original directory");
         return 1;
     };
-    if (rc != 0) { return rc; };
-
+    if (rc != 0) {
+        return rc;
+    };
     let bin = str_concat(prefix, "/bin");
     let mkdir_args: [3]str = ["-p", "--", bin];
-    if (run_process("mkdir", mkdir_args[0..3]) != 0) { return 1; };
-
+    if (run_process("mkdir", mkdir_args[0..3]) != 0) {
+        return 1;
+    };
     let mut output = str_concat3(source, "/target/", name);
     let mut destination = str_concat3(bin, "/", name);
     let exe_output = str_concat(output, ".exe");
@@ -866,7 +896,9 @@ fn install_tool(args: &vec::Vec[str]) i32 = {
     defer compat::zov_unlink(template as *void);
     let temporary = zov_str_from_raw(template, staged_name.len);
     let copy_args: [5]str = ["-m", "755", "--", output, temporary];
-    if (run_process("install", copy_args[0..5]) != 0) { return 1; };
+    if (run_process("install", copy_args[0..5]) != 0) {
+        return 1;
+    };
     let final_path = dupz(destination);
     defer mem::freeptr[u8](final_path);
     if (compat::zov_rename(template as *void, final_path as *void) != 0) {
@@ -884,18 +916,15 @@ export fn main() i32 = {
     for (let i in 0..argc) {
         args.push(env::argat(i));
     };
-
     if (argc <= 1usize) {
         print_usage();
         return 0;
     };
-
     let sub = args.get(1usize);
     if (sub == "--help" || sub == "help" || sub == "-h") {
         print_usage();
         return 0;
     };
-
     if (sub == "--version" || sub == "version" || sub == "-V") {
         let zver = str_trim(exec_capture(str_concat(zovc_bin(), " --version")));
         if (zver.len > 0usize) {
@@ -906,7 +935,6 @@ export fn main() i32 = {
         };
         return 0;
     };
-
     if (sub == "init") {
         let mut dir: str = ".";
         if (argc >= 3usize) {
@@ -920,16 +948,14 @@ export fn main() i32 = {
         };
         return exit_code;
     };
-
-    if (sub == "install") { return install_tool(&args); };
-
+    if (sub == "install") {
+        return install_tool(&args);
+    };
     let home = pkg_home();
     ensure_dir(home);
-
     if (sub == "toolchain") {
         return do_toolchain(home, &args);
     };
-
     if (sub == "add") {
         if (argc < 3usize) {
             io::println("usage: zov pkg add <name> [--git <url>] [--url <url>] [--path <dir>]");
@@ -938,12 +964,10 @@ export fn main() i32 = {
         let dep_name = args.get(2usize);
         return do_add(dep_name, &args, home);
     };
-
     if (!fs::exists("zov.toml")) {
         io::println("zov pkg: error: no zov.toml found in current directory");
         return 1;
     };
-
     // Parse zov.toml
     let mut pkg_name: str = "";
     let mut pkg_ver: str = "";
@@ -955,7 +979,6 @@ export fn main() i32 = {
         root_deps.free();
         return 1;
     };
-
     // Check flags: --offline, --release
     let mut offline = false;
     let mut release = false;
@@ -972,7 +995,6 @@ export fn main() i32 = {
             };
         };
     };
-
     let mut all_deps = vec::new[Dep]();
     let ok = resolve_all_deps(&root_deps, home, ".", offline, &mut all_deps);
     root_deps.free();
@@ -980,21 +1002,17 @@ export fn main() i32 = {
         all_deps.free();
         return 1;
     };
-
     write_dependency_lock(&all_deps, "zov.lock");
-
     if (sub == "fetch" || sub == "lock") {
         io::println("zov pkg: resolved " + all_deps.len() + " dependencies, updated zov.lock");
         all_deps.free();
         return 0;
     };
-
     if (sub == "tree") {
         print_tree(pkg_name, pkg_ver, &all_deps);
         all_deps.free();
         return 0;
     };
-
     if (sub == "check" || sub == "build" || sub == "run") {
         // Spawn zovc directly: quoting per platform is the caller's job, and a
         // shell string cannot pass --pkg values containing spaces or quotes.
@@ -1020,9 +1038,7 @@ export fn main() i32 = {
         zargs.free();
         return rc;
     };
-
     io::println("zov pkg: unknown command '" + sub + "'");
     all_deps.free();
     return 1;
 };
-

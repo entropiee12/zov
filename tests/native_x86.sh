@@ -3,6 +3,7 @@ root=$1
 tmp=$2
 cc -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/include" \
     "$root/tests/native_x86.c" "$root/src/native_x86.c" "$root/src/native_ir.c" \
+    "$root/src/native_lower.c" "$root/src/ast.c" "$root/src/diag.c" \
     -o "$tmp/emit-x86"
 "$tmp/emit-x86" > "$tmp/native-x86.bytes"
 case $(uname -m) in x86_64|amd64) ;; *) exit 0 ;; esac

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "native_x86.h"
 #include <stdlib.h>
+#include <string.h>
 
 static void word(uint8_t **cursor, uint32_t value)
 {
@@ -59,20 +60,12 @@ static void emit_edge(uint8_t **p, const NirEdge *edge, size_t parameters,
     word(p, 0);
 }
 
-bool nir_x86_emit_relocatable(const NirProgram *program, size_t index,
-                             uint8_t **bytes, size_t *length,
-                             NirX86Call **calls, size_t *call_count,
-                             NirError *error)
+static bool emit_function(const NirProgram *program, size_t index,
+                          uint8_t **bytes, size_t *length,
+                          NirX86Call **calls, size_t *call_count,
+                          NirError *error)
 {
     static const unsigned registers[] = {7, 6, 2, 1, 8, 9};
-    *bytes = NULL;
-    *length = 0;
-    *calls = NULL;
-    *call_count = 0;
-    if (!nir_verify(program, error))
-        return false;
-    if (index >= program->function_count)
-        return reject(error, index, SIZE_MAX, "invalid function index");
     const NirFunction *fn = &program->functions[index];
     size_t capacity = 64, locals = 0, temporaries = 0, ncalls = 0;
     for (size_t b = 0; b < fn->block_count; ++b) {
@@ -190,6 +183,95 @@ bool nir_x86_emit_relocatable(const NirProgram *program, size_t index,
     return true;
 }
 
+
+bool nir_x86_emit_relocatable(const NirProgram *program, size_t index,
+                             uint8_t **bytes, size_t *length,
+                             NirX86Call **calls, size_t *call_count,
+                             NirError *error)
+{
+    *bytes = NULL;
+    *length = 0;
+    *calls = NULL;
+    *call_count = 0;
+    if (!nir_verify(program, error))
+        return false;
+    if (index >= program->function_count)
+        return reject(error, index, SIZE_MAX, "invalid function index");
+    return emit_function(program, index, bytes, length, calls, call_count, error);
+}
+
+typedef struct {
+    uint8_t *bytes;
+    NirX86Call *calls;
+    size_t call_count;
+} EmittedFunction;
+
+bool nir_x86_emit_program(const NirProgram *program, uint8_t **bytes,
+                          size_t *length, NirX86Function **functions,
+                          NirError *error)
+{
+    *bytes = NULL;
+    *length = 0;
+    *functions = NULL;
+    if (!nir_verify(program, error))
+        return false;
+
+    size_t count = program->function_count;
+    EmittedFunction *code = calloc(count, sizeof(*code));
+    NirX86Function *layout = calloc(count, sizeof(*layout));
+    uint8_t *text = NULL;
+    size_t total = 0;
+    if (!code || !layout) {
+        reject(error, SIZE_MAX, SIZE_MAX, "out of memory laying out x86 functions");
+        goto cleanup;
+    }
+    for (size_t f = 0; f < count; ++f) {
+        if (!emit_function(program, f, &code[f].bytes, &layout[f].length,
+                           &code[f].calls, &code[f].call_count, error))
+            goto cleanup;
+        /* Bounding the entire image guarantees every internal call fits rel32. */
+        if (layout[f].length > INT32_MAX - total) {
+            reject(error, f, SIZE_MAX, "x86 text section too large");
+            goto cleanup;
+        }
+        layout[f].offset = total;
+        total += layout[f].length;
+    }
+    text = malloc(total);
+    if (!text) {
+        reject(error, SIZE_MAX, SIZE_MAX, "out of memory assembling x86 text");
+        goto cleanup;
+    }
+    for (size_t f = 0; f < count; ++f) {
+        size_t offset = layout[f].offset;
+        memcpy(text + offset, code[f].bytes, layout[f].length);
+        for (size_t i = 0; i < code[f].call_count; ++i) {
+            NirX86Call call = code[f].calls[i];
+            size_t field_offset = offset + call.offset;
+            int64_t displacement = (int64_t)layout[call.callee].offset -
+                                   (int64_t)(field_offset + 4);
+            uint8_t *field = text + field_offset;
+            word(&field, (uint32_t)displacement);
+        }
+    }
+
+cleanup:
+    if (code) {
+        for (size_t f = 0; f < count; ++f) {
+            free(code[f].bytes);
+            free(code[f].calls);
+        }
+    }
+    free(code);
+    if (!text) {
+        free(layout);
+        return false;
+    }
+    *bytes = text;
+    *length = total;
+    *functions = layout;
+    return true;
+}
 
 bool nir_x86_emit(const NirProgram *program, size_t index, uint8_t **bytes,
                   size_t *length, NirError *error)

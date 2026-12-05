@@ -125,7 +125,7 @@ bool nir_verify(const NirProgram *program, NirError *error)
             const NirBlock *block = &function->blocks[b];
             if ((block->instruction_count && !block->instructions) ||
                 block->instruction_count > SIZE_MAX - function->parameter_count -
-                                           block->parameter_count)
+                block->parameter_count)
                 return fail(error, f, b, SIZE_MAX, "invalid instruction list");
             for (size_t i = 0; i < block->instruction_count; ++i) {
                 const char *message = instruction_error(program, function, block, i);

@@ -177,6 +177,11 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
 
     for (size_t i = 0; i < program->decls.len; ++i) {
         const Decl *fn = program->decls.items[i];
+        /* Semantic checking supplies this declaration even in scalar-only
+         * programs. A user-declared type still needs native lowering. */
+        if (fn->kind == DL_TYPE && !fn->span.file &&
+            zstr_eq(fn->u.type.name, "String"))
+            continue;
         lower.function = fn;
         if (fn->kind != DL_FN || fn->modname || fn->u.fn.recv ||
             fn->u.fn.tparams.len || !is_i32(fn->u.fn.ret) ||

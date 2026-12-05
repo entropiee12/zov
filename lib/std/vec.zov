@@ -21,14 +21,14 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-
 use std::mem as mem;
+
 use <stdlib.h> as c;
 
 // resource: Vec moves are tracked by the Phase 3 borrow checker, which
 // prevents double-frees and use-after-move at compile time
 export type Vec[T] = resource struct {
-    data: nullable *T,
+    data: nullable * T,
     length: usize,
     cap: usize,
 };
@@ -38,8 +38,11 @@ export type Empty = !void;
 // New vectors own a one-slot buffer so asslice() never has to conjure a
 // pointer for the empty case.  Capacity grows geometrically from there.
 export fn new[T]() Vec[T] = {
-    return Vec[T]{ data = mem::alloc[T](1usize), length = 0usize,
-                    cap = 1usize };
+    return Vec[T]{
+        data = mem::alloc[T](1usize),
+        length = 0usize,
+        cap = 1usize
+    };
 };
 
 // Ensures room for `extra` more elements.  Unsigned overflow aborts rather
@@ -47,58 +50,73 @@ export fn new[T]() Vec[T] = {
 export fn (self: &mut Vec[T]) reserve(extra: usize) void = {
     let need: usize = self.length + extra;
     assert(need >= self.length);
-    if (need <= self.cap) { return; };
+    if (need <= self.cap) {
+        return;
+    };
     let mut cap: usize = self.cap;
     while (cap < need) {
-        if (cap > ((~0usize) / 2usize)) { cap = need; break; };
+        if (cap > ((~0usize) / 2usize)) {
+            cap = need;
+            break;
+        };
         cap = cap * 2usize + 1usize;
     };
-    let p: *T = self.data!;
+    let p: *T = self.data !;
     self.data = mem::reallocbuf[T](p, cap);
     self.cap = cap;
 };
 
 export fn (self: &mut Vec[T]) push(val: T) void = {
     self.reserve(1usize);
-    let d: *T = self.data!;
+    let d: *T = self.data !;
     d[self.length] = val;
     self.length = self.length + 1usize;
 };
 
 export fn (self: &Vec[T]) get(idx: usize) T = {
-    if (idx >= self.length) { c::abort(); };
-    let d: *T = self.data!;
+    if (idx >= self.length) {
+        c::abort();
+    };
+    let d: *T = self.data !;
     return d[idx];
 };
 
 // Borrowed element access: safe for owned elements because the returned
 // reference keeps the vector borrowed for its lifetime.
-export fn (self: &Vec[T]) getref(idx: usize) &T = {
-    if (idx >= self.length) { c::abort(); };
-    return &((self.data!)[idx]);
+export fn (self: &Vec[T]) getref(idx: usize)&T = {
+    if (idx >= self.length) {
+        c::abort();
+    };
+    return &((self.data !)[idx]);
 };
 
 // Fallible borrowed lookup: missing indices return Empty instead of
 // aborting, and a hit keeps the vector borrowed for the reference's
 // lifetime (push/clear/free are rejected while it is live).
 export fn (self: &Vec[T]) findref(idx: usize) (&T | Empty) = {
-    if (idx >= self.length) { return Empty; };
-    return &((self.data!)[idx]);
+    if (idx >= self.length) {
+        return Empty;
+    };
+    return &((self.data !)[idx]);
 };
 
 // Overwrites an element and destroys the old value.  set() never leaks an
 // owned element; use replace() when the old value must be reused.
 export fn (self: &mut Vec[T]) set(idx: usize, val: T) void = {
-    if (idx >= self.length) { c::abort(); };
-    let d: *T = self.data!;
+    if (idx >= self.length) {
+        c::abort();
+    };
+    let d: *T = self.data !;
     mem::drop[T](d[idx]);
     d[idx] = val;
 };
 
 // Stores a new element and returns the old one, transferring ownership.
 export fn (self: &mut Vec[T]) replace(idx: usize, val: T) T = {
-    if (idx >= self.length) { c::abort(); };
-    let d: *T = self.data!;
+    if (idx >= self.length) {
+        c::abort();
+    };
+    let d: *T = self.data !;
     let old: T = d[idx];
     d[idx] = val;
     return old;
@@ -106,17 +124,21 @@ export fn (self: &mut Vec[T]) replace(idx: usize, val: T) T = {
 
 // Removes and returns the last element, transferring ownership.
 export fn (self: &mut Vec[T]) pop() (T | Empty) = {
-    if (self.length == 0usize) { return Empty; };
-    let d: *T = self.data!;
+    if (self.length == 0usize) {
+        return Empty;
+    };
+    let d: *T = self.data !;
     self.length = self.length - 1usize;
     return d[self.length];
 };
 
 // Inserts before `idx` (idx == len appends), shifting later elements.
 export fn (self: &mut Vec[T]) insert(idx: usize, val: T) void = {
-    if (idx > self.length) { c::abort(); };
+    if (idx > self.length) {
+        c::abort();
+    };
     self.reserve(1usize);
-    let d: *T = self.data!;
+    let d: *T = self.data !;
     let mut i: usize = self.length;
     while (i > idx) {
         d[i] = d[i - 1usize];
@@ -129,8 +151,10 @@ export fn (self: &mut Vec[T]) insert(idx: usize, val: T) void = {
 // Removes and returns an element, shifting later elements down.  The
 // returned value owns its resources; the vector no longer does.
 export fn (self: &mut Vec[T]) remove(idx: usize) T = {
-    if (idx >= self.length) { c::abort(); };
-    let d: *T = self.data!;
+    if (idx >= self.length) {
+        c::abort();
+    };
+    let d: *T = self.data !;
     let out: T = d[idx];
     let mut i: usize = idx;
     while (i + 1usize < self.length) {
@@ -143,7 +167,7 @@ export fn (self: &mut Vec[T]) remove(idx: usize) T = {
 
 // Destroys every element and leaves an empty vector with its buffer.
 export fn (self: &mut Vec[T]) clear() void = {
-    let d: *T = self.data!;
+    let d: *T = self.data !;
     let mut i: usize = 0usize;
     while (i < self.length) {
         mem::drop[T](d[i]);
@@ -156,8 +180,8 @@ export fn (self: &Vec[T]) len() usize = {
     return self.length;
 };
 
-export fn (self: &Vec[T]) asslice() []T = {
-    let d: *T = self.data!;
+export fn (self: &Vec[T]) asslice()[]T = {
+    let d: *T = self.data !;
     return d[0..self.length];
 };
 
@@ -165,8 +189,10 @@ export fn (self: &Vec[T]) asslice() []T = {
 // fields are destroyed) and then the backing array.  Elements are not
 // dropped twice: the length is not used after the loop.
 export fn (self: Vec[T]) free() void = {
-    if (self.data == null) { return; };
-    let d: *T = self.data!;
+    if (self.data == null) {
+        return;
+    };
+    let d: *T = self.data !;
     let mut i: usize = 0usize;
     while (i < self.length) {
         mem::drop[T](d[i]);

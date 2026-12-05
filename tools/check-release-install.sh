@@ -12,7 +12,7 @@ dist=$2
 work=$3
 
 case "$target" in
-    linux-x86_64|linux-aarch64|macos-x86_64|macos-aarch64|windows-x86_64) ;;
+    linux-x86_64|linux-aarch64|macos-x86_64|macos-aarch64|windows-x86_64|freebsd-x86_64|netbsd-x86_64|openbsd-x86_64) ;;
     *)
         echo "error: unsupported release target '$target'" >&2
         exit 1

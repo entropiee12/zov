@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the Zov checks needed before opening or updating a pull request.
 
-Uses only the Python standard library. Builds and tests locally without fetching
-packages; the normal Makefile may build the checked-out TinyCC submodule.
+Uses only the Python standard library. The Makefile may also build the
+TinyCC submodule.
 """
 
 import argparse
@@ -20,9 +20,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 
 
-def run(*args, env=None):
+def run(*args, env=None, cwd=ROOT):
     print("\n+", " ".join(map(str, args)), flush=True)
-    return subprocess.run(args, cwd=ROOT, env=env, stdout=sys.stdout, check=False).returncode == 0
+    return subprocess.run(args, cwd=cwd, env=env, stdout=sys.stdout, check=False).returncode == 0
 
 
 # Assemble the home prefixes so this source does not match its own rule.
@@ -112,8 +112,9 @@ def check_local_paths():
 
 def run_checks(options, report):
     make_args = ["make"] + (["USE_LIBTCC=0"] if options.use_system_cc else [])
-    missing = [tool for tool in ("make", "cc", "bash") if shutil.which(tool) is None]
-    if not report("Required tools", not missing, ", ".join(missing) if missing else "make, cc, bash"):
+    missing = [tool for tool in ("make", "cc", "bash", "git")
+               if shutil.which(tool) is None]
+    if not report("Required tools", not missing, ", ".join(missing) if missing else "make, cc, bash, git"):
         return
 
     if (ROOT / ".git").exists():
