@@ -56,6 +56,18 @@ typedef struct {
     bool exported;   /* Source visibility. The driver identifies main by name. */
 } NirFunction;
 
+/* Shared code layout and unresolved call relocation records for native targets.
+ * Relocation offsets follow the target object format's call-record convention. */
+typedef struct {
+    size_t offset;
+    size_t length;
+} NirNativeFunction;
+
+typedef struct {
+    size_t offset;
+    const char *symbol;
+} NirNativeRelocation;
+
 /* All functions take i32 parameters and return i32 in this subset. */
 typedef struct {
     const NirFunction *functions;

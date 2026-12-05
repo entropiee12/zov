@@ -1,6 +1,6 @@
 # Experimental native backend architecture
 
-Tracking: ENT-35 (architecture), ENT-36 (IR), ENT-37 (x86-64 code generation).
+Tracking: ENT-35 (architecture), ENT-36 (IR), ENT-37 (x86-64 code generation), ENT-38 (ELF objects and C relocations), ENT-39 (AArch64 and Mach-O).
 
 ## Compiler pipeline
 
@@ -10,7 +10,11 @@ C99 emission remains the default and stays supported with embedded TinyCC and co
 
 ## First target and supported subset
 
-Start with hosted Linux x86-64, System V ABI, little-endian ELF64 relocatable objects, and non-PIE executables. Let the system C driver provide startup objects and invoke the linker. Zov writes machine bytes and object records directly.
+The initial target matrix covers hosted Linux x86-64 and AArch64 with ELF64,
+plus macOS x86-64 and ARM64 with Mach-O 64-bit objects. Let the system C
+driver provide startup objects and invoke the linker. Zov writes machine bytes
+and object records directly. The verified target details live in
+[native-backend-targets.md](native-backend-targets.md).
 
 The first executable supports an exported `main` returning `i32`, internal functions with scalar `i32` parameters and returns, local scalar values, integer constants, addition, subtraction, signed comparisons, conditional branches, direct calls, and returns. Limit the first milestone to six integer arguments. The smoke program exercises an internal call and both outcomes of a branch. Reject unsupported forms explicitly, including use of overflow behavior that is still unspecified where it cannot be proven absent. Before widening arithmetic support, specify signed overflow, division edge cases, shifts, conversions, and operand evaluation order against frontend behavior and C99 lowering.
 
@@ -18,9 +22,20 @@ The first executable supports an exported `main` returning `i32`, internal funct
 
 Use target layout queries for size and alignment. For the first subset, `i32` occupies four bytes with four-byte alignment. The target stores integers little-endian. Represent branch conditions as IR booleans without committing to a memory layout for booleans. Defer pointers, slices, tagged unions, aggregates, floating point, variadics, and interoperation with C types until their language representation and target ABI classification are specified.
 
-Use the integer argument register sequence RDI, RSI, RDX, RCX, R8, R9, with the low 32 bits conveying each `i32`. Return the low 32 bits in EAX. Align RSP to 16 bytes before a call. Preserve RBX, RBP, and R12–R15 if used and restore the stack on return. Treat caller-saved registers as clobbered across calls. Start with stack slots and a fixed scratch-register policy. Expand register allocation after proving call correctness. Do not rely on the red zone.
+For x86-64, use the System V integer argument sequence RDI, RSI, RDX, RCX,
+R8, R9, with the low 32 bits conveying each `i32`; return in EAX. For
+AArch64, use W0–W5 for integer arguments and W0 for the return. Keep the stack
+16-byte aligned at calls and preserve the frame/link registers. Treat
+caller-saved registers as clobbered. Start with stack slots and a fixed
+scratch-register policy. Expand register allocation after proving call
+correctness.
 
-Emit ELF64 ET_REL for EM_X86_64, with executable .text, a symbol table, associated string tables, and a non-executable stack note. Export main and use local symbols for internal functions. Resolve same-section branch and call displacements after layout and check they fit. Add .rela.text and psABI relocation records when introducing references that need linker resolution. A later C FFI milestone will test calls in both directions with separately compiled objects before adding aggregate and variadic ABI support.
+Emit ELF64 ET_REL on Linux and Mach-O 64-bit MH_OBJECT on macOS, with an
+executable text section and local/global function symbols. Export `main` and
+use local symbols for internal functions. Resolve same-section branch and
+call displacements after layout and check ranges. Add format-specific call
+relocations for imported C functions. A later C FFI milestone will expand
+coverage before aggregate and variadic ABI support.
 
 Reference: [upstream x86-64 psABI](https://gitlab.com/x86-psABIs/x86-64-ABI/-/tree/master).
 
@@ -40,4 +55,5 @@ Audit baseline: [d57f654](https://github.com/entropiee12/zov/tree/d57f654a6855a4
 - [ ] ENT-37: Run arithmetic, branch, and internal call fixtures through both backends and compare expected exit status. Include cases that take both branch directions and keep a value live across a call.
 - [ ] ENT-37: Inspect emitted objects with readelf and objdump. Verify ELF class, architecture, sections, symbol binding, entry symbol, and call displacements.
 - [ ] ENT-37: Verify unsupported inputs fail clearly and the default C99 CLI and existing suite remain green.
+- [ ] ENT-39: Validate AArch64 ELF and Intel/Apple Silicon Mach-O emission, linking, C ABI calls, and object-only exported functions on native runners; keep the published target matrix current.
 - [ ] ENT-41: Expand parity and ABI coverage before qualifying the backend or starting the full standard library rewrite.
