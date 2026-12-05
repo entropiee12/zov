@@ -41,15 +41,23 @@ jobs:
         run: make
 
       - name: Format C sources
+        id: uncrustify
+        shell: bash
+        continue-on-error: true
         run: |
-          uncrustify -c uncrustify.cfg --no-backup src/*.c include/*.h
-          uncrustify -c uncrustify.cfg --check src/*.c include/*.h
+          (uncrustify -c uncrustify.cfg --no-backup src/*.c include/*.h &&
+            uncrustify -c uncrustify.cfg --check src/*.c include/*.h) 2>&1 \
+            | tee "$RUNNER_TEMP/uncrustify.log"
 
       - name: Format Zov sources
-        run: python3 tools/check-zov-format.py
+        id: zovfmt
+        shell: bash
+        continue-on-error: true
+        run: python3 tools/check-zov-format.py 2>&1 | tee "$RUNNER_TEMP/zovfmt.log"
 
       - name: Collect formatting edits
         id: patch
+        if: steps.uncrustify.outcome == 'success' && steps.zovfmt.outcome == 'success'
         run: |
           git diff --binary --no-ext-diff -- ':(glob)src/*.c' ':(glob)include/*.h' \
             ':(glob)lib/std/**/*.zov' tools/pkg/main.zov > "$RUNNER_TEMP/formatting.patch"
@@ -66,7 +74,33 @@ jobs:
           if-no-files-found: error
 
       - name: Run Cppcheck
-        run: sh tools/check-c-quality.sh
+        id: cppcheck
+        if: ${{ !cancelled() && steps.uncrustify.outcome != 'skipped' }}
+        shell: bash
+        continue-on-error: true
+        run: sh tools/check-c-quality.sh 2>&1 | tee "$RUNNER_TEMP/cppcheck.log"
+
+      - name: Prepare PR quality report
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          UNCRUSTIFY_RESULT: ${{ steps.uncrustify.outcome }}
+          ZOVFMT_RESULT: ${{ steps.zovfmt.outcome }}
+          CPPCHECK_RESULT: ${{ steps.cppcheck.outcome }}
+          FORMAT_CHANGED: ${{ steps.patch.outputs.changed }}
+        run: python3 tools/ci-quality-report.py > "$RUNNER_TEMP/quality-report.md"
+
+      - name: Upload PR quality report
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-report
+          path: ${{ runner.temp }}/quality-report.md
+          if-no-files-found: error
+
+      - name: Require successful quality tools
+        if: ${{ !cancelled() && (steps.uncrustify.outcome == 'failure' ||
+          steps.zovfmt.outcome == 'failure' || steps.cppcheck.outcome == 'failure') }}
+        run: exit 1
 
       - name: Require clean formatting on branches CI cannot update
         if: ${{ !cancelled() && env.AUTO_FORMAT != 'true' && steps.patch.outputs.changed == 'true' }}
@@ -75,9 +109,48 @@ jobs:
           echo "::error::Source formatting changes are required."
           exit 1
 
+  comment-quality:
+    name: Report quality results on PR
+    needs: quality
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: quality-comment-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: quality-report
+          path: ${{ runner.temp }}/quality-report
+
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const target = {...context.repo, issue_number: context.payload.pull_request.number};
+            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: target.issue_number});
+            const sha = context.payload.pull_request.head.sha;
+            if (pr.state !== 'open' || pr.head.sha !== sha) return;
+
+            const marker = '<!-- zov-ci-quality -->';
+            const report = fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'quality-report', 'quality-report.md'), 'utf8');
+            const run = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${context.runId}`;
+            const body = [marker, '### Code quality', `[${sha.slice(0, 7)} · Full CI logs](${run})`, report].join('\n\n');
+            const comments = await github.paginate(github.rest.issues.listComments, target);
+            const previous = comments.find(comment =>
+              comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({...context.repo, comment_id: previous.id, body});
+            } else {
+              await github.rest.issues.createComment({...target, body});
+            }
+
   commit-formatting:
     name: Commit formatting edits
-    needs: quality
+    needs: [quality, comment-quality]
     if: >-
       !cancelled() &&
       github.event_name == 'pull_request' &&

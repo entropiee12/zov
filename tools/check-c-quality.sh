@@ -4,6 +4,6 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
-cppcheck --std=c99 --enable=warning,performance,portability \
+cppcheck --quiet --std=c99 --enable=warning,performance,portability \
     --error-exitcode=1 --inline-suppr \
     --suppressions-list=.cppcheck-suppressions -Iinclude src/*.c
