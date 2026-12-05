@@ -19,6 +19,8 @@ status=0
 "$tmp/macho-native" || status=$?
 if [ "$status" -ne 13 ]; then
     echo "native Mach-O executable exited $status, expected 13" >&2
+    otool -tvV "$tmp/macho-native" >&2 || true
+    nm -m "$tmp/macho-native" >&2 || true
     exit 1
 fi
 
