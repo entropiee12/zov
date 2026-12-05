@@ -11,9 +11,9 @@ typedef struct {
 /* The caller owns both returned allocations. Call displacements are zero
  * until a linker resolves the recorded targets. Outputs are cleared on failure. */
 bool nir_x86_emit_relocatable(const NirProgram *program, size_t index,
-                             uint8_t **bytes, size_t *length,
-                             NirX86Call **calls, size_t *call_count,
-                             NirError *error);
+                              uint8_t **bytes, size_t *length,
+                              NirX86Call **calls, size_t *call_count,
+                              NirError *error);
 
 typedef struct {
     size_t offset;

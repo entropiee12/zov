@@ -185,9 +185,9 @@ static bool emit_function(const NirProgram *program, size_t index,
 
 
 bool nir_x86_emit_relocatable(const NirProgram *program, size_t index,
-                             uint8_t **bytes, size_t *length,
-                             NirX86Call **calls, size_t *call_count,
-                             NirError *error)
+                              uint8_t **bytes, size_t *length,
+                              NirX86Call **calls, size_t *call_count,
+                              NirError *error)
 {
     *bytes = NULL;
     *length = 0;
