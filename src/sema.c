@@ -8,6 +8,7 @@
 #include "diag.h"
 
 #include <ctype.h>
+#include <stdbool.h>
 
 typedef enum SymKind { SYM_VAR, SYM_FN, SYM_NS, SYM_TYPE } SymKind;
 
@@ -3485,7 +3486,8 @@ void sema_check(Program *prog, int allow_missing_main)
             }
         }
     }
-    const char *curmod = (const char *)1;
+    const char *curmod = NULL;
+    bool have_curmod = false;
     for (size_t i = 0; i < prog->decls.len; i++) {
         Decl *d = prog->decls.items[i];
         if (prog->freestanding && d->kind == DL_FN
@@ -3494,11 +3496,12 @@ void sema_check(Program *prog, int allow_missing_main)
             continue;
         if ((d->kind == DL_FN && d->u.fn.tparams.len == 0)
             || d->kind == DL_TEST) {
-            if (d->modname != curmod) {
-                if (curmod != (const char *)1)
+            if (!have_curmod || d->modname != curmod) {
+                if (have_curmod)
                     pop_scope(se);
                 curmod = d->modname;
                 push_module_scope(se, curmod);
+                have_curmod = true;
             }
             se->curmod = d->modname;
             if (d->kind == DL_FN)
@@ -3507,6 +3510,6 @@ void sema_check(Program *prog, int allow_missing_main)
                 check_test(se, d);
         }
     }
-    if (curmod != (const char *)1)
+    if (have_curmod)
         pop_scope(se);
 }
