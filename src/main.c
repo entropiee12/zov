@@ -412,7 +412,7 @@ static void usage(const char *prog)
 
 int zov_syntax_view(void);
 
-int  main(int argc, char **argv)
+int main(int argc, char **argv)
 {
     if (argc == 3 && strcmp(argv[1], "syntax") == 0 &&
         strcmp(argv[2], "--view-v1") == 0)
