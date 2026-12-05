@@ -198,7 +198,7 @@ static int is_qualifier(CTok *t)
     static const char *q[] = {"const", "volatile", "restrict", "__restrict",
                               "__restrict__", "__extension__", "register",
                               /* C11 keyword; FreeBSD headers declare
-                               * e.g. "_Noreturn void abort(void);" */
+                              * e.g. "_Noreturn void abort(void);" */
                               "_Noreturn"};
     for (size_t k = 0; k < sizeof(q) / sizeof(q[0]); k++)
         if (tok_is(t, q[k]))

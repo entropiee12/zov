@@ -7,19 +7,17 @@ Read the [README](README.md) for setup and repository-specific commands. Create 
 Run `make test`. Follow the CI workflow for sanitizer and packaging checks when those paths change.
 
 Before opening or updating a pull request, run `./pr_ready.py` from the repository root.
-The script requires GitHub access to fetch the formatter pinned in
-`tools/pr-ready/zov.toml`, plus [Uncrustify](https://github.com/uncrustify/uncrustify)
-and [Cppcheck](https://cppcheck.sourceforge.io/) for the compiler C sources.
-It installs the pinned Zov formatter into a temporary directory, formats
-`lib/std` and `tools/pkg/main.zov` in place, runs `tools/check-c-quality.sh`
-for Uncrustify formatting and Cppcheck analysis, and then rebuilds and tests.
-Review and stage any formatting changes before committing.
+The local script builds and tests the compiler and checks its packages.
+GitHub Actions runs Uncrustify, the pinned zovfmt, and Cppcheck. On pull
+requests from branches in this repository, CI pushes one formatting commit
+when Uncrustify or zovfmt changes tracked source files. CI then tests the
+new commit. CI posts one updated PR comment with Cppcheck findings and any
+formatter errors.
 
-To format the Zov sources yourself, check out the pinned zovfmt revision,
-install it using `zov pkg install /path/to/zovfmt`, and run
-`zovfmt lib/std tools/pkg/main.zov` from the compiler repository root.
-For the C sources, run `sh tools/check-c-quality.sh`; this applies
-`uncrustify.cfg` and runs Cppcheck with `.cppcheck-suppressions`.
+For fork pull requests, CI reports formatting differences in the job log.
+To reproduce the edits, install the formatter pinned in
+`tools/pr-ready/zov.toml` and run `zovfmt lib/std tools/pkg/main.zov`.
+For C, use `uncrustify -c uncrustify.cfg --no-backup src/*.c include/*.h`.
 
 ## Pull request standard
 
