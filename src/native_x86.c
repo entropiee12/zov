@@ -134,7 +134,8 @@ static bool emit_function(const NirProgram *program, size_t index,
                     slot(&p, 0x8b, registers[j], ins->args[j]);
                 *p++ = 0xe8;
                 relocs[next_call++] = (NirX86Call){
-                    (size_t)(p - code), ins->callee, ins->external_name};
+                    (size_t)(p - code), ins->callee, ins->external_name
+                };
                 word(&p, 0);
             } else {
                 slot(&p, 0x8b, 0, ins->args[0]); /* mov eax,lhs */
@@ -279,7 +280,8 @@ bool nir_x86_emit_program_with_relocations(
             if (code[f].calls[i].external_name)
                 external[next_external++] = (NirX86Relocation){
                     layout[f].offset + code[f].calls[i].offset,
-                    code[f].calls[i].external_name};
+                    code[f].calls[i].external_name
+                };
 
 cleanup:
     if (code) {
