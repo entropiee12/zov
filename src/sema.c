@@ -8,6 +8,7 @@
 #include "diag.h"
 
 #include <ctype.h>
+#include <stdbool.h>
 
 typedef enum SymKind { SYM_VAR, SYM_FN, SYM_NS, SYM_TYPE } SymKind;
 
@@ -1218,8 +1219,10 @@ static Sym *instantiate_method(Sema *se, Sym *m, const char *key,
             && d->u.type.tparams.len > 0)
             td = d;
     }
-    if (!td)
+    if (!td) {
         diag_fatal_global(E0408, "unknown generic struct '%s'", tmpl_sname);
+        return NULL;
+    }
     if (td->u.type.tparams.len != inst_args->len)
         diag_fatal_global(E0802, "'%s' instantiation arity mismatch", tmpl_sname);
     TypeList margs = {0};
@@ -1541,6 +1544,10 @@ static Type *check_call_ns(Sema *se, Expr *e, Expr *callee)
                          type_spelling(at));
         }
     }
+    e->ffi_params = (const Type **)fn->params.items;
+    e->ffi_param_count = fn->params.len;
+    e->ffi_variadic = fn->variadic;
+    e->ffi_call = 1;
     e->type = fn->ret; /* callers read e->type for concat/arg typing */
     return fn->ret;
 }
@@ -3444,7 +3451,7 @@ static void push_module_scope(Sema *se, const char *modname)
     se->scope->parent = saved;
 }
 
-void sema_check(Program *prog, int test_mode)
+void sema_check(Program *prog, int allow_missing_main)
 {
     Sema *se = zalloc(sizeof(Sema));
     se->prog = prog;
@@ -3457,7 +3464,7 @@ void sema_check(Program *prog, int test_mode)
     se->curmod = NULL;
     check_all_type_cycles(se);
     /* freestanding kernels may use kmain or no entry at all */
-    if (!se->has_main && !test_mode && !prog->freestanding)
+    if (!se->has_main && !allow_missing_main && !prog->freestanding)
         diag_fatal_global(E0411, "no 'fn main' found in program");
     /* is_move fixpoint: a struct is linear if it is a resource or has a
      * linear field; iterate until the mark stops propagating */
@@ -3481,7 +3488,8 @@ void sema_check(Program *prog, int test_mode)
             }
         }
     }
-    const char *curmod = (const char *)1;
+    const char *curmod = NULL;
+    bool have_curmod = false;
     for (size_t i = 0; i < prog->decls.len; i++) {
         Decl *d = prog->decls.items[i];
         if (prog->freestanding && d->kind == DL_FN
@@ -3490,11 +3498,12 @@ void sema_check(Program *prog, int test_mode)
             continue;
         if ((d->kind == DL_FN && d->u.fn.tparams.len == 0)
             || d->kind == DL_TEST) {
-            if (d->modname != curmod) {
-                if (curmod != (const char *)1)
+            if (!have_curmod || d->modname != curmod) {
+                if (have_curmod)
                     pop_scope(se);
                 curmod = d->modname;
                 push_module_scope(se, curmod);
+                have_curmod = true;
             }
             se->curmod = d->modname;
             if (d->kind == DL_FN)
@@ -3503,6 +3512,6 @@ void sema_check(Program *prog, int test_mode)
                 check_test(se, d);
         }
     }
-    if (curmod != (const char *)1)
+    if (have_curmod)
         pop_scope(se);
 }

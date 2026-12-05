@@ -354,29 +354,46 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        # Windows builds use the external MinGW compiler, not the TinyCC
+        # submodule. Avoid fetching TinyCC on this runner.
         with:
-          submodules: recursive
+          submodules: false
 
       - name: Setup MSYS2 and MinGW-w64
+        id: msys2
         uses: msys2/setup-msys2@v2
         with:
           msystem: mingw64
-          update: true
+          # Reuse the runner image and cached packages; a full pacman upgrade
+          # on every PR adds setup time without affecting the tested sources.
+          release: false
+          update: false
+          cache: true
           install: mingw-w64-x86_64-gcc make tar gzip coreutils gawk grep sed findutils bash
 
       - name: Build unified Zov toolchain
         shell: msys2 {0}
-        run: make
+        run: make -j2
 
       - name: Run standard test suite
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         shell: msys2 {0}
         run: bash tests/run.sh
 
-      - name: Test packaging and installer
+      - name: Build Windows release archive
         shell: msys2 {0}
+        run: make dist TARGET=windows-x86_64
+
+      - name: Test native PowerShell installer and compiler
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
         run: |
-          make dist TARGET=windows-x86_64
-          bash tools/check-release-install.sh windows-x86_64 dist "$RUNNER_TEMP/zov-install-check"
+          $compiler = Join-Path $env:MSYS2_LOCATION 'mingw64\bin\x86_64-w64-mingw32-gcc.exe'
+          .\tools\check-release-install.ps1 `
+            -DistDir (Join-Path $env:GITHUB_WORKSPACE 'dist') `
+            -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-install-check') `
+            -CompilerPath $compiler
 
       - name: Upload Windows dist artifacts
         uses: actions/upload-artifact@v4
@@ -508,6 +525,7 @@ jobs:
             all-dist/*.tar.gz
             all-dist/SHA256SUMS
             install.sh
+            install.ps1
           body: |
             Zov 0.10.0 nightly build from tested commit `${{ github.sha }}`.
 

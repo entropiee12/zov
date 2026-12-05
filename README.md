@@ -10,13 +10,26 @@ Zov is an experimental systems programming language that compiles to ISO C99. It
 
 ## Install
 
-Install the latest stable release:
+### Linux, macOS, and BSD
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/master/install.sh | sh
 ```
 
-Or [build from source](https://entropiee12.github.io/zov-docs/getting-started/). The installer supports `--prefix DIR`, `--version TAG`, and `--from-dir DIR`.
+The shell installer supports `--prefix DIR`, `--version TAG`, and `--from-dir DIR`.
+
+### Windows
+
+Download and run the PowerShell installer:
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/entropiee12/zov/master/install.ps1 -OutFile install.ps1
+.\install.ps1 -AddToPath
+```
+
+It installs to your user profile by default. Use `-Version TAG`, `-Prefix DIR`, or `-FromDir DIR` to customize the install. Windows releases currently target x86-64.
+
+Or [build from source](https://entropiee12.github.io/zov-docs/getting-started/).
 
 ## Try Zov
 

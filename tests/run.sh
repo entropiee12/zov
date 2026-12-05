@@ -200,9 +200,12 @@ run_program() { # name executable stdin
     name=$1
     executable=$2
     input=$3
-    output=$(sh -c 'cd "$1" && "$2" < "$3"; status=$?; printf x; exit "$status"' \
-        sh "$TMP" "$executable" "$input" 2>"$TMP/$name.err")
+    printf 'RUN: %s\n' "$name" >&2
+    run_limited "$TMP/$name.stdout" "$TMP/$name.err" \
+        sh -c 'cd "$1" && exec "$2" < "$3"' \
+        sh "$TMP" "$executable" "$input"
     status=$?
+    output=$(cat "$TMP/$name.stdout"; printf x)
     printf '%s' "${output%x}" >"$TMP/$name.out"
     return "$status"
 }
@@ -546,9 +549,12 @@ run_native_ir() {
 }
 
 run_cleanup_provenance() {
-    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+    if ! cc -D_XOPEN_SOURCE=700 -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
         -I"$ROOT/include" "$ROOT/tests/cleanup_provenance.c" \
-        "$ROOT"/src/{ast,borrow,cimport,diag,lexer,modules,parser,pkg,sema,platform}.c -lm \
+        "$ROOT/src/ast.c" "$ROOT/src/borrow.c" "$ROOT/src/cimport.c" \
+        "$ROOT/src/diag.c" "$ROOT/src/lexer.c" "$ROOT/src/modules.c" \
+        "$ROOT/src/parser.c" "$ROOT/src/pkg.c" "$ROOT/src/sema.c" \
+        "$ROOT/src/platform.c" -lm \
         -o "$TMP/cleanup-provenance-test" >"$TMP/cleanup-provenance-build.out" 2>"$TMP/cleanup-provenance-build.err"; then
         fail "cleanup provenance (build failed)"
         show_file "$TMP/cleanup-provenance-build.err"
@@ -2181,6 +2187,13 @@ if sh "$ROOT/tests/native_x86.sh" "$ROOT" "$TMP"; then
     pass "native x86 scalar emission"
 else
     fail "native x86 scalar emission"
+fi
+if [ "$(uname -s):$(uname -m)" = Linux:x86_64 ]; then
+    if sh "$ROOT/tests/native_elf.sh" "$ZOVC" "$TMP"; then
+        pass "native ELF object and linker"
+    else
+        fail "native ELF object and linker"
+    fi
 fi
 run_cleanup_provenance
 run_optional_cleanup

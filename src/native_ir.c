@@ -42,9 +42,12 @@ static const char *instruction_error(const NirProgram *program,
         expected = 2;
         break;
     case NIR_CALL:
-        if (ins->callee >= program->function_count)
+        if (!ins->external_name && ins->callee >= program->function_count)
             return "invalid call target";
-        expected = program->functions[ins->callee].parameter_count;
+        expected = ins->external_name ? ins->arg_count
+                                      : program->functions[ins->callee].parameter_count;
+        if (ins->external_name && !*ins->external_name)
+            return "empty external call target";
         break;
     default:
         return "invalid opcode";

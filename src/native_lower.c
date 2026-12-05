@@ -23,6 +23,17 @@ static bool is_i32(const Type *type)
     return type && type->kind == TY_I32;
 }
 
+static bool is_c_namespace(const Program *program, const char *name)
+{
+    for (size_t i = 0; i < program->decls.len; ++i) {
+        const Decl *decl = program->decls.items[i];
+        if (decl->kind == DL_USE && decl->u.use.is_c_header &&
+            zstr_eq(decl->u.use.alias, name))
+            return true;
+    }
+    return false;
+}
+
 /* Return a value only when every intermediate operation fits in i32. */
 static bool constant_i32(const Expr *expr, int32_t *value)
 {
@@ -76,24 +87,42 @@ static bool expression(Lower *lower, InstructionList *instructions,
         return reject(lower, expr->span, "native value must be a function parameter");
     } else if (expr->kind == EX_CALL) {
         const Expr *callee = expr->u.call.callee;
-        if (callee->kind != EX_IDENT || expr->method_call || expr->u.call.args.len > NIR_MAX_ARGS)
+        if (expr->method_call || expr->u.call.args.len > NIR_MAX_ARGS)
             return reject(lower, expr->span, "unsupported native call");
-        size_t index = 0;
-        bool found = false;
-        for (size_t i = 0; i < lower->program->decls.len; ++i) {
-            const Decl *target = lower->program->decls.items[i];
-            if (target->kind != DL_FN)
-                continue;
-            if (zstr_eq(target->u.fn.name, callee->u.ident)) {
-                found = true;
-                break;
+        if (callee->kind == EX_NS_IDENT &&
+            is_c_namespace(lower->program, callee->u.nident.ns)) {
+            if (!expr->ffi_call || expr->ffi_variadic ||
+                expr->ffi_param_count != expr->u.call.args.len ||
+                !is_i32(expr->type))
+                return reject(lower, expr->span,
+                              "native C calls require a fixed i32 signature");
+            for (size_t i = 0; i < expr->ffi_param_count; ++i)
+                if (!is_i32(expr->ffi_params[i]))
+                    return reject(lower, expr->span,
+                                  "native C parameters must be i32");
+            ins.opcode = NIR_CALL;
+            ins.external_name = callee->u.nident.name;
+        } else {
+            if (callee->kind != EX_IDENT)
+                return reject(lower, expr->span, "unsupported native call");
+            size_t index = 0;
+            bool found = false;
+            for (size_t i = 0; i < lower->program->decls.len; ++i) {
+                const Decl *target = lower->program->decls.items[i];
+                if (target->kind != DL_FN)
+                    continue;
+                if (zstr_eq(target->u.fn.name, callee->u.ident)) {
+                    found = true;
+                    break;
+                }
+                ++index;
             }
-            ++index;
+            if (!found)
+                return reject(lower, expr->span,
+                              "native calls require a local or C function");
+            ins.opcode = NIR_CALL;
+            ins.callee = index;
         }
-        if (!found)
-            return reject(lower, expr->span, "native calls require a local function");
-        ins.opcode = NIR_CALL;
-        ins.callee = index;
         ins.arg_count = expr->u.call.args.len;
         for (size_t i = 0; i < ins.arg_count; ++i)
             if (!expression(lower, instructions, expr->u.call.args.items[i], NIR_I32, &ins.args[i]))
@@ -177,6 +206,8 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
 
     for (size_t i = 0; i < program->decls.len; ++i) {
         const Decl *fn = program->decls.items[i];
+        if (fn->kind == DL_USE && fn->u.use.is_c_header)
+            continue;
         /* Semantic checking supplies this declaration even in scalar-only
          * programs. A user-declared type still needs native lowering. */
         if (fn->kind == DL_TYPE && !fn->span.file &&

@@ -20,6 +20,7 @@ typedef struct {
     NirOpcode opcode;
     int32_t immediate;
     size_t callee;
+    const char *external_name; /* Non-NULL for a direct C ABI call. */
     size_t args[NIR_MAX_ARGS];
     size_t arg_count;
 } NirInstruction;

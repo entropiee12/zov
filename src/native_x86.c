@@ -133,7 +133,9 @@ static bool emit_function(const NirProgram *program, size_t index,
                 for (size_t j = 0; j < ins->arg_count; ++j)
                     slot(&p, 0x8b, registers[j], ins->args[j]);
                 *p++ = 0xe8;
-                relocs[next_call++] = (NirX86Call){(size_t)(p - code), ins->callee};
+                relocs[next_call++] = (NirX86Call){
+                    (size_t)(p - code), ins->callee, ins->external_name
+                };
                 word(&p, 0);
             } else {
                 slot(&p, 0x8b, 0, ins->args[0]); /* mov eax,lhs */
@@ -206,13 +208,16 @@ typedef struct {
     size_t call_count;
 } EmittedFunction;
 
-bool nir_x86_emit_program(const NirProgram *program, uint8_t **bytes,
-                          size_t *length, NirX86Function **functions,
-                          NirError *error)
+bool nir_x86_emit_program_with_relocations(
+    const NirProgram *program, uint8_t **bytes, size_t *length,
+    NirX86Function **functions, NirX86Relocation **relocations,
+    size_t *relocation_count, NirError *error)
 {
     *bytes = NULL;
     *length = 0;
     *functions = NULL;
+    *relocations = NULL;
+    *relocation_count = 0;
     if (!nir_verify(program, error))
         return false;
 
@@ -221,6 +226,8 @@ bool nir_x86_emit_program(const NirProgram *program, uint8_t **bytes,
     NirX86Function *layout = calloc(count, sizeof(*layout));
     uint8_t *text = NULL;
     size_t total = 0;
+    NirX86Relocation *external = NULL;
+    size_t external_count = 0;
     if (!code || !layout) {
         reject(error, SIZE_MAX, SIZE_MAX, "out of memory laying out x86 functions");
         goto cleanup;
@@ -248,12 +255,33 @@ bool nir_x86_emit_program(const NirProgram *program, uint8_t **bytes,
         for (size_t i = 0; i < code[f].call_count; ++i) {
             NirX86Call call = code[f].calls[i];
             size_t field_offset = offset + call.offset;
+            if (call.external_name)
+                continue;
             int64_t displacement = (int64_t)layout[call.callee].offset -
                                    (int64_t)(field_offset + 4);
             uint8_t *field = text + field_offset;
             word(&field, (uint32_t)displacement);
         }
     }
+
+    for (size_t f = 0; f < count; ++f)
+        for (size_t i = 0; i < code[f].call_count; ++i)
+            external_count += code[f].calls[i].external_name != NULL;
+    external = external_count ? calloc(external_count, sizeof(*external)) : NULL;
+    if (external_count && !external) {
+        reject(error, SIZE_MAX, SIZE_MAX, "out of memory recording x86 relocations");
+        free(text);
+        text = NULL;
+        goto cleanup;
+    }
+    size_t next_external = 0;
+    for (size_t f = 0; f < count; ++f)
+        for (size_t i = 0; i < code[f].call_count; ++i)
+            if (code[f].calls[i].external_name)
+                external[next_external++] = (NirX86Relocation){
+                    layout[f].offset + code[f].calls[i].offset,
+                    code[f].calls[i].external_name
+                };
 
 cleanup:
     if (code) {
@@ -265,12 +293,37 @@ cleanup:
     free(code);
     if (!text) {
         free(layout);
+        free(external);
         return false;
     }
     *bytes = text;
     *length = total;
     *functions = layout;
+    *relocations = external;
+    *relocation_count = external_count;
     return true;
+}
+
+bool nir_x86_emit_program(const NirProgram *program, uint8_t **bytes,
+                          size_t *length, NirX86Function **functions,
+                          NirError *error)
+{
+    NirX86Relocation *relocations;
+    size_t relocation_count;
+    if (!nir_x86_emit_program_with_relocations(
+            program, bytes, length, functions, &relocations,
+            &relocation_count, error))
+        return false;
+    free(relocations);
+    if (!relocation_count)
+        return true;
+    free(*functions);
+    free(*bytes);
+    *functions = NULL;
+    *bytes = NULL;
+    *length = 0;
+    return reject(error, SIZE_MAX, SIZE_MAX,
+                  "external calls require relocation output");
 }
 
 bool nir_x86_emit(const NirProgram *program, size_t index, uint8_t **bytes,
