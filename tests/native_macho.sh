@@ -33,7 +33,7 @@ grep -E 'OBJECT' "$tmp/macho-header.txt"
 grep -E '_magnitude$' "$tmp/macho-symbols.txt"
 case "$(uname -m)" in
     x86_64) grep -E 'X86_64_RELOC_BRANCH' "$tmp/macho-relocations.txt" ;;
-    arm64|aarch64) grep -E 'ARM64_RELOC_BRANCH26' "$tmp/macho-relocations.txt" ;;
+    arm64|aarch64) grep -E 'ARM64_RELOC_BRANCH26|BR26' "$tmp/macho-relocations.txt" ;;
     *) echo "error: unsupported macOS test architecture '$(uname -m)'" >&2; exit 1 ;;
 esac
 
