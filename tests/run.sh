@@ -200,9 +200,12 @@ run_program() { # name executable stdin
     name=$1
     executable=$2
     input=$3
-    output=$(sh -c 'cd "$1" && "$2" < "$3"; status=$?; printf x; exit "$status"' \
-        sh "$TMP" "$executable" "$input" 2>"$TMP/$name.err")
+    printf 'RUN: %s\n' "$name" >&2
+    run_limited "$TMP/$name.stdout" "$TMP/$name.err" \
+        sh -c 'cd "$1" && exec "$2" < "$3"' \
+        sh "$TMP" "$executable" "$input"
     status=$?
+    output=$(cat "$TMP/$name.stdout"; printf x)
     printf '%s' "${output%x}" >"$TMP/$name.out"
     return "$status"
 }
