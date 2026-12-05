@@ -229,8 +229,8 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # BSD validation runs on master pushes and manual dispatch only: the QEMU
-  # VMs are slow, and BSD support is experimental, so PRs never wait on it.
+  # The QEMU guest runs for master pushes, manual dispatch, and scheduled
+  # nightlies. The nightly release needs its archive. PRs skip the guest.
   test-freebsd:
     name: Test (FreeBSD x86_64)
     # Intel host: the amd64 FreeBSD guest runs natively here.  The arm64
@@ -240,6 +240,7 @@ jobs:
     continue-on-error: true
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/master')
     steps:
       - name: Checkout repository
