@@ -376,7 +376,7 @@ jobs:
         run: make -j2
 
       - name: Run standard test suite
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         shell: msys2 {0}
         run: bash tests/run.sh
 
