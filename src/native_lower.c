@@ -157,8 +157,10 @@ static void free_blocks(const NirBlock *blocks, size_t count)
 
 void nir_lower_free(NirProgram *program)
 {
-    for (size_t i = 0; i < program->function_count; ++i)
+    for (size_t i = 0; i < program->function_count; ++i) {
+        free((void *)program->functions[i].name);
         free_blocks(program->functions[i].blocks, program->functions[i].block_count);
+    }
     free((void *)program->functions);
     *program = (NirProgram){0};
 }
@@ -175,6 +177,11 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
 
     for (size_t i = 0; i < program->decls.len; ++i) {
         const Decl *fn = program->decls.items[i];
+        /* Semantic checking supplies this declaration even in scalar-only
+         * programs. A user-declared type still needs native lowering. */
+        if (fn->kind == DL_TYPE && !fn->span.file &&
+            zstr_eq(fn->u.type.name, "String"))
+            continue;
         lower.function = fn;
         if (fn->kind != DL_FN || fn->modname || fn->u.fn.recv ||
             fn->u.fn.tparams.len || !is_i32(fn->u.fn.ret) ||
@@ -190,7 +197,20 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
         size_t entry;
         if (!body(&lower, fn->u.fn.body, fn->span, &entry))
             goto failure;
-        NirFunction function = {fn->u.fn.params.len, lower.blocks.items, lower.blocks.len};
+        size_t name_size = strlen(fn->u.fn.name) + 1;
+        char *name = malloc(name_size);
+        if (!name) {
+            reject(&lower, fn->span, "out of memory copying native function name");
+            goto failure;
+        }
+        memcpy(name, fn->u.fn.name, name_size);
+        NirFunction function = {
+            .parameter_count = fn->u.fn.params.len,
+            .blocks = lower.blocks.items,
+            .block_count = lower.blocks.len,
+            .name = name,
+            .exported = fn->exported != 0,
+        };
         da_push(&functions, function);
         lower.blocks = (BlockList){0};
     }
