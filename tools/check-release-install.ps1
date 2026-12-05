@@ -49,7 +49,9 @@ if (-not (Test-Path -LiteralPath $CompilerPath -PathType Leaf)) {
 }
 $env:ZOV_CC = $compilerName
 $env:ZOV_STD_PATH = Join-Path $prefix 'lib\std'
-$env:Path = "$($prefix)\bin;$compilerDirectory;$env:SystemRoot\System32"
+$msysRoot = Split-Path -Parent (Split-Path -Parent $compilerDirectory)
+$msysUsrBin = Join-Path $msysRoot 'usr\bin'
+$env:Path = "$($prefix)\bin;$compilerDirectory;$msysUsrBin;$env:SystemRoot\System32"
 
 & $zov --version
 if ($LASTEXITCODE -ne 0) { throw "zov --version failed with exit code $LASTEXITCODE." }
