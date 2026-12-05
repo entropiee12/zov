@@ -14,6 +14,10 @@ use <stdlib.h> as c;
 fn magnitude(value: i32) i32 = { return c::abs(value); };
 fn main() i32 = { return magnitude(0 - 13); };
 ZOV
+"$zov" --backend=native --emit-obj "$tmp/macho-main.zov" \
+    -o "$tmp/macho-main.o"
+otool -rv "$tmp/macho-main.o" >&2
+nm -m "$tmp/macho-main.o" >&2
 "$zov" --backend=native "$tmp/macho-main.zov" -o "$tmp/macho-native"
 status=0
 "$tmp/macho-native" || status=$?
