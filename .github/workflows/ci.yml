@@ -354,19 +354,25 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        # Windows builds use the external MinGW compiler, not the TinyCC
+        # submodule. Avoid fetching TinyCC on this runner.
         with:
-          submodules: recursive
+          submodules: false
 
       - name: Setup MSYS2 and MinGW-w64
         uses: msys2/setup-msys2@v2
         with:
           msystem: mingw64
-          update: true
+          # Reuse the runner image and cached packages; a full pacman upgrade
+          # on every PR adds setup time without affecting the tested sources.
+          release: false
+          update: false
+          cache: true
           install: mingw-w64-x86_64-gcc make tar gzip coreutils gawk grep sed findutils bash
 
       - name: Build unified Zov toolchain
         shell: msys2 {0}
-        run: make
+        run: make -j2
 
       - name: Run standard test suite
         shell: msys2 {0}
