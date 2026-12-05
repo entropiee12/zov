@@ -45,6 +45,7 @@ jobs:
 
       - name: Setup MSYS2 and MinGW-w64
         if: matrix.target == 'windows-x86_64'
+        id: msys2
         uses: msys2/setup-msys2@v2
         with:
           msystem: mingw64
@@ -73,10 +74,15 @@ jobs:
 
       - name: Verify archive installation and hello world (Windows)
         if: matrix.target == 'windows-x86_64'
-        shell: msys2 {0}
+        shell: pwsh
         env:
-          ZOV_CC: x86_64-w64-mingw32-gcc
-        run: bash tools/check-release-install.sh windows-x86_64 dist "$RUNNER_TEMP/zov-install-check"
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $compiler = Join-Path $env:MSYS2_LOCATION 'mingw64\bin\x86_64-w64-mingw32-gcc.exe'
+          .\tools\check-release-install.ps1 `
+            -DistDir (Join-Path $env:GITHUB_WORKSPACE 'dist') `
+            -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-install-check') `
+            -CompilerPath $compiler
 
       - name: Upload dist artifacts
         uses: actions/upload-artifact@v4
@@ -129,6 +135,7 @@ jobs:
             all-dist/*.tar.gz
             all-dist/SHA256SUMS
             install.sh
+            install.ps1
           body: |
             Zov ${{ steps.metadata.outputs.tag }} release built from the tagged source.
 

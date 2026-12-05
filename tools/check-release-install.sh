@@ -12,7 +12,7 @@ dist=$2
 work=$3
 
 case "$target" in
-    linux-x86_64|linux-aarch64|macos-x86_64|macos-aarch64|windows-x86_64|freebsd-x86_64|netbsd-x86_64|openbsd-x86_64) ;;
+    linux-x86_64|linux-aarch64|macos-x86_64|macos-aarch64|freebsd-x86_64|netbsd-x86_64|openbsd-x86_64) ;;
     *)
         echo "error: unsupported release target '$target'" >&2
         exit 1
@@ -20,8 +20,6 @@ case "$target" in
 esac
 case "$work" in
     /*) ;;
-    [A-Za-z]:[/\\]*) ;; # Windows drive-qualified path (D:\ or D:/)
-    [A-Za-z]:*) ;;
     *)
         echo "error: work directory must be an absolute path: '$work'" >&2
         exit 1
@@ -43,17 +41,9 @@ mkdir -p "$work/home" "$work/prefix"
 ./install.sh --from-dir "$dist" --prefix "$work/prefix"
 
 prefix=$work/prefix
-case "$target" in
-    windows-*)
-        test -x "$prefix/bin/zov.exe"
-        test -x "$prefix/bin/zovc.exe"
-        ;;
-    *)
-        test -x "$prefix/bin/zov"
-        test -L "$prefix/bin/zovc"
-        test "$(readlink "$prefix/bin/zovc")" = "zov"
-        ;;
-esac
+test -x "$prefix/bin/zov"
+test -L "$prefix/bin/zovc"
+test "$(readlink "$prefix/bin/zovc")" = "zov"
 test -f "$prefix/lib/std/io.zov"
 test -f "$prefix/include/runtime/zov_rt.h"
 test -f "$prefix/share/licenses/zov/LICENSE_GPLv3"
@@ -67,16 +57,7 @@ esac
 
 # Exercise the installed commands without inheriting a developer's Zov setup.
 run_clean() {
-    case "$target" in
-        windows-*)
-            env -i PATH="$prefix/bin:/mingw64/bin:/usr/bin:/bin:/c/Windows/System32" \
-                HOME="$work/home" SYSTEMROOT='C:\Windows' \
-                COMSPEC='C:\Windows\System32\cmd.exe' LC_ALL=C "$@"
-            ;;
-        *)
-            env -i PATH="$prefix/bin:/usr/bin:/bin" HOME="$work/home" LC_ALL=C "$@"
-            ;;
-    esac
+    env -i PATH="$prefix/bin:/usr/bin:/bin" HOME="$work/home" LC_ALL=C "$@"
 }
 
 run_clean zovc --version
@@ -93,10 +74,7 @@ export fn main() i32 = {
 };
 EOF
 
-case "$target" in
-    windows-*) hello=hello.exe ;;
-    *) hello=hello ;;
-esac
+hello=hello
 (
     cd "$work"
     run_clean zovc hello.zov -o "$hello"
