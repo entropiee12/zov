@@ -1219,8 +1219,10 @@ static Sym *instantiate_method(Sema *se, Sym *m, const char *key,
             && d->u.type.tparams.len > 0)
             td = d;
     }
-    if (!td)
+    if (!td) {
         diag_fatal_global(E0408, "unknown generic struct '%s'", tmpl_sname);
+        return NULL;
+    }
     if (td->u.type.tparams.len != inst_args->len)
         diag_fatal_global(E0802, "'%s' instantiation arity mismatch", tmpl_sname);
     TypeList margs = {0};
