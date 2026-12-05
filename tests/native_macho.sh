@@ -17,7 +17,10 @@ ZOV
 "$zov" --backend=native "$tmp/macho-main.zov" -o "$tmp/macho-native"
 status=0
 "$tmp/macho-native" || status=$?
-test "$status" -eq 13
+if [ "$status" -ne 13 ]; then
+    echo "native Mach-O executable exited $status, expected 13" >&2
+    exit 1
+fi
 
 cat > "$tmp/macho-library.zov" <<'ZOV'
 use <stdlib.h> as c;
