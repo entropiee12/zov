@@ -404,7 +404,7 @@ jobs:
           .\tools\check-native-coff.ps1 `
             -ZovcPath (Join-Path $env:GITHUB_WORKSPACE 'zovc.exe') `
             -CompilerPath (Join-Path $mingw 'x86_64-w64-mingw32-gcc.exe') `
-            -ObjdumpPath (Join-Path $mingw 'x86_64-w64-mingw32-objdump.exe') `
+            -ObjdumpPath (Join-Path $mingw 'objdump.exe') `
             -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-native-coff-check')
 
       - name: Upload Windows dist artifacts
