@@ -64,6 +64,7 @@ if ($LASTEXITCODE -ne 0 -or $format -notmatch 'pe-x86-64') {
     throw "object is not recognized as AMD64 COFF: $format"
 }
 $symbols = & $ObjdumpPath -t $objectPath 2>&1 | Out-String
+Write-Output ('COFF object symbols: ' + $symbols)
 if ($LASTEXITCODE -ne 0 -or $symbols -notmatch 'sum_six') {
     throw "COFF object is missing the exported function symbol: $symbols"
 }
@@ -77,7 +78,7 @@ int main(void)
 '@ | Set-Content -Encoding ascii -Path $cPath
 $stdoutPath = Join-Path $WorkDir 'mingw-link.stdout.txt'
 $stderrPath = Join-Path $WorkDir 'mingw-link.stderr.txt'
-$linkProcess = Start-Process -FilePath $CompilerPath -ArgumentList @($cPath, $objectPath, '-o', $cExePath) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+$linkProcess = Start-Process -FilePath $CompilerPath -ArgumentList @('-v', $cPath, $objectPath, '-Wl,--trace', '-o', $cExePath) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
 $linkOutput = ''
 if (Test-Path $stdoutPath) { $linkOutput += Get-Content -Raw $stdoutPath }
 if (Test-Path $stderrPath) { $linkOutput += Get-Content -Raw $stderrPath }
