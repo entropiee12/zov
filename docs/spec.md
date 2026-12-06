@@ -154,10 +154,12 @@ prefixes: OWN = ownership/borrow checking.
   (`E0510`; `tests/neg/51, 77`) while disjoint fields stay readable. Moving
   deeper than one field, or out of a non-resource struct, is rejected
   (`E0511`; `tests/neg/34`).
-- **OWN-04 — branch state.** When one surviving branch moves or frees a
-  value and another leaves it live, a later assignment to it is rejected
-  (`E0517`; `tests/neg/76`); a later read after a path-dependent move is
-  rejected (`E0503`; `tests/neg/07, 16, 52`).
+- **OWN-04 — branch and loop state.** When one surviving branch moves or
+  frees a value and another leaves it live, a later assignment to it is
+  rejected (`E0517`; `tests/neg/76`); a later read after a path-dependent
+  move is rejected (`E0503`; `tests/neg/07, 16, 52`). An outer value consumed
+  in a loop must be reinitialized before the next iteration (`E0513`;
+  `tests/neg/110-112`).
 
 **Borrows.**
 
