@@ -2,7 +2,9 @@
  * Copyright (c) 2026 entropiee and contributors
  */
 
+#ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
+#endif
 
 #include "pkg.h"
 #include "platform.h"
