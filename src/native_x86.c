@@ -94,7 +94,10 @@ static bool emit_function(const NirProgram *program, size_t index,
             }
         }
     }
-    size_t scratch = fn->parameter_count + locals;
+    size_t value_base = fn->parameter_count + fn->local_count;
+    if (fn->local_count > SIZE_MAX - fn->parameter_count)
+        return reject(error, index, SIZE_MAX, "x86 frame too large");
+    size_t scratch = value_base + locals;
     size_t limit = (INT32_MAX - 15) / 4;
     if (scratch > limit || temporaries > limit - scratch)
         return reject(error, index, SIZE_MAX, "x86 frame too large");
@@ -127,6 +130,8 @@ static bool emit_function(const NirProgram *program, size_t index,
             if (ins->opcode == NIR_CONST_I32) {
                 *p++ = 0xb8;
                 word(&p, (uint32_t)ins->immediate);
+            } else if (ins->opcode == NIR_LOAD_LOCAL_I32) {
+                slot(&p, 0x8b, 0, fn->parameter_count + ins->local_index);
             } else if (ins->opcode == NIR_CALL) {
                 /* RSP is aligned by the prologue. All live values are in
                  * frame slots, so caller-saved registers need no spills. */
@@ -137,10 +142,17 @@ static bool emit_function(const NirProgram *program, size_t index,
                     (size_t)(p - code), ins->callee, ins->external_name
                 };
                 word(&p, 0);
+            } else if (ins->opcode == NIR_STORE_LOCAL_I32) {
+                slot(&p, 0x8b, 0, ins->args[0]);
+                slot(&p, 0x89, 0, fn->parameter_count + ins->local_index);
             } else {
                 slot(&p, 0x8b, 0, ins->args[0]); /* mov eax,lhs */
                 if (ins->opcode == NIR_ADD_I32 || ins->opcode == NIR_SUB_I32) {
                     slot(&p, ins->opcode == NIR_ADD_I32 ? 0x03 : 0x2b, 0, ins->args[1]);
+                } else if (ins->opcode == NIR_MUL_I32) {
+                    *p++ = 0x0f; *p++ = 0xaf; /* imul eax,[rhs] */
+                    *p++ = 0x85;
+                    word(&p, 0u - 4u * (uint32_t)(ins->args[1] + 1));
                 } else {
                     slot(&p, 0x3b, 0, ins->args[1]); /* cmp eax,rhs */
                     *p++ = 0x0f;
@@ -149,7 +161,7 @@ static bool emit_function(const NirProgram *program, size_t index,
                     *p++ = 0x0f; *p++ = 0xb6; *p++ = 0xc0; /* movzx eax,al */
                 }
             }
-            slot(&p, 0x89, 0, fn->parameter_count + block->parameter_count + i);
+            slot(&p, 0x89, 0, value_base + block->parameter_count + i);
         }
         const NirTerminator *end = &block->end;
         if (end->kind == NIR_RETURN) {
@@ -163,11 +175,11 @@ static bool emit_function(const NirProgram *program, size_t index,
                 *p++ = 0x0f; *p++ = 0x84; /* jz false edge */
                 uint8_t *skip = p;
                 word(&p, 0);
-                emit_edge(&p, &end->next, fn->parameter_count, scratch, &fixups[nfixups++]);
+                emit_edge(&p, &end->next, value_base, scratch, &fixups[nfixups++]);
                 word(&skip, (uint32_t)(p - (skip + 4)));
-                emit_edge(&p, &end->otherwise, fn->parameter_count, scratch, &fixups[nfixups++]);
+                emit_edge(&p, &end->otherwise, value_base, scratch, &fixups[nfixups++]);
             } else {
-                emit_edge(&p, &end->next, fn->parameter_count, scratch, &fixups[nfixups++]);
+                emit_edge(&p, &end->next, value_base, scratch, &fixups[nfixups++]);
             }
         }
     }

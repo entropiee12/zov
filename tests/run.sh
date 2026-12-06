@@ -1472,7 +1472,7 @@ run_sanitizer_sweep() {
             continue
         fi
         if ! "$sweep_cc" -std=c99 -O1 -g -fsanitize=address,undefined \
-            -I"$ROOT/lib/std" -fno-omit-frame-pointer "$sweep_c" \
+            -I"$ROOT/lib/std" -fno-omit-frame-pointer "$sweep_c" -lm \
             -o "$TMP/san-$sweep_base" >"$TMP/san-$sweep_base.cc.out" \
             2>"$TMP/san-$sweep_base.cc.err"; then
             fail "sanitizer sweep: $sweep_base (sanitized build failed)"
@@ -1996,6 +1996,13 @@ run_packaging_and_installer() {
     fi
     pass "make dist generates release archives"
 
+    # Windows uses install.ps1, which is exercised by the dedicated release
+    # installer check in CI. install.sh intentionally supports Unix hosts only.
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        pass "install.sh checks are covered by the Windows PowerShell installer CI step"
+        return
+    fi
+
     # 2. Test the single archive and compatibility command names.
     both_prefix=$TMP/inst_both
     rm -rf "$both_prefix"
@@ -2217,6 +2224,15 @@ if cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 -I"$ROOT/include" \
 else
     fail "native AArch64 instruction emission"
     show_file "$TMP/native-aarch64-build.err"
+fi
+if { [ "$(uname -s)" = Linux ] &&
+     { [ "$(uname -m)" = x86_64 ] || [ "$(uname -m)" = aarch64 ]; }; } ||
+   [ "$(uname -s)" = Darwin ]; then
+    if sh "$ROOT/tests/native_qualification.sh" "$ZOVC" "$TMP"; then
+        pass "native/C99 qualification and ABI"
+    else
+        fail "native/C99 qualification and ABI"
+    fi
 fi
 if [ "$(uname -s)" = Linux ] && { [ "$(uname -m)" = x86_64 ] || [ "$(uname -m)" = aarch64 ]; }; then
     if sh "$ROOT/tests/native_elf.sh" "$ZOVC" "$TMP"; then

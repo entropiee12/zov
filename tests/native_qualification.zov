@@ -1,0 +1,27 @@
+use <stdlib.h> as c;
+
+export fn add_pair(a: i32, b: i32) i32 = { return a + b; };
+
+export fn subtract_pair(a: i32, b: i32) i32 = { return a - b; };
+
+export fn multiply_pair(a: i32, b: i32) i32 = { return a * b; };
+
+export fn local_chain(a: i32, b: i32) i32 = {
+    let doubled = a * 2;
+    let result = doubled + b;
+    return result;
+};
+
+export fn sum_six(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) i32 = {
+    return a + b + c + d + e + f;
+};
+
+export fn classify(value: i32, threshold: i32) i32 = {
+    if (value < threshold) { return value + 1; } else { return threshold - 1; };
+};
+
+export fn equal_code(left: i32, right: i32) i32 = {
+    if (left == right) { return 73; } else { return 71; };
+};
+
+export fn absolute(value: i32) i32 = { return c::abs(value); };

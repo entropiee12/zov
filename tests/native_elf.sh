@@ -108,7 +108,7 @@ cc "$tmp/native-ffi-library-check.c" "$tmp/native ffi debug.o" -o "$tmp/native-f
 "$tmp/native-ffi-library-check"
 
 cat > "$tmp/native-unsupported.zov" <<'ZOV'
-fn main() i32 = { let value = 4; return value; };
+fn main() i32 = { let mut value = 4; value += 1; return value; };
 ZOV
 if "$zov" --backend=native "$tmp/native-unsupported.zov" -o "$tmp/native-unsupported" 2>"$tmp/native-error"; then
     exit 1

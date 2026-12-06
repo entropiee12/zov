@@ -14,7 +14,9 @@ static bool value_is(const NirFunction *function, const NirBlock *block,
 {
     if (value < function->parameter_count)
         return expected == NIR_I32;
-    size_t index = value - function->parameter_count;
+    if (value - function->parameter_count < function->local_count)
+        return false;
+    size_t index = value - function->parameter_count - function->local_count;
     if (index < block->parameter_count)
         return block->parameter_types[index] == expected;
     index -= block->parameter_count;
@@ -33,10 +35,17 @@ static const char *instruction_error(const NirProgram *program,
     size_t expected;
     switch (ins->opcode) {
     case NIR_CONST_I32:
+    case NIR_LOAD_LOCAL_I32:
         expected = 0;
+        break;
+    case NIR_STORE_LOCAL_I32:
+        if (ins->local_index >= function->local_count)
+            return "invalid local slot";
+        expected = 1;
         break;
     case NIR_ADD_I32:
     case NIR_SUB_I32:
+    case NIR_MUL_I32:
     case NIR_LT_I32:
     case NIR_EQ_I32:
         expected = 2;
@@ -52,6 +61,9 @@ static const char *instruction_error(const NirProgram *program,
     default:
         return "invalid opcode";
     }
+    if (ins->opcode == NIR_LOAD_LOCAL_I32 &&
+        ins->local_index >= function->local_count)
+        return "invalid local slot";
     if (ins->arg_count > NIR_MAX_ARGS || ins->arg_count != expected)
         return "incorrect operand count";
     for (size_t i = 0; i < ins->arg_count; ++i)
@@ -109,7 +121,8 @@ bool nir_verify(const NirProgram *program, NirError *error)
         return fail(error, SIZE_MAX, SIZE_MAX, SIZE_MAX, "missing functions");
     for (size_t f = 0; f < program->function_count; ++f) {
         const NirFunction *function = &program->functions[f];
-        if (function->parameter_count > NIR_MAX_ARGS)
+        if (function->parameter_count > NIR_MAX_ARGS ||
+            function->local_count > SIZE_MAX - function->parameter_count)
             return fail(error, f, SIZE_MAX, SIZE_MAX, "too many parameters");
         if (!function->blocks || !function->block_count)
             return fail(error, f, SIZE_MAX, SIZE_MAX, "missing entry block");
@@ -117,7 +130,8 @@ bool nir_verify(const NirProgram *program, NirError *error)
             const NirBlock *block = &function->blocks[b];
             if (block->parameter_count &&
                 (b == 0 || !block->parameter_types ||
-                 block->parameter_count > SIZE_MAX - function->parameter_count))
+                 block->parameter_count > SIZE_MAX - function->parameter_count -
+                 function->local_count))
                 return fail(error, f, b, SIZE_MAX, "invalid block parameters");
             for (size_t i = 0; i < block->parameter_count; ++i)
                 if (block->parameter_types[i] != NIR_I32 &&
@@ -128,7 +142,7 @@ bool nir_verify(const NirProgram *program, NirError *error)
             const NirBlock *block = &function->blocks[b];
             if ((block->instruction_count && !block->instructions) ||
                 block->instruction_count > SIZE_MAX - function->parameter_count -
-                block->parameter_count)
+                function->local_count - block->parameter_count)
                 return fail(error, f, b, SIZE_MAX, "invalid instruction list");
             for (size_t i = 0; i < block->instruction_count; ++i) {
                 const char *message = instruction_error(program, function, block, i);

@@ -22,10 +22,10 @@ static bool optimize_block(NirFunction *function, NirBlock *block,
                            size_t block_index)
 {
     if (block->instruction_count > SIZE_MAX - function->parameter_count -
-        block->parameter_count)
+        function->local_count - block->parameter_count)
         return fail(error, "native optimizer value table overflow");
-    size_t value_count = function->parameter_count + block->parameter_count +
-                         block->instruction_count;
+    size_t value_count = function->parameter_count + function->local_count +
+                         block->parameter_count + block->instruction_count;
     if (value_count > SIZE_MAX / sizeof(int32_t) ||
         value_count > SIZE_MAX / sizeof(size_t))
         return fail(error, "native optimizer value table overflow");
@@ -41,24 +41,27 @@ static bool optimize_block(NirFunction *function, NirBlock *block,
         return fail(error, "out of memory in native optimizer");
     }
 
-    for (size_t i = 0; i < function->parameter_count + block->parameter_count; ++i)
+    for (size_t i = 0; i < function->parameter_count + function->local_count +
+         block->parameter_count; ++i)
         remap[i] = i;
     for (size_t i = 0; i < block->instruction_count; ++i) {
         NirInstruction *instruction = (NirInstruction *)&block->instructions[i];
-        size_t result = function->parameter_count + block->parameter_count + i;
+        size_t result = function->parameter_count + function->local_count +
+                        block->parameter_count + i;
         if (instruction->opcode == NIR_CONST_I32) {
             known[result] = true;
             constants[result] = instruction->immediate;
             continue;
         }
         if ((instruction->opcode != NIR_ADD_I32 &&
-             instruction->opcode != NIR_SUB_I32) ||
+             instruction->opcode != NIR_SUB_I32 &&
+             instruction->opcode != NIR_MUL_I32) ||
             !known[instruction->args[0]] || !known[instruction->args[1]])
             continue;
         int64_t lhs = constants[instruction->args[0]];
         int64_t rhs = constants[instruction->args[1]];
-        int64_t value = instruction->opcode == NIR_ADD_I32
-                            ? lhs + rhs : lhs - rhs;
+        int64_t value = instruction->opcode == NIR_ADD_I32 ? lhs + rhs :
+                        instruction->opcode == NIR_SUB_I32 ? lhs - rhs : lhs * rhs;
         if (value < INT32_MIN || value > INT32_MAX)
             continue;
         instruction->opcode = NIR_CONST_I32;
@@ -92,8 +95,9 @@ static bool optimize_block(NirFunction *function, NirBlock *block,
     for (size_t i = block->instruction_count; i > 0; --i) {
         size_t index = i - 1;
         const NirInstruction *instruction = &block->instructions[index];
-        size_t result = function->parameter_count + index;
-        if (!live[result] && instruction->opcode != NIR_CALL)
+        size_t result = function->parameter_count + function->local_count + index;
+        if (!live[result] && instruction->opcode != NIR_CALL &&
+            instruction->opcode != NIR_STORE_LOCAL_I32)
             continue;
         live[result] = true;
         for (size_t arg = 0; arg < instruction->arg_count; ++arg)
@@ -102,14 +106,14 @@ static bool optimize_block(NirFunction *function, NirBlock *block,
 
     size_t retained = 0;
     for (size_t i = 0; i < block->instruction_count; ++i) {
-        size_t old_result = function->parameter_count + i;
-        if (!live[old_result])
+        size_t old_result = function->parameter_count + function->local_count + i;
+        if (!live[old_result] && block->instructions[i].opcode != NIR_STORE_LOCAL_I32)
             continue;
         NirInstruction instruction = block->instructions[i];
         for (size_t arg = 0; arg < instruction.arg_count; ++arg)
             instruction.args[arg] = remap[instruction.args[arg]];
         ((NirInstruction *)block->instructions)[retained] = instruction;
-        remap[old_result] = function->parameter_count + retained;
+        remap[old_result] = function->parameter_count + function->local_count + retained;
         ++retained;
     }
     if (block->end.kind == NIR_RETURN || block->end.kind == NIR_BRANCH)

@@ -5,10 +5,22 @@ typedef DA(NirBlock) BlockList;
 typedef DA(NirInstruction) InstructionList;
 
 typedef struct {
+    const char *name;
+    size_t value;
+    size_t slot;
+    bool mutable;
+} LocalBinding;
+
+typedef struct {
     const Program *program;
     const Decl *function;
     NirLowerError *error;
     BlockList blocks;
+    LocalBinding *locals;
+    size_t local_count;
+    size_t frame_local_count;
+    size_t next_mutable_slot;
+    bool use_local_slots;
 } Lower;
 
 static bool reject(Lower *lower, Span span, const char *message)
@@ -46,13 +58,14 @@ static bool constant_i32(const Expr *expr, int32_t *value)
     if (expr->kind != EX_BINARY)
         return false;
     TokenKind op = expr->u.binary.op;
-    if (op != TK_PLUS && op != TK_MINUS)
+    if (op != TK_PLUS && op != TK_MINUS && op != TK_STAR)
         return false;
     int32_t lhs, rhs;
     if (!constant_i32(expr->u.binary.lhs, &lhs) ||
         !constant_i32(expr->u.binary.rhs, &rhs))
         return false;
-    int64_t result = op == TK_PLUS ? (int64_t)lhs + rhs : (int64_t)lhs - rhs;
+    int64_t result = op == TK_PLUS ? (int64_t)lhs + rhs :
+                     op == TK_MINUS ? (int64_t)lhs - rhs : (int64_t)lhs * rhs;
     if (result < INT32_MIN || result > INT32_MAX)
         return false;
     *value = (int32_t)result;
@@ -79,7 +92,32 @@ static bool expression(Lower *lower, InstructionList *instructions,
             return false;
     } else if (constant_i32(expr, &ins.immediate)) {
         ins.opcode = NIR_CONST_I32;
+    } else if (expr->kind == EX_BINARY &&
+               (expr->u.binary.op == TK_PLUS ||
+                expr->u.binary.op == TK_MINUS ||
+                expr->u.binary.op == TK_STAR)) {
+        ins.opcode = expr->u.binary.op == TK_PLUS ? NIR_ADD_I32 :
+                     expr->u.binary.op == TK_MINUS ? NIR_SUB_I32 : NIR_MUL_I32;
+        ins.arg_count = 2;
+        if (!expression(lower, instructions, expr->u.binary.lhs, NIR_I32,
+                        &ins.args[0]) ||
+            !expression(lower, instructions, expr->u.binary.rhs, NIR_I32,
+                        &ins.args[1]))
+            return false;
     } else if (expr->kind == EX_IDENT) {
+        for (size_t i = lower->local_count; i > 0; --i)
+            if (zstr_eq(lower->locals[i - 1].name, expr->u.ident)) {
+                if (lower->use_local_slots) {
+                    ins.opcode = NIR_LOAD_LOCAL_I32;
+                    ins.local_index = lower->locals[i - 1].slot;
+                    *value = fn->u.fn.params.len + lower->frame_local_count +
+                             instructions->len;
+                    da_push(instructions, ins);
+                    return true;
+                }
+                *value = lower->locals[i - 1].value;
+                return true;
+            }
         for (size_t i = 0; i < fn->u.fn.params.len; ++i)
             if (zstr_eq(fn->u.fn.params.items[i].name, expr->u.ident)) {
                 *value = i;
@@ -131,7 +169,7 @@ static bool expression(Lower *lower, InstructionList *instructions,
     } else {
         return reject(lower, expr->span, "unsupported native expression or unproven i32 arithmetic");
     }
-    *value = fn->u.fn.params.len + instructions->len;
+    *value = fn->u.fn.params.len + lower->frame_local_count + instructions->len;
     da_push(instructions, ins);
     return true;
 }
@@ -143,6 +181,323 @@ static bool body(Lower *lower, const Block *block, Span span, size_t *index)
     if (!block || block->stmts.len != 1)
         return reject(lower, span, "native blocks require one return or terminal conditional");
     return statement(lower, block->stmts.items[0], index);
+}
+
+/* Keep straight-line immutable locals in the same block so their values stay
+ * available in the existing block-local value numbering scheme. */
+static int linear_body(Lower *lower, const Block *source, Span span,
+                       size_t *index)
+{
+    if (!source || source->stmts.len < 2 ||
+        source->stmts.items[source->stmts.len - 1]->kind != ST_RETURN)
+        return 0;
+    size_t local_count = source->stmts.len - 1;
+    for (size_t i = 0; i < local_count; ++i) {
+        const Stmt *stmt = source->stmts.items[i];
+        if (stmt->kind != ST_LET || stmt->u.let.mut || !stmt->u.let.init ||
+            !is_i32(stmt->u.let.ty))
+            return 0;
+    }
+    const Stmt *ret = source->stmts.items[source->stmts.len - 1];
+    if (!ret->u.ret)
+        return 0;
+
+    NirBlock block = {0};
+    InstructionList instructions = {0};
+    LocalBinding *locals = calloc(local_count, sizeof(*locals));
+    if (!locals) {
+        reject(lower, span, "out of memory lowering native locals");
+        return -1;
+    }
+    size_t saved_local_count = lower->local_count;
+    LocalBinding *saved_locals = lower->locals;
+    lower->locals = locals;
+    lower->local_count = 0;
+    *index = lower->blocks.len;
+    da_push(&lower->blocks, block);
+
+    for (size_t i = 0; i < local_count; ++i) {
+        const Stmt *stmt = source->stmts.items[i];
+        size_t value;
+        if (!expression(lower, &instructions, stmt->u.let.init, NIR_I32, &value))
+            goto failure;
+        locals[lower->local_count++] = (LocalBinding){
+            .name = stmt->u.let.name, .value = value
+        };
+    }
+    block.end.kind = NIR_RETURN;
+    if (!expression(lower, &instructions, ret->u.ret, NIR_I32, &block.end.value))
+        goto failure;
+    block.instructions = instructions.items;
+    block.instruction_count = instructions.len;
+    lower->blocks.items[*index] = block;
+    lower->locals = saved_locals;
+    lower->local_count = saved_local_count;
+    free(locals);
+    return 1;
+
+failure:
+    free(instructions.items);
+    lower->locals = saved_locals;
+    lower->local_count = saved_local_count;
+    free(locals);
+    return -1;
+}
+
+typedef struct {
+    size_t index;
+    InstructionList instructions;
+} BlockBuilder;
+
+static BlockBuilder new_block(Lower *lower)
+{
+    BlockBuilder builder = {.index = lower->blocks.len};
+    da_push(&lower->blocks, (NirBlock){0});
+    return builder;
+}
+
+static void finish_block(Lower *lower, BlockBuilder *builder)
+{
+    NirBlock block = lower->blocks.items[builder->index];
+    block.instructions = builder->instructions.items;
+    block.instruction_count = builder->instructions.len;
+    lower->blocks.items[builder->index] = block;
+    builder->instructions = (InstructionList){0};
+}
+
+static bool push_binding(Lower *lower, const char *name, size_t value,
+                         bool mutable, size_t slot)
+{
+    LocalBinding *bindings = realloc(lower->locals,
+                                     (lower->local_count + 1) * sizeof(*bindings));
+    if (!bindings)
+        return false;
+    lower->locals = bindings;
+    lower->locals[lower->local_count++] = (LocalBinding){
+        .name = name, .value = value, .slot = slot, .mutable = mutable
+    };
+    return true;
+}
+
+static bool store_local(Lower *lower, BlockBuilder *builder, size_t slot,
+                        size_t value, Span span)
+{
+    NirInstruction ins = {0};
+    ins.opcode = NIR_STORE_LOCAL_I32;
+    ins.local_index = slot;
+    ins.args[0] = value;
+    ins.arg_count = 1;
+    ins.source = (NirSourceLocation){span.file, span.line, span.col};
+    da_push(&builder->instructions, ins);
+    (void)lower;
+    return true;
+}
+
+static bool lower_statements(Lower *lower, Stmt *const *statements,
+                             size_t statement_count, BlockBuilder *builder,
+                             bool *terminated, Span span);
+
+static bool lower_mutable_statement(Lower *lower, const Stmt *stmt,
+                                    BlockBuilder *builder, bool *terminated)
+{
+    if (stmt->kind == ST_LET) {
+        if (!stmt->u.let.init || !is_i32(stmt->u.let.ty))
+            return reject(lower, stmt->span, "native locals must be initialized i32 values");
+        size_t value;
+        if (!expression(lower, &builder->instructions, stmt->u.let.init,
+                        NIR_I32, &value))
+            return false;
+        size_t slot = lower->next_mutable_slot++;
+        if (!store_local(lower, builder, slot, value, stmt->span))
+            return false;
+        if (!push_binding(lower, stmt->u.let.name, value,
+                          stmt->u.let.mut != 0, slot))
+            return reject(lower, stmt->span, "out of memory lowering native locals");
+        return true;
+    }
+    if (stmt->kind == ST_EXPR && stmt->u.expr &&
+        stmt->u.expr->kind == EX_ASSIGN) {
+        const Expr *assign = stmt->u.expr;
+        if (assign->comp_op || assign->u.assign.lhs->kind != EX_IDENT)
+            return reject(lower, assign->span, "native locals support simple assignment only");
+        LocalBinding *binding = NULL;
+        for (size_t i = lower->local_count; i > 0; --i)
+            if (zstr_eq(lower->locals[i - 1].name,
+                        assign->u.assign.lhs->u.ident)) {
+                binding = &lower->locals[i - 1];
+                break;
+            }
+        if (!binding || !binding->mutable)
+            return reject(lower, assign->span, "native assignment requires a mutable local");
+        size_t value;
+        if (!expression(lower, &builder->instructions, assign->u.assign.rhs,
+                        NIR_I32, &value))
+            return false;
+        return store_local(lower, builder, binding->slot, value, assign->span);
+    }
+    if (stmt->kind == ST_RETURN && stmt->u.ret) {
+        NirBlock block = lower->blocks.items[builder->index];
+        block.end.kind = NIR_RETURN;
+        if (!expression(lower, &builder->instructions, stmt->u.ret,
+                        NIR_I32, &block.end.value))
+            return false;
+        lower->blocks.items[builder->index] = block;
+        finish_block(lower, builder);
+        *terminated = true;
+        return true;
+    }
+    if (stmt->kind == ST_BLOCK)
+        return lower_statements(lower, stmt->u.block->stmts.items,
+                                stmt->u.block->stmts.len, builder,
+                                terminated, stmt->span);
+    if (stmt->kind == ST_IF && stmt->u.iff.then_blk) {
+        NirBlock block = lower->blocks.items[builder->index];
+        block.end.kind = NIR_BRANCH;
+        block.end.source = (NirSourceLocation){stmt->span.file,
+                                               stmt->span.line,
+                                               stmt->span.col};
+        if (!expression(lower, &builder->instructions, stmt->u.iff.cond,
+                        NIR_BOOL, &block.end.value))
+            return false;
+
+        BlockBuilder then_builder = new_block(lower);
+        BlockBuilder else_builder = {0};
+        bool has_else = stmt->u.iff.else_stmt != NULL;
+        if (has_else)
+            else_builder = new_block(lower);
+        BlockBuilder merge_builder = new_block(lower);
+        block.end.next = (NirEdge){.target = then_builder.index};
+        block.end.otherwise = (NirEdge){
+            .target = has_else ? else_builder.index : merge_builder.index
+        };
+        lower->blocks.items[builder->index] = block;
+        finish_block(lower, builder);
+
+        bool then_terminated = false;
+        if (!lower_statements(lower, stmt->u.iff.then_blk->stmts.items,
+                              stmt->u.iff.then_blk->stmts.len,
+                              &then_builder, &then_terminated, stmt->span))
+            return false;
+        if (!then_terminated) {
+            NirBlock then_block = lower->blocks.items[then_builder.index];
+            then_block.end.kind = NIR_JUMP;
+            then_block.end.next.target = merge_builder.index;
+            lower->blocks.items[then_builder.index] = then_block;
+            finish_block(lower, &then_builder);
+        }
+        if (has_else) {
+            bool else_terminated = false;
+            if (stmt->u.iff.else_stmt->kind == ST_BLOCK) {
+                const Block *else_block = stmt->u.iff.else_stmt->u.block;
+                if (!lower_statements(lower, else_block->stmts.items,
+                                      else_block->stmts.len, &else_builder,
+                                      &else_terminated, stmt->span))
+                    return false;
+            } else {
+                Stmt *one[] = {stmt->u.iff.else_stmt};
+                if (!lower_statements(lower, one, 1, &else_builder,
+                                      &else_terminated, stmt->span))
+                    return false;
+            }
+            if (!else_terminated) {
+                NirBlock else_block = lower->blocks.items[else_builder.index];
+                else_block.end.kind = NIR_JUMP;
+                else_block.end.next.target = merge_builder.index;
+                lower->blocks.items[else_builder.index] = else_block;
+                finish_block(lower, &else_builder);
+            }
+        }
+        *builder = merge_builder;
+        return true;
+    }
+    return reject(lower, stmt->span,
+                  "native mutable-local lowering requires assignments, conditionals, and returns");
+}
+
+static bool lower_statements(Lower *lower, Stmt *const *statements,
+                             size_t statement_count, BlockBuilder *builder,
+                             bool *terminated, Span span)
+{
+    size_t saved_bindings = lower->local_count;
+    *terminated = false;
+    for (size_t i = 0; i < statement_count; ++i) {
+        if (*terminated)
+            return reject(lower, statements[i]->span,
+                          "native lowering does not support statements after return");
+        if (!lower_mutable_statement(lower, statements[i], builder, terminated))
+            return false;
+    }
+    if (span.file)
+        lower->local_count = saved_bindings;
+    return true;
+}
+
+static size_t count_i32_locals(const Stmt *stmt)
+{
+    if (!stmt)
+        return 0;
+    size_t count = stmt->kind == ST_LET && is_i32(stmt->u.let.ty) ? 1 : 0;
+    if (stmt->kind == ST_BLOCK) {
+        for (size_t i = 0; i < stmt->u.block->stmts.len; ++i)
+            count += count_i32_locals(stmt->u.block->stmts.items[i]);
+    } else if (stmt->kind == ST_IF) {
+        for (size_t i = 0; i < stmt->u.iff.then_blk->stmts.len; ++i)
+            count += count_i32_locals(stmt->u.iff.then_blk->stmts.items[i]);
+        count += count_i32_locals(stmt->u.iff.else_stmt);
+    }
+    return count;
+}
+
+static bool contains_mutable_local(const Stmt *stmt)
+{
+    if (!stmt)
+        return false;
+    if (stmt->kind == ST_LET)
+        return stmt->u.let.mut && is_i32(stmt->u.let.ty);
+    if (stmt->kind == ST_BLOCK) {
+        for (size_t i = 0; i < stmt->u.block->stmts.len; ++i)
+            if (contains_mutable_local(stmt->u.block->stmts.items[i]))
+                return true;
+    } else if (stmt->kind == ST_IF) {
+        for (size_t i = 0; i < stmt->u.iff.then_blk->stmts.len; ++i)
+            if (contains_mutable_local(stmt->u.iff.then_blk->stmts.items[i]))
+                return true;
+        return contains_mutable_local(stmt->u.iff.else_stmt);
+    }
+    return false;
+}
+
+static int mutable_body(Lower *lower, const Block *source, size_t *entry)
+{
+    if (!source)
+        return 0;
+    bool has_mutable = false;
+    for (size_t i = 0; i < source->stmts.len; ++i)
+        has_mutable |= contains_mutable_local(source->stmts.items[i]);
+    if (!has_mutable)
+        return 0;
+    lower->frame_local_count = 0;
+    for (size_t i = 0; i < source->stmts.len; ++i)
+        lower->frame_local_count += count_i32_locals(source->stmts.items[i]);
+    lower->use_local_slots = true;
+    BlockBuilder builder = new_block(lower);
+    *entry = builder.index;
+    Stmt **items = (Stmt **)source->stmts.items;
+    bool terminated = false;
+    if (!lower_statements(lower, items, source->stmts.len, &builder,
+                          &terminated, (Span){0})) {
+        free(builder.instructions.items);
+        lower->use_local_slots = false;
+        return -1;
+    }
+    if (!terminated) {
+        free(builder.instructions.items);
+        lower->use_local_slots = false;
+        return reject(lower, lower->function->span,
+                      "native function may finish without returning");
+    }
+    lower->use_local_slots = false;
+    return 1;
 }
 
 static bool statement(Lower *lower, const Stmt *stmt, size_t *index)
@@ -217,6 +572,11 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
             zstr_eq(fn->u.type.name, "String"))
             continue;
         lower.function = fn;
+        lower.local_count = 0;
+        lower.frame_local_count = 0;
+        lower.next_mutable_slot = 0;
+        free(lower.locals);
+        lower.locals = NULL;
         if (fn->kind != DL_FN || fn->modname || fn->u.fn.recv ||
             fn->u.fn.tparams.len || !is_i32(fn->u.fn.ret) ||
             fn->u.fn.params.len > NIR_MAX_ARGS) {
@@ -229,7 +589,13 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
                 goto failure;
             }
         size_t entry;
-        if (!body(&lower, fn->u.fn.body, fn->span, &entry))
+        int mutable = mutable_body(&lower, fn->u.fn.body, &entry);
+        int linear = 0;
+        if (mutable == 0)
+            linear = linear_body(&lower, fn->u.fn.body, fn->span, &entry);
+        if (mutable < 0 || linear < 0 ||
+            (mutable == 0 && linear == 0 &&
+             !body(&lower, fn->u.fn.body, fn->span, &entry)))
             goto failure;
         size_t name_size = strlen(fn->u.fn.name) + 1;
         char *name = malloc(name_size);
@@ -240,6 +606,7 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
         memcpy(name, fn->u.fn.name, name_size);
         NirFunction function = {
             .parameter_count = fn->u.fn.params.len,
+            .local_count = lower.frame_local_count,
             .blocks = lower.blocks.items,
             .block_count = lower.blocks.len,
             .name = name,
@@ -248,6 +615,8 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
         };
         da_push(&functions, function);
         lower.blocks = (BlockList){0};
+        free(lower.locals);
+        lower.locals = NULL;
     }
     *out = (NirProgram){functions.items, functions.len};
     NirError ir_error;
@@ -258,6 +627,7 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
     return true;
 
 failure:
+    free(lower.locals);
     free_blocks(lower.blocks.items, lower.blocks.len);
     *out = (NirProgram){functions.items, functions.len};
     nir_lower_free(out);
