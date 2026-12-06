@@ -104,3 +104,4 @@
 101_return_param_binding.zov|3|12|E0512|cannot return reference to parameter binding 'x'
 102_return_ref_param_binding.zov|3|12|E0512|cannot return reference to parameter binding 'r'
 103_call_returned_ident_reborrow.zov|10|5|E0505|cannot write through 'r': mutably borrowed by 'q'
+104_return_str_element_param.zov|10|5|E0502|cannot free 'owner': it is still borrowed by 'byte'

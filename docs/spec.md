@@ -178,9 +178,10 @@ prefixes: OWN = ownership/borrow checking.
   produced by one) to local storage is rejected (`E0512`; `tests/neg/11, 33,
   35, 49, 100`). This includes directly returning a reference to a function
   parameter's own binding (`tests/neg/101-102`). Returning through a reference
-  parameter may refer to its caller-owned pointee; the caller tracks that
+  reference/view parameter may refer to its caller-owned pointee or backing
+  storage; the caller tracks that
   provenance and rejects conflicting use while the returned borrow is live
-  (`tests/neg/98-99, 103`; valid field reborrow:
+  (`tests/neg/98-99, 103-104`; valid field reborrow:
   `tests/66_return_field_reborrow.zov`).
 
 **Drops, frees, and container element access.**

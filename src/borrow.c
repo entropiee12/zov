@@ -1671,14 +1671,23 @@ static const char *local_borrow_origin(Borrow *b, const char *root, int depth)
 static const char *borrowed_binding_root(Borrow *b, Expr *e)
 {
     int projected = 0;
+    int indirect = 0;
     while (e && (e->kind == EX_FIELD || e->kind == EX_INDEX)) {
         projected = 1;
+        if (e->kind == EX_INDEX && e->u.index.base->type
+            && (e->u.index.base->type->kind == TY_PTR
+                || e->u.index.base->type->kind == TY_SLICE
+                || e->u.index.base->type->kind == TY_STR))
+            indirect = 1;
         e = e->kind == EX_FIELD ? e->u.field.base : e->u.index.base;
     }
     if (e && e->kind == EX_IDENT && var_find(b, e->u.ident)) {
         /* Field/index syntax through a reference binding addresses its
-         * pointee. A bare &r still addresses r's own storage. */
-        if (projected && is_ref_binding(b, e->u.ident))
+         * pointee; indexing a view or pointer also addresses backing storage.
+         * A bare &r still addresses r's own storage. */
+        BVar *v = var_find(b, e->u.ident);
+        if (projected && (indirect || is_ref_binding(b, e->u.ident)
+                          || (v->ty && v->ty->kind == TY_PTR)))
             return NULL;
         return e->u.ident;
     }

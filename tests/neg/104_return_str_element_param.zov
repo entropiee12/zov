@@ -1,0 +1,12 @@
+// MUST FAIL: a returned byte reference must keep the str backing owner alive
+fn first(s: str) &u8 = {
+    return &s[0];
+};
+
+export fn main() i32 = {
+    let owner = String::from("abc");
+    let view = owner.view();
+    let byte: &u8 = first(view);
+    owner.free();
+    return (*byte) as i32;
+};
