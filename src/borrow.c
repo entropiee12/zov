@@ -38,6 +38,17 @@ typedef struct Loan {
     Span origin;  /* source site where the loan was created */
 } Loan;
 
+typedef struct BranchOut BranchOut;
+
+typedef struct LoopFrame {
+    BVar *base;
+    size_t nvars;
+    struct LoopFrame *parent;
+    BranchOut *breaks;
+    size_t nbreaks;
+    size_t break_cap;
+} LoopFrame;
+
 typedef struct Borrow {
     Program *prog;
     DA(BVar) vars;
@@ -46,6 +57,7 @@ typedef struct Borrow {
     size_t cleanup_loop_base;
     int read_only; /* String operands of concat/print are borrowed, not moved */
     DA(struct UseRec) uses; /* pre-scanned last-use position per name */
+    LoopFrame *loop_frame;
 } Borrow;
 
 typedef struct UseRec {
@@ -728,6 +740,10 @@ static void check_root_write(Borrow *b, Expr *e, const char *root)
         bfatal(E0503, e->span, "use of moved value '%s'", root);
     if (bv->freed)
         bfatal(E0504, e->span, "use of freed value '%s'", root);
+    if (bv->maybe_moved || bv->maybe_freed)
+        bfatal(E0517, e->span,
+               "cannot use '%s': it may be moved or freed on another path",
+               root);
     if (!bv->mut)
         bfatal(E0516, e->span, "cannot mutate immutable binding '%s'", root);
     const char *place = place_field_name(e);
@@ -749,6 +765,10 @@ static void check_root_read(Borrow *b, Expr *e, const char *root)
         bfatal(E0503, e->span, "use of moved value '%s'", root);
     if (bv->freed)
         bfatal(E0504, e->span, "use of freed value '%s'", root);
+    if (bv->maybe_moved || bv->maybe_freed)
+        bfatal(E0517, e->span,
+               "cannot use '%s': it may be moved or freed on another path",
+               root);
     Loan *lk = place_locked(b, root, place_field_name(e));
     if (lk)
         bfatal(E0507, e->span, "cannot read '%s' while mutably borrowed by '%s'",
@@ -924,6 +944,10 @@ static void check_free_receiver(Borrow *b, Expr *recv)
         bfatal(E0503, recv->span, "use of moved value '%s'", root);
     if (bv->freed)
         bfatal(E0509, recv->span, "value was already freed: '%s'", root);
+    if (bv->maybe_moved || bv->maybe_freed)
+        bfatal(E0517, recv->span,
+               "cannot free '%s': it may be moved or freed on another path",
+               root);
     if (bv->defer_free)
         bfatal(E0515, recv->span,
                "cannot free '%s': a deferred cleanup already frees it",
@@ -1889,13 +1913,13 @@ static void scan_defer_stmt(Borrow *b, Stmt *s)
  * the same pre-branch state, so a move in one arm cannot poison another.
  * Convergent marks (every surviving path moved/freed the same place) are
  * definite; mixed marks stay conservative "maybe" states. */
-typedef struct BranchOut {
+struct BranchOut {
     BVar *vars;
     Loan *loans;
     size_t nvars;
     size_t nloans;
     int diverged;
-} BranchOut;
+};
 
 static BranchOut capture_branch(Borrow *b, size_t nvars)
 {
@@ -2116,6 +2140,32 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
     free(live);
 }
 
+static void merge_loop_exits(Borrow *b, BVar *base, size_t nvars,
+                             BranchOut *entry, LoopFrame *frame,
+                             BranchOut *fallthrough, int has_fallthrough)
+{
+    size_t nout = 1 + frame->nbreaks + (has_fallthrough ? 1 : 0);
+    BranchOut *outs = calloc(nout, sizeof(*outs));
+    if (!outs)
+        fatal("out of memory");
+    outs[0] = *entry;
+    memset(entry, 0, sizeof(*entry));
+    for (size_t i = 0; i < frame->nbreaks; i++)
+        outs[1 + i] = frame->breaks[i];
+    if (has_fallthrough) {
+        outs[1 + frame->nbreaks] = *fallthrough;
+        memset(fallthrough, 0, sizeof(*fallthrough));
+    }
+    merge_branches(b, base, nvars, outs[0].nloans, outs, nout);
+    for (size_t i = 0; i < nout; i++)
+        release_branch(&outs[i]);
+    free(outs);
+    free(frame->breaks);
+    frame->breaks = NULL;
+    frame->nbreaks = 0;
+    frame->break_cap = 0;
+}
+
 /* The left operand has already run. Join the skipped and evaluated paths. */
 static void bx_optional_expr(Borrow *b, Expr *e)
 {
@@ -2276,20 +2326,23 @@ static int b_foreach(Borrow *b, Stmt *s)
     BVar *base = nvars ? malloc(nvars * sizeof(BVar)) : NULL;
     for (size_t i = 0; i < nvars; i++)
         base[i] = b->vars.items[i];
+    BranchOut entry = capture_branch(b, nvars);
     var_add(b, s->u.foreach.name, s->u.foreach.ty, 0);
     size_t saved_loop_base = b->cleanup_loop_base;
     b->cleanup_loop_base = nvars;
-    b_block(b, s->u.foreach.body);
+    LoopFrame frame = {base, nvars, b->loop_frame, NULL, 0, 0};
+    b->loop_frame = &frame;
+    int diverged = b_block(b, s->u.foreach.body);
+    b->loop_frame = frame.parent;
     b->cleanup_loop_base = saved_loop_base;
-    keep_outer_loans(b, base, nvars);
-    check_loop_reinitialization(b, base, nvars, s->span);
-    b->vars.len = nvars;
-    for (size_t i = 0; i < nvars; i++)
-        b->vars.items[i] = base[i];
-    if (root)
-        for (size_t i = 0; i < b->loans.len; i++)
-            if (b->loans.items[i].holder == s->u.foreach.name)
-                b->loans.items[i].active = 0;
+    BranchOut fallthrough = {0};
+    if (!diverged) {
+        keep_outer_loans(b, base, nvars);
+        check_loop_reinitialization(b, base, nvars, s->span);
+        fallthrough = capture_branch(b, nvars);
+    }
+    merge_loop_exits(b, base, nvars, &entry, &frame, &fallthrough,
+                     !diverged);
     free(base);
     return 0;
 }
@@ -2304,16 +2357,23 @@ static int b_range(Borrow *b, Stmt *s)
     BVar *base = nvars ? malloc(nvars * sizeof(BVar)) : NULL;
     for (size_t i = 0; i < nvars; i++)
         base[i] = b->vars.items[i];
+    BranchOut entry = capture_branch(b, nvars);
     var_add(b, s->u.forr.name, s->u.forr.ty, 0);
     size_t saved_loop_base = b->cleanup_loop_base;
     b->cleanup_loop_base = nvars;
-    b_block(b, s->u.forr.body);
+    LoopFrame frame = {base, nvars, b->loop_frame, NULL, 0, 0};
+    b->loop_frame = &frame;
+    int diverged = b_block(b, s->u.forr.body);
+    b->loop_frame = frame.parent;
     b->cleanup_loop_base = saved_loop_base;
-    keep_outer_loans(b, base, nvars);
-    check_loop_reinitialization(b, base, nvars, s->span);
-    b->vars.len = nvars;
-    for (size_t i = 0; i < nvars; i++)
-        b->vars.items[i] = base[i];
+    BranchOut fallthrough = {0};
+    if (!diverged) {
+        keep_outer_loans(b, base, nvars);
+        check_loop_reinitialization(b, base, nvars, s->span);
+        fallthrough = capture_branch(b, nvars);
+    }
+    merge_loop_exits(b, base, nvars, &entry, &frame, &fallthrough,
+                     !diverged);
     free(base);
     return 0;
 }
@@ -2448,17 +2508,24 @@ static int b_stmt(Borrow *b, Stmt *s)
         BVar *base = nvars ? malloc(nvars * sizeof(BVar)) : NULL;
         for (size_t i = 0; i < nvars; i++)
             base[i] = b->vars.items[i];
+        BranchOut entry = capture_branch(b, nvars);
         size_t saved_loop_base = b->cleanup_loop_base;
         b->cleanup_loop_base = nvars;
-        b_block(b, s->u.whilee.body);
+        LoopFrame frame = {base, nvars, b->loop_frame, NULL, 0, 0};
+        b->loop_frame = &frame;
+        int diverged = b_block(b, s->u.whilee.body);
+        b->loop_frame = frame.parent;
         b->cleanup_loop_base = saved_loop_base;
-        keep_outer_loans(b, base, nvars);
-        /* Consuming an outer value without restoring it poisons the next
-         * iteration, including explicit frees and partial field releases. */
-        check_loop_reinitialization(b, base, nvars, s->span);
-        b->vars.len = nvars;
-        for (size_t i = 0; i < nvars; i++)
-            b->vars.items[i] = base[i];
+        BranchOut fallthrough = {0};
+        if (!diverged) {
+            keep_outer_loans(b, base, nvars);
+            /* Consuming an outer value without restoring it poisons the
+             * next iteration, including partial field releases. */
+            check_loop_reinitialization(b, base, nvars, s->span);
+            fallthrough = capture_branch(b, nvars);
+        }
+        merge_loop_exits(b, base, nvars, &entry, &frame, &fallthrough,
+                         !diverged);
         free(base);
         return 0;
     }
@@ -2470,6 +2537,22 @@ static int b_stmt(Borrow *b, Stmt *s)
     }
     case ST_BREAK:
     case ST_CONTINUE:
+        if (b->loop_frame && s->kind == ST_CONTINUE) {
+            check_loop_reinitialization(b, b->loop_frame->base,
+                                        b->loop_frame->nvars, s->span);
+        } else if (b->loop_frame) {
+            LoopFrame *frame = b->loop_frame;
+            if (frame->nbreaks == frame->break_cap) {
+                size_t cap = frame->break_cap ? frame->break_cap * 2 : 4;
+                BranchOut *next = realloc(frame->breaks,
+                                          cap * sizeof(*next));
+                if (!next)
+                    fatal("out of memory");
+                frame->breaks = next;
+                frame->break_cap = cap;
+            }
+            frame->breaks[frame->nbreaks++] = capture_branch(b, frame->nvars);
+        }
         collect_cleanup_owners(b, b->cleanup_loop_base,
                                &s->exit_owners, &s->exit_owner_count);
         return 1;
@@ -2525,26 +2608,3 @@ static void borrow_fn(Borrow *b, Decl *d)
         bv->is_param = 1;
     }
     b_block(b, d->u.fn.body);
-}
-
-static void borrow_test(Borrow *b, Decl *d)
-{
-    b->vars.len = 0;
-    b->loans.len = 0;
-    b->pos = 0;
-    b->uses.len = 0;
-    for (size_t i = 0; i < d->u.test.body->stmts.len; i++)
-        note_use_stmt(b, d->u.test.body->stmts.items[i]);
-    b->pos = 0;
-    b->vars.len = 0;
-    b_block(b, d->u.test.body);
-}
-
-void borrow_check(Program *prog)
-{
-    Borrow *b = zalloc(sizeof(Borrow));
-    b->prog = prog;
-    for (size_t i = 0; i < prog->decls.len; i++) {
-        Decl *d = prog->decls.items[i];
-        if (d->kind == DL_FN && d->u.fn.tparams.len == 0)
-            borrow_fn(b, d);
