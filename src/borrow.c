@@ -965,9 +965,10 @@ static void check_free_receiver(Borrow *b, Expr *recv)
     /* track the direct owner and released fields separately, so freeing
      * h.name does not poison h.id but does catch a second h.name.free() */
     if (recv->kind == EX_IDENT) {
-        if (bv->nmoved_fields > 0)
+        if (bv->nmoved_fields > 0 || bv->nfreed_fields > 0)
             bfatal(E0510, recv->span,
-                   "cannot free '%s': a field was already moved", root);
+                   "cannot free '%s': a field was already moved or freed",
+                   root);
         recv->cleanup_consumed = bv->declaration;
         bv->freed = 1;
         clear_freed_fields(bv);
