@@ -26,6 +26,7 @@ typedef struct BVar {
     size_t nfreed_fields;
     const char *moved_fields[8];
     size_t nmoved_fields;
+    int field_tracking_overflow;
 } BVar;
 
 typedef struct Loan {
@@ -125,6 +126,10 @@ static void mark_field_freed(BVar *v, const char *field)
         return;
     if (v->nfreed_fields < sizeof(v->freed_fields) / sizeof(*v->freed_fields))
         v->freed_fields[v->nfreed_fields++] = field;
+    else {
+        v->field_tracking_overflow = 1;
+        v->maybe_fields = 1;
+    }
 }
 
 static void clear_freed_fields(BVar *v)
@@ -149,6 +154,10 @@ static void mark_field_moved(BVar *v, const char *field)
         return;
     if (v->nmoved_fields < sizeof(v->moved_fields) / sizeof(*v->moved_fields))
         v->moved_fields[v->nmoved_fields++] = field;
+    else {
+        v->field_tracking_overflow = 1;
+        v->maybe_fields = 1;
+    }
 }
 
 static void clear_moved_fields(BVar *v)
@@ -740,6 +749,10 @@ static void check_root_write(Borrow *b, Expr *e, const char *root)
         bfatal(E0503, e->span, "use of moved value '%s'", root);
     if (bv->freed)
         bfatal(E0504, e->span, "use of freed value '%s'", root);
+    if (bv->field_tracking_overflow)
+        bfatal(E0510, e->span,
+               "cannot access '%s': too many partially moved or freed "
+               "fields to track safely", root);
     if (bv->maybe_moved || bv->maybe_freed)
         bfatal(E0517, e->span,
                "cannot use '%s': it may be moved or freed on another path",
@@ -765,6 +778,10 @@ static void check_root_read(Borrow *b, Expr *e, const char *root)
         bfatal(E0503, e->span, "use of moved value '%s'", root);
     if (bv->freed)
         bfatal(E0504, e->span, "use of freed value '%s'", root);
+    if (bv->field_tracking_overflow)
+        bfatal(E0510, e->span,
+               "cannot access '%s': too many partially moved or freed "
+               "fields to track safely", root);
     if (bv->maybe_moved || bv->maybe_freed)
         bfatal(E0517, e->span,
                "cannot use '%s': it may be moved or freed on another path",
@@ -944,6 +961,10 @@ static void check_free_receiver(Borrow *b, Expr *recv)
         bfatal(E0503, recv->span, "use of moved value '%s'", root);
     if (bv->freed)
         bfatal(E0509, recv->span, "value was already freed: '%s'", root);
+    if (bv->field_tracking_overflow)
+        bfatal(E0510, recv->span,
+               "cannot free '%s': too many partially moved or freed "
+               "fields to track safely", root);
     if (bv->maybe_moved || bv->maybe_freed)
         bfatal(E0517, recv->span,
                "cannot free '%s': it may be moved or freed on another path",
@@ -2049,10 +2070,12 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
         int nfreed = 0;
         int nconsumed = 0;
         int conditional = 0;
+        int field_overflow = base[vi].field_tracking_overflow;
         for (size_t oi = 0; oi < nlive; oi++) {
             BVar *v = &outs[live[oi]].vars[vi];
             nconsumed += (v->moved || v->freed) ? 1 : 0;
             conditional |= v->maybe_moved || v->maybe_freed;
+            field_overflow |= v->field_tracking_overflow;
             nmoved += v->moved ? 1 : 0;
             nfreed += v->freed ? 1 : 0;
         }
@@ -2131,6 +2154,12 @@ static void merge_branches(Borrow *b, BVar *base, size_t nvars,
             merged.defer_cleanup_unknown |= v->defer_cleanup_unknown;
             merged.defer_free |= v->defer_free;
             merged.cleanup_proven_origin &= v->cleanup_proven_origin;
+        }
+        if (merged.moved || merged.freed) {
+            merged.field_tracking_overflow = 0;
+        } else if (field_overflow) {
+            merged.field_tracking_overflow = 1;
+            merged.maybe_fields = 1;
         }
         base[vi] = merged;
     }
