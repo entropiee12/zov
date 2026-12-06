@@ -6,6 +6,7 @@
     (defined(__x86_64__) || defined(__arm64__) || defined(__aarch64__))
 #include "native_aarch64.h"
 #include "native_lower.h"
+#include "native_debug.h"
 #include "native_x86.h"
 #include "platform.h"
 
@@ -313,7 +314,8 @@ bool native_macho_supported(void)
     return true;
 }
 
-int native_macho_compile(const Program *program, const char *output, bool object_only)
+int native_macho_compile(const Program *program, const char *output, bool object_only,
+                         NirOptLevel opt_level, bool debug_info)
 {
     NirProgram ir;
     NirLowerError lower_error;
@@ -322,6 +324,13 @@ int native_macho_compile(const Program *program, const char *output, bool object
             fprintf(stderr, "%s:%zu:%zu: ", lower_error.span.file,
                     lower_error.span.line, lower_error.span.col);
         fprintf(stderr, "zovc: native backend: %s\n", lower_error.message);
+        return 1;
+    }
+    NirError opt_error;
+    if (!nir_optimize(&ir, opt_level, &opt_error)) {
+        fprintf(stderr, "zovc: native optimizer: %s\n",
+                opt_error.message ? opt_error.message : "invalid IR");
+        nir_lower_free(&ir);
         return 1;
     }
 
@@ -361,18 +370,26 @@ int native_macho_compile(const Program *program, const char *output, bool object
         free(temporary);
         goto cleanup;
     }
-    FILE *stream = fdopen(fd, "wb");
-    if (!stream) {
-        perror(temporary);
+    bool ok;
+    if (debug_info) {
         close(fd);
-        unlink(temporary);
-        free(temporary);
-        goto cleanup;
+        ok = native_debug_assemble_object(&ir, bytes, length, layout,
+                                          relocations, relocation_count,
+                                          temporary);
+    } else {
+        FILE *stream = fdopen(fd, "wb");
+        if (!stream) {
+            perror(temporary);
+            close(fd);
+            unlink(temporary);
+            free(temporary);
+            goto cleanup;
+        }
+        ok = write_object(stream, &ir, bytes, length, layout,
+                          relocations, relocation_count);
+        if (fclose(stream) != 0)
+            ok = false;
     }
-    bool ok = write_object(stream, &ir, bytes, length, layout,
-                           relocations, relocation_count);
-    if (fclose(stream) != 0)
-        ok = false;
     if (!ok) {
         fprintf(stderr, "zovc: native backend: could not write Mach-O object\n");
         unlink(temporary);
@@ -408,11 +425,14 @@ bool native_macho_supported(void)
     return false;
 }
 
-int native_macho_compile(const Program *program, const char *output, bool object_only)
+int native_macho_compile(const Program *program, const char *output, bool object_only,
+                         NirOptLevel opt_level, bool debug_info)
 {
     (void)program;
     (void)output;
     (void)object_only;
+    (void)opt_level;
+    (void)debug_info;
     return 1;
 }
 

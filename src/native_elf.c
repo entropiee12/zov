@@ -5,6 +5,7 @@
 #if defined(__linux__) && !defined(__ILP32__) && \
     (defined(__x86_64__) || defined(__aarch64__))
 #include "native_lower.h"
+#include "native_debug.h"
 #include "native_x86.h"
 #include "native_aarch64.h"
 #include "platform.h"
@@ -235,7 +236,8 @@ bool native_elf_supported(void)
     return true;
 }
 
-int native_elf_compile(const Program *program, const char *output, bool object_only)
+int native_elf_compile(const Program *program, const char *output, bool object_only,
+                       NirOptLevel opt_level, bool debug_info)
 {
     NirProgram ir;
     NirLowerError lower_error;
@@ -244,6 +246,13 @@ int native_elf_compile(const Program *program, const char *output, bool object_o
             fprintf(stderr, "%s:%zu:%zu: ", lower_error.span.file,
                     lower_error.span.line, lower_error.span.col);
         fprintf(stderr, "zovc: native backend: %s\n", lower_error.message);
+        return 1;
+    }
+    NirError opt_error;
+    if (!nir_optimize(&ir, opt_level, &opt_error)) {
+        fprintf(stderr, "zovc: native optimizer: %s\n",
+                opt_error.message ? opt_error.message : "invalid IR");
+        nir_lower_free(&ir);
         return 1;
     }
 
@@ -281,16 +290,24 @@ int native_elf_compile(const Program *program, const char *output, bool object_o
         perror(temporary);
         goto free_path;
     }
-    FILE *stream = fdopen(fd, "wb");
-    if (!stream) {
-        perror(temporary);
+    bool ok;
+    if (debug_info) {
         close(fd);
-        goto remove_object;
+        ok = native_debug_assemble_object(&ir, bytes, length, layout,
+                                          relocations, relocation_count,
+                                          temporary);
+    } else {
+        FILE *stream = fdopen(fd, "wb");
+        if (!stream) {
+            perror(temporary);
+            close(fd);
+            goto remove_object;
+        }
+        ok = write_object(stream, &ir, bytes, length, layout,
+                          relocations, relocation_count);
+        if (fclose(stream) != 0)
+            ok = false;
     }
-    bool ok = write_object(stream, &ir, bytes, length, layout,
-                           relocations, relocation_count);
-    if (fclose(stream) != 0)
-        ok = false;
     if (!ok) {
         fprintf(stderr, "zovc: native backend: could not write ELF object\n");
         goto remove_object;
@@ -327,11 +344,14 @@ bool native_elf_supported(void)
     return false;
 }
 
-int native_elf_compile(const Program *program, const char *output, bool object_only)
+int native_elf_compile(const Program *program, const char *output, bool object_only,
+                       NirOptLevel opt_level, bool debug_info)
 {
     (void)program;
     (void)output;
     (void)object_only;
+    (void)opt_level;
+    (void)debug_info;
     return 1;
 }
 

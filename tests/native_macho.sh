@@ -18,7 +18,13 @@ ZOV
     -o "$tmp/macho-main.o"
 otool -rv "$tmp/macho-main.o" >&2
 nm -m "$tmp/macho-main.o" >&2
+"$zov" --backend=native --debug-info --emit-obj "$tmp/macho-main.zov" \
+    -o "$tmp/macho-debug.o"
+dwarfdump --debug-line "$tmp/macho-debug.o" > "$tmp/macho-debug-lines.txt"
+grep -F 'macho-main.zov' "$tmp/macho-debug-lines.txt"
 "$zov" --backend=native "$tmp/macho-main.zov" -o "$tmp/macho-native"
+"$zov" --backend=native --native-opt=1 --no-debug-info \
+    "$tmp/macho-main.zov" -o "$tmp/macho-optimized"
 status=0
 "$tmp/macho-native" || status=$?
 if [ "$status" -ne 13 ]; then
@@ -27,6 +33,9 @@ if [ "$status" -ne 13 ]; then
     nm -m "$tmp/macho-native" >&2 || true
     exit 1
 fi
+optimized_status=0
+"$tmp/macho-optimized" || optimized_status=$?
+test "$optimized_status" -eq 13
 
 cat > "$tmp/macho-library.zov" <<'ZOV'
 use <stdlib.h> as c;

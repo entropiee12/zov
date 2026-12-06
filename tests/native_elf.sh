@@ -15,12 +15,24 @@ fn main() i32 = {
 ZOV
 "$zov" "$tmp/native-program.zov" -o "$tmp/native-reference"
 "$zov" --backend=native "$tmp/native-program.zov" -o "$tmp/native-executable"
+"$zov" --backend=native --native-opt=1 --no-debug-info \
+    "$tmp/native-program.zov" -o "$tmp/native-optimized"
 c99=0
 native=0
+optimized=0
 "$tmp/native-reference" || c99=$?
 "$tmp/native-executable" || native=$?
+"$tmp/native-optimized" || optimized=$?
 test "$c99" -eq 13
 test "$native" -eq "$c99"
+test "$optimized" -eq "$c99"
+
+"$zov" --backend=native --debug-info --emit-obj \
+    "$tmp/native-program.zov" -o "$tmp/native-debug.o"
+LC_ALL=C readelf -SWs --debug-dump=decodedline "$tmp/native-debug.o" \
+    > "$tmp/native-debug.txt"
+grep -E '\.debug_line' "$tmp/native-debug.txt"
+grep -F 'native-program.zov' "$tmp/native-debug.txt"
 
 cat > "$tmp/native-library.zov" <<'ZOV'
 fn left() i32 = { return 9; };
@@ -81,6 +93,10 @@ LC_ALL=C readelf -rWs "$tmp/native ffi library.o" > "$tmp/native-ffi-object.txt"
 grep -E '\.rela\.text' "$tmp/native-ffi-object.txt"
 grep -E "$relocation" "$tmp/native-ffi-object.txt"
 grep -E 'FUNC +GLOBAL +DEFAULT +UND +abs$' "$tmp/native-ffi-object.txt"
+"$zov" --backend=native --debug-info --emit-obj \
+    "$tmp/native-ffi-library.zov" -o "$tmp/native ffi debug.o"
+LC_ALL=C readelf -rWs "$tmp/native ffi debug.o" > "$tmp/native-ffi-debug.txt"
+grep -E "$relocation" "$tmp/native-ffi-debug.txt"
 cat > "$tmp/native-ffi-library-check.c" <<'C'
 extern int magnitude(int);
 int main(void)
@@ -88,7 +104,7 @@ int main(void)
     return magnitude(-13) != 13;
 }
 C
-cc "$tmp/native-ffi-library-check.c" "$tmp/native ffi library.o" -o "$tmp/native-ffi-library-check"
+cc "$tmp/native-ffi-library-check.c" "$tmp/native ffi debug.o" -o "$tmp/native-ffi-library-check"
 "$tmp/native-ffi-library-check"
 
 cat > "$tmp/native-unsupported.zov" <<'ZOV'

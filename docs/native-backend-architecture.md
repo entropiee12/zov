@@ -56,4 +56,5 @@ Audit baseline: [d57f654](https://github.com/entropiee12/zov/tree/d57f654a6855a4
 - [ ] ENT-37: Inspect emitted objects with readelf and objdump. Verify ELF class, architecture, sections, symbol binding, entry symbol, and call displacements.
 - [ ] ENT-37: Verify unsupported inputs fail clearly and the default C99 CLI and existing suite remain green.
 - [ ] ENT-39: Validate AArch64 ELF and Intel/Apple Silicon Mach-O emission, linking, C ABI calls, and object-only exported functions on native runners; keep the published target matrix current.
+- [ ] ENT-40: Add safe native IR optimization passes, DWARF function-line information, benchmark harness, and correctness regression coverage.
 - [ ] ENT-41: Expand parity and ABI coverage before qualifying the backend or starting the full standard library rewrite.
