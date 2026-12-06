@@ -160,7 +160,7 @@ static bool expression(Lower *lower, InstructionList *instructions,
             if (callee->kind != EX_IDENT)
                 return reject(lower, expr->span, "unsupported native call");
             const Decl *target = find_function_symbol(lower->program,
-                                                       callee->u.ident);
+                                                      callee->u.ident);
             if (!target)
                 return reject(lower, expr->span,
                               "native calls require a local or C function");
@@ -210,7 +210,7 @@ static bool body(Lower *lower, const Block *block, Span span, size_t *index)
         return statement(lower, block->stmts.items[0], index);
 
     /* Standard-library scalar helpers commonly spell a two-way return as
-     * `if (cond) { return a; }; return b;`. Lower that shape directly. */
+    * `if (cond) { return a; }; return b;`. Lower that shape directly. */
     if (block->stmts.len == 2) {
         const Stmt *conditional = block->stmts.items[0];
         const Stmt *fallback = block->stmts.items[1];
@@ -225,7 +225,7 @@ static bool body(Lower *lower, const Block *block, Span span, size_t *index)
             da_push(&lower->blocks, branch);
             branch.end.kind = NIR_BRANCH;
             branch.end.source = (NirSourceLocation){conditional->span.file,
-                conditional->span.line, conditional->span.col};
+                                                    conditional->span.line, conditional->span.col};
             if (!expression(lower, &instructions, conditional->u.iff.cond,
                             NIR_BOOL, &branch.end.value) ||
                 !body(lower, conditional->u.iff.then_blk, conditional->span,
@@ -683,8 +683,8 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
                 linear = linear_body(&lower, fn->u.fn.body, fn->span,
                                      &entry);
             bool lowered = mutable >= 0 && linear >= 0 &&
-                (mutable != 0 || linear != 0 ||
-                 body(&lower, fn->u.fn.body, fn->span, &entry));
+                           (mutable != 0 || linear != 0 ||
+                            body(&lower, fn->u.fn.body, fn->span, &entry));
             if (!lowered) {
                 if (!module_pass)
                     goto failure;
