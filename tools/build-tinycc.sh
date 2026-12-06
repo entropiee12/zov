@@ -10,10 +10,10 @@ if [ ! -f "$directory/configure" ]; then
 fi
 
 cd "$directory"
-./configure --prefix=/usr >/dev/null
+./configure --prefix=/usr
 sed 's/^CFLAGS=.*/CFLAGS=-w -O2/' config.mak > config.mak.tmp
 mv config.mak.tmp config.mak
 
 # GNU make rules and flags belong to the upstream build alone.
 unset MAKEFLAGS MFLAGS MAKEOVERRIDES
-"$vendor_make" libtcc.a libtcc1.a >/dev/null
+"$vendor_make" libtcc.a libtcc1.a
