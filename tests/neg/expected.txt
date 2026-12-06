@@ -116,3 +116,4 @@
 113_break_after_free.zov|12|5|E0509|value was already freed: 's'
 114_continue_after_free.zov|7|9|E0513|'s' is moved or freed inside loop body without reinitialization
 115_drop_after_field_free.zov|8|15|E0510|cannot free 'h': a field was already moved or freed
+116_field_tracking_overflow.zov|11|21|E0510|cannot access 'x': too many partially moved or freed fields to track safely
