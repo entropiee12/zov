@@ -595,6 +595,7 @@ run_optional_cleanup() {
         return
     fi
     if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -I"$TMP" \
+        -I"$ROOT/lib/std" \
         "$ROOT/tests/optional_cleanup_counts.c" -o "$TMP/optional-cleanup-test" \
         >"$TMP/optional-cleanup-build.out" 2>"$TMP/optional-cleanup-build.err"; then
         fail "optional cleanup (build failed)"
@@ -1044,7 +1045,7 @@ EOF
         return
     fi
     if ! cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -ffreestanding \
-        -I"$ROOT/runtime" "$TMP/hook.c" "$TMP/rt_hook.c" \
+        -I"$ROOT/lib/std" -I"$ROOT/runtime" "$TMP/hook.c" "$TMP/rt_hook.c" \
         -o "$TMP/hook.bin" >"$TMP/hook.cc.out" 2>"$TMP/hook.cc.err"; then
         fail "freestanding alloc hook (build failed)"
         show_file "$TMP/hook.cc.err"
