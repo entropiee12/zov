@@ -372,7 +372,10 @@ static const char *reborrow_root(Borrow *b, Expr *e)
 static const char *borrowed_place_root(Borrow *b, Expr *e)
 {
     const char *root = resolve_root(b, e);
-    return root ? root : reborrow_root(b, e);
+    if (root)
+        return root;
+    root = reborrow_root(b, e);
+    return root ? root : place_ref_root(b, e);
 }
 
 static void check_ref_place_write(Borrow *b, Expr *e, const char *ref)
@@ -1010,6 +1013,12 @@ static void bx_call(Borrow *b, Expr *e)
                     bfatal(E0506, arg->span,
                            "'%s' is already mutably borrowed by '%s'",
                            av->name, lk->holder);
+                TempLoan tl;
+                tl.root = av->name;
+                tl.place = NULL;
+                tl.exclusive = 1;
+                tl.span = arg->span;
+                da_push(&temps, tl);
                 continue;
             }
         }
@@ -1017,8 +1026,10 @@ static void bx_call(Borrow *b, Expr *e)
             /* call-site temporary loans live exactly for this call */
             check_borrow(b, arg, arg->borrow_mut);
             TempLoan tl;
-            tl.root = resolve_root(b, arg->u.unary.e);
-            tl.place = place_field_name(arg->u.unary.e);
+            tl.root = borrowed_place_root(b, arg->u.unary.e);
+            tl.place = (reborrow_root(b, arg->u.unary.e)
+                        || place_ref_root(b, arg->u.unary.e))
+                           ? NULL : place_field_name(arg->u.unary.e);
             tl.exclusive = arg->borrow_mut;
             tl.span = arg->span;
             if (tl.root)

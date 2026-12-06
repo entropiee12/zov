@@ -1,0 +1,12 @@
+// MUST FAIL: the same mutable reference cannot satisfy two exclusive params
+fn update(a: &mut i32, b: &mut i32) void = {
+    *a = 1;
+    *b = 2;
+};
+
+export fn main() i32 = {
+    let mut x = 0;
+    let mut r: &mut i32 = &mut x;
+    update(r, r);
+    return x;
+};
