@@ -21,6 +21,7 @@
 #define MH_OBJECT 1u
 #define LC_SEGMENT_64 0x19u
 #define LC_SYMTAB 0x02u
+#define LC_DYSYMTAB 0x0bu
 #define CPU_TYPE_X86_64 0x01000007u
 #define CPU_TYPE_ARM64 0x0100000cu
 #define CPU_SUBTYPE_X86_64_ALL 3u
@@ -215,7 +216,8 @@ static bool write_object(FILE *stream, const NirProgram *program,
     }
 
     const uint32_t header_size = 32, segment_size = 152, symtab_size = 24;
-    const uint32_t command_size = segment_size + symtab_size;
+    const uint32_t dysymtab_size = 80;
+    const uint32_t command_size = segment_size + symtab_size + dysymtab_size;
     const uint32_t text_offset = header_size + command_size;
     if ((uint64_t)text_offset + length > UINT32_MAX)
         goto failure;
@@ -230,7 +232,7 @@ static bool write_object(FILE *stream, const NirProgram *program,
 
     bool ok = write_u32(stream, MH_MAGIC_64) && write_u32(stream, ZOV_MACHO_CPU) &&
               write_u32(stream, ZOV_MACHO_SUBTYPE) && write_u32(stream, MH_OBJECT) &&
-              write_u32(stream, 2) && write_u32(stream, command_size) &&
+              write_u32(stream, 3) && write_u32(stream, command_size) &&
               write_u32(stream, 0) && write_u32(stream, 0);
     ok = ok && write_u32(stream, LC_SEGMENT_64) && write_u32(stream, segment_size) &&
          write_name(stream, "__TEXT") && write_u64(stream, 0) &&
@@ -246,6 +248,18 @@ static bool write_object(FILE *stream, const NirProgram *program,
     ok = ok && write_u32(stream, LC_SYMTAB) && write_u32(stream, symtab_size) &&
          write_u32(stream, symbol_offset) && write_u32(stream, (uint32_t)symbol_count) &&
          write_u32(stream, string_offset) && write_u32(stream, (uint32_t)name_size);
+    ok = ok && write_u32(stream, LC_DYSYMTAB) && write_u32(stream, dysymtab_size) &&
+         write_u32(stream, 0) && write_u32(stream, (uint32_t)locals) &&
+         write_u32(stream, (uint32_t)locals) &&
+         write_u32(stream, (uint32_t)(function_count + 1 - locals)) &&
+         write_u32(stream, (uint32_t)(function_count + 1)) &&
+         write_u32(stream, (uint32_t)import_count) &&
+         write_u32(stream, 0) && write_u32(stream, 0) &&
+         write_u32(stream, 0) && write_u32(stream, 0) &&
+         write_u32(stream, 0) && write_u32(stream, 0) &&
+         write_u32(stream, 0) && write_u32(stream, 0) &&
+         write_u32(stream, relocation_offset) && write_u32(stream, (uint32_t)relocation_count) &&
+         write_u32(stream, 0) && write_u32(stream, 0);
     ok = ok && fwrite(text, 1, length, stream) == length;
     for (size_t i = 0; ok && i < relocation_count; ++i) {
         uint32_t info = mrelocs[i].symbol_index | (1u << 24) | (2u << 25) |
