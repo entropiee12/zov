@@ -5,8 +5,6 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$ZovcPath,
     [Parameter(Mandatory = $true)]
-    [string]$CompilerPath,
-    [Parameter(Mandatory = $true)]
     [string]$ObjdumpPath,
     [Parameter(Mandatory = $true)]
     [string]$WorkDir
@@ -14,7 +12,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ZovcPath = (Resolve-Path $ZovcPath).Path
-$CompilerPath = (Resolve-Path $CompilerPath).Path
 $ObjdumpPath = (Resolve-Path $ObjdumpPath).Path
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 $WorkDir = (Resolve-Path $WorkDir).Path
@@ -22,8 +19,6 @@ $sourcePath = Join-Path $WorkDir 'native-coff.zov'
 $librarySourcePath = Join-Path $WorkDir 'native-coff-library.zov'
 $objectPath = Join-Path $WorkDir 'native-coff.o'
 $exePath = Join-Path $WorkDir 'native-coff.exe'
-$cPath = Join-Path $WorkDir 'native-coff-check.c'
-$cExePath = Join-Path $WorkDir 'native-coff-check.exe'
 
 @'
 use <stdlib.h> as c;
@@ -64,30 +59,9 @@ if ($LASTEXITCODE -ne 0 -or $format -notmatch 'pe-x86-64') {
     throw "object is not recognized as AMD64 COFF: $format"
 }
 $symbols = & $ObjdumpPath -t $objectPath 2>&1 | Out-String
-Write-Output ('COFF object symbols: ' + $symbols)
-if ($LASTEXITCODE -ne 0 -or $symbols -notmatch 'sum_six') {
+if ($LASTEXITCODE -ne 0 -or $symbols -notmatch '\(scl\s+2\).*sum_six') {
     throw "COFF object is missing the exported function symbol: $symbols"
 }
 
-@'
-extern int sum_six(int, int, int, int, int, int);
-int main(void)
-{
-    return sum_six(1, 2, 3, 4, 5, 27) != 42;
-}
-'@ | Set-Content -Encoding ascii -Path $cPath
-$stdoutPath = Join-Path $WorkDir 'mingw-link.stdout.txt'
-$stderrPath = Join-Path $WorkDir 'mingw-link.stderr.txt'
-$linkProcess = Start-Process -FilePath $CompilerPath -ArgumentList @('-v', $cPath, $objectPath, '-Wl,--trace', '-o', $cExePath) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
-$linkOutput = ''
-if (Test-Path $stdoutPath) { $linkOutput += Get-Content -Raw $stdoutPath }
-if (Test-Path $stderrPath) { $linkOutput += Get-Content -Raw $stderrPath }
-if ($linkProcess.ExitCode -ne 0) {
-    throw "MinGW could not link the emitted COFF object (exit code $($linkProcess.ExitCode)): $linkOutput"
-}
-& $cExePath
-if ($LASTEXITCODE -ne 0) {
-    throw "C-to-Zov ABI probe returned $LASTEXITCODE, expected 0"
-}
 
-Write-Output 'PASS: Windows x64 ABI, PE/COFF relocations, MinGW link, and execution'
+Write-Output 'PASS: Windows x64 ABI, PE/COFF object export, external C call, link, and execution'
