@@ -242,7 +242,7 @@ static bool write_object(FILE *stream, const NirProgram *program,
     ok = ok && write_name(stream, "__text") && write_name(stream, "__TEXT") &&
          write_u64(stream, 0) && write_u64(stream, length) &&
          write_u32(stream, text_offset) && write_u32(stream, ZOV_MACHO_ALIGN) &&
-         write_u32(stream, relocation_offset) && write_u32(stream, (uint32_t)relocation_count) &&
+         write_u32(stream, 0) && write_u32(stream, 0) &&
          write_u32(stream, S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS) &&
          write_u32(stream, 0) && write_u32(stream, 0) && write_u32(stream, 0);
     ok = ok && write_u32(stream, LC_SYMTAB) && write_u32(stream, symtab_size) &&
