@@ -201,7 +201,9 @@ prefixes: OWN = ownership/borrow checking.
   74`); use after free is rejected (`E0504`; `tests/neg/40, 69`); dropping a
   moved value is rejected (`E0503`; `tests/neg/68, 72, 73`).
 - **OWN-10 — `mem::drop` requires a place.** Temporaries and places reached
-  through a reference are rejected (`E0605`; `tests/neg/71, 75`).
+  through a reference are rejected (`E0605`; `tests/neg/71, 75`). Dropping an
+  owned place consumes it; subsequent use or a second drop is rejected
+  (`tests/neg/120-121`).
 - **OWN-11 — container elements are not tracked individually.** Moving,
   dropping, or freeing an element through an index, and by-value iteration
   over owned elements, are rejected (`E0518`; `tests/neg/87-89, 92, 93`).
