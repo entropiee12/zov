@@ -115,9 +115,11 @@ static bool write_object(FILE *stream, const NirProgram *program,
 {
     size_t function_count = program->function_count;
     if (length > UINT32_MAX || function_count >= UINT32_MAX ||
-        relocation_count > UINT32_MAX / 8 || function_count > SIZE_MAX - relocation_count - 1)
+        relocation_count > UINT32_MAX / 8 || function_count > SIZE_MAX - relocation_count)
         return false;
-    size_t allocated_symbols = function_count + relocation_count + 1;
+    size_t allocated_symbols = function_count + relocation_count;
+    if (allocated_symbols == 0)
+        allocated_symbols = 1;
     if (allocated_symbols > UINT32_MAX ||
         allocated_symbols > SIZE_MAX / sizeof(MachSymbol))
         return false;
@@ -134,7 +136,7 @@ static bool write_object(FILE *stream, const NirProgram *program,
         return false;
     }
 
-    size_t import_count = 0, locals = 1;
+    size_t import_count = 0, locals = 0;
     for (size_t f = 0; f < function_count; ++f)
         if (!program->functions[f].exported &&
             strcmp(program->functions[f].name, "main") != 0)
@@ -148,15 +150,12 @@ static bool write_object(FILE *stream, const NirProgram *program,
         if (i == import_count)
             imports[import_count++] = relocations[r].symbol;
     }
-    size_t symbol_count = function_count + import_count + 1;
+    size_t symbol_count = function_count + import_count;
     if (symbol_count > UINT32_MAX)
         goto failure;
 
     size_t name_size = 1;
-    names[0] = strdup("");
-    if (!names[0])
-        goto failure;
-    size_t next_local = 1, next_global = locals;
+    size_t next_local = 0, next_global = locals;
     for (size_t f = 0; f < function_count; ++f) {
         const NirFunction *fn = &program->functions[f];
         bool external = fn->exported || strcmp(fn->name, "main") == 0;
@@ -172,7 +171,7 @@ static bool write_object(FILE *stream, const NirProgram *program,
         name_size += strlen(names[index]) + 1;
     }
     for (size_t i = 0; i < import_count; ++i) {
-        size_t index = function_count + 1 + i;
+        size_t index = function_count + i;
         names[index] = macho_symbol_name(imports[i]);
         if (!names[index] || strlen(names[index]) + 1 > UINT32_MAX - name_size)
             goto failure;
@@ -180,7 +179,7 @@ static bool write_object(FILE *stream, const NirProgram *program,
         name_size += strlen(names[index]) + 1;
     }
     uint32_t string_index = 1;
-    for (size_t i = 1; i < symbol_count; ++i) {
+    for (size_t i = 0; i < symbol_count; ++i) {
         symbols[i].string_index = string_index;
         string_index += (uint32_t)strlen(names[i]) + 1;
     }
@@ -190,14 +189,14 @@ static bool write_object(FILE *stream, const NirProgram *program,
         while (i < import_count && strcmp(imports[i], relocations[r].symbol) != 0)
             ++i;
         size_t relocation_width = ZOV_MACHO_ARM64 ? 4u : 4u;
-        if (i == import_count || function_count + 1 + i >= (1u << 24) ||
+        if (i == import_count || function_count + i >= (1u << 24) ||
             relocation_width > length ||
             relocations[r].offset > length - relocation_width ||
             relocations[r].offset > INT32_MAX - relocation_width)
             goto failure;
         mrelocs[r] = (MachRelocation){
             .address = (int32_t)relocations[r].offset,
-            .symbol_index = (uint32_t)(function_count + 1 + i),
+            .symbol_index = (uint32_t)(function_count + i),
         };
         if (!ZOV_MACHO_ARM64) {
             uint32_t addend = UINT32_MAX - 3u;
@@ -242,7 +241,7 @@ static bool write_object(FILE *stream, const NirProgram *program,
     ok = ok && write_name(stream, "__text") && write_name(stream, "__TEXT") &&
          write_u64(stream, 0) && write_u64(stream, length) &&
          write_u32(stream, text_offset) && write_u32(stream, ZOV_MACHO_ALIGN) &&
-         write_u32(stream, 0) && write_u32(stream, 0) &&
+         write_u32(stream, relocation_offset) && write_u32(stream, (uint32_t)relocation_count) &&
          write_u32(stream, S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS) &&
          write_u32(stream, 0) && write_u32(stream, 0) && write_u32(stream, 0);
     ok = ok && write_u32(stream, LC_SYMTAB) && write_u32(stream, symtab_size) &&
@@ -251,14 +250,14 @@ static bool write_object(FILE *stream, const NirProgram *program,
     ok = ok && write_u32(stream, LC_DYSYMTAB) && write_u32(stream, dysymtab_size) &&
          write_u32(stream, 0) && write_u32(stream, (uint32_t)locals) &&
          write_u32(stream, (uint32_t)locals) &&
-         write_u32(stream, (uint32_t)(function_count + 1 - locals)) &&
-         write_u32(stream, (uint32_t)(function_count + 1)) &&
+         write_u32(stream, (uint32_t)(function_count - locals)) &&
+         write_u32(stream, (uint32_t)function_count) &&
          write_u32(stream, (uint32_t)import_count) &&
          write_u32(stream, 0) && write_u32(stream, 0) &&
          write_u32(stream, 0) && write_u32(stream, 0) &&
          write_u32(stream, 0) && write_u32(stream, 0) &&
          write_u32(stream, 0) && write_u32(stream, 0) &&
-         write_u32(stream, relocation_offset) && write_u32(stream, (uint32_t)relocation_count) &&
+         write_u32(stream, 0) && write_u32(stream, 0) &&
          write_u32(stream, 0) && write_u32(stream, 0);
     ok = ok && fwrite(text, 1, length, stream) == length;
     for (size_t i = 0; ok && i < relocation_count; ++i) {
@@ -269,7 +268,7 @@ static bool write_object(FILE *stream, const NirProgram *program,
     for (size_t i = 0; ok && i < symbol_count; ++i)
         ok = write_symbol(stream, &symbols[i]);
     ok = ok && fputc(0, stream) != EOF;
-    for (size_t i = 1; ok && i < symbol_count; ++i) {
+    for (size_t i = 0; ok && i < symbol_count; ++i) {
         size_t size = strlen(names[i]) + 1;
         ok = fwrite(names[i], 1, size, stream) == size;
     }
