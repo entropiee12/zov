@@ -35,3 +35,20 @@ an inventory of existing dependencies and migration findings. Follow
   commits from the workflow token use a manual dispatch to rerun CI. The existing
   comment job only handles same-repository PR events, so a formatter dispatch
   needs explicit handling before claiming a report for the new head.
+
+## Ownership and security review
+
+The compiler maintainer (@entropiee12) owns the dependency decisions below and
+records approval in the updating PR. Upstream ownership remains with each
+dependency's maintainers.
+
+| Dependency scope | Alternatives to evaluate | Review evidence to record |
+| --- | --- | --- |
+| System compiler, SDK, libc, libm and linker | GCC or Clang and the target's system SDK and linker | Record the supported versions, OS or toolchain advisories that affect the build, and strict C99 and ABI tests. |
+| TinyCC and its runtime | System-driver profile with USE_LIBTCC=0 | Inspect the pinned revision and upstream changes, security fixes, notices, and generated-program artifacts. |
+| Zov std and generated support | Narrower hosted shims or freestanding support where appropriate | Review public ABI and unsafe API boundaries, preserve BSD notices, and run the relevant generated-code tests. |
+| Native backend and inspection tools | C99 backend and equivalent target-specific inspection utilities | Review object-format and linker changes against the supported target matrix and run ABI fixtures. |
+| Build, package and install tools | Host make/sh and available equivalent utilities, local installer archives and system drivers | Verify error handling, archive contents and modes, downloaded-input checks, and supported hosts. |
+| Test, release and PR quality tools | Existing developer toolchain or a standard-library implementation | Verify exact pins or runner package versions, update provenance, permissions, and smoke and regression output. |
+| Hosted CI and ecosystem adapters | Local commands and existing platform adapters | Review action and package notices, provenance, token scope, and affected adapter tests. |
+| Future C++ or GPU alternatives | The C-only CPU path | Record the approved RFC, upstream support and security policy, and the removal path before adoption. |

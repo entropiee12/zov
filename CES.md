@@ -22,7 +22,12 @@ The implementation status and current portability gaps are recorded in the
 | CES-007 | Keep the [dependency inventory](docs/ces-dependencies.md) current. Additions, replacements and removals of protected dependencies require maintainer review. Record the revision or version policy, purpose, alternatives, license, platform effects, security and maintenance ownership, and exit strategy. |
 | CES-008 | Run the documented checks and record the command, commit, target, outcome and gaps. Use comparable workloads and reproducible measurements for performance claims. Keep changes focused, cover regressions, and disclose material AI assistance and human verification in the PR. |
 | CES-009 | The integration branch is designated `stable` after the approved cutover. Keep it protected and land reviewed topic PRs. Use `feat/*`, `fix/*`, `refactor/*`, `exp/*` or `release/*`. The live compiler integration branch during migration is `master`. The branch name describes its role. See the [release-readiness gates](docs/production-readiness.md) for production claims. |
-| CES-010 | Create the `experimental` branch only after the Zov Experimental project's readiness gates are met. Keep isolated experiments there and promote individually reviewed changes. Wholesale experimental merges into the integration branch are prohibited. |
+| CES-010 | Create the `experimental` branch only after the [Zov Experimental project](https://linear.app/entropiee/project/zov-experimental-1cc9b730b30b) readiness gates are met. Keep isolated experiments there and promote individually reviewed changes. Wholesale experimental merges into the integration branch are prohibited. |
+
+Before creating the experimental branch, the maintainer records the project's
+readiness decision. The record identifies the reproducible CPU-only baseline,
+the CI and branch protections for isolated work, and the RFC, benchmark and
+promotion procedure that will govern the experiments.
 
 ## Portability
 
@@ -32,6 +37,13 @@ The implementation status and current portability gaps are recorded in the
 | CES-013 | First-party portable recipes and shell scripts MUST use POSIX.1-2017 sh syntax and utilities. Document platform-specific test, release and installer utilities. Keep Windows PowerShell and MSYS2 workflows supported. |
 | CES-014 | Applicable POSIX host translation units MUST define `_POSIX_C_SOURCE` as `200809L` before the first header, including project headers. Guard platform-specific APIs and feature macros appropriately. An approved build-flag equivalent must be documented and checked. Keep feature macros out of public headers. Pure ISO C99, freestanding and vendor paths keep their own declared environments. Use strict C99 diagnostics and actual platform builds to validate portability. |
 | CES-015 | Keep waivers narrow and versioned. Each entry MUST identify the rule, exact scope, rationale, approval reference and review or removal condition. Report-only migration findings are work items. The maintainer approves enforceable checks after the baseline and fixtures pass. |
+
+During the migration tracked in ENT-111, the pre-existing GNU-specific first-party
+rules in the root Makefile and the FreeBSD CI invocation are the CES-012
+transition scope. New and modified portable build rules must follow CES-012.
+This transition ends when the portable Makefile passes GNU and BSD make builds
+and the FreeBSD job uses its base make for first-party rules. Upstream TinyCC is
+tracked separately in the inventory.
 
 ## Review and approval
 
