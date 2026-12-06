@@ -65,9 +65,11 @@ fallthrough. Only genuinely mixed state -- one surviving branch moves or
 frees, another leaves the value live -- is rejected with `E0517`, because
 the compiler cannot choose between destroying and reinitializing.
 
-Loops also check the back edge: an outer value moved, freed, or partially
-released in the body must be reinitialized before the next iteration
-(`E0513`). This applies to `while`, range, and foreach loops.
+Loops check each back edge: an outer value moved, freed, or partially released
+in the body must be reinitialized before another iteration (`E0513`). A
+`continue` is a back edge. `break` exits carry their ownership state into the
+post-loop join, where a later invalid use is rejected. This applies to
+`while`, range, and foreach loops.
 
 Assignment through a raw-pointer index or a slice is not automatically
 destructive (the compiler does not track pointee ownership). Container
