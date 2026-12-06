@@ -830,6 +830,22 @@ static void check_root_write(Borrow *b, Expr *e, const char *root)
                root);
     if (!bv->mut)
         bfatal(E0516, e->span, "cannot mutate immutable binding '%s'", root);
+    if (bv->ty && bv->ty->kind == TY_SLICE) {
+        for (size_t i = 0; i < b->loans.len; i++) {
+            Loan *view = &b->loans.items[i];
+            if (!view->active || view->holder != root || view->exclusive)
+                continue;
+            for (size_t j = 0; j < b->loans.len; j++) {
+                Loan *other = &b->loans.items[j];
+                if (other->active && other->holder != root
+                    && other->root == view->root
+                    && place_overlaps(other->place, view->place))
+                    bfatal(E0508, e->span,
+                           "cannot mutate '%s': underlying data is borrowed "
+                           "by '%s'", root, other->holder);
+            }
+        }
+    }
     const char *place = place_field_name(e);
     Loan *lk = place_locked(b, root, place);
     if (lk)
