@@ -517,9 +517,12 @@ jobs:
           submodules: recursive
 
       - name: Build, test, and package in FreeBSD VM
-        timeout-minutes: 45
+        timeout-minutes: 75
         uses: vmactions/freebsd-vm@v1
         with:
+          # FreeBSD package installation can be slow on a cold VM. Cache the
+          # prepared guest so later scheduled runs can spend time on validation.
+          cache-after-prepare: true
           usesh: true
           # scp sync copies the workspace to the guest without write-through,
           # so enable copyback to bring the cimport diagnostic dump home.
