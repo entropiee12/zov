@@ -5,6 +5,7 @@
 #ifdef ZOV_C99_REFERENCE
 #define add_pair zov_add_pair
 #define subtract_pair zov_subtract_pair
+#define multiply_pair zov_multiply_pair
 #define sum_six zov_sum_six
 #define classify zov_classify
 #define equal_code zov_equal_code
@@ -13,6 +14,7 @@
 
 extern int32_t add_pair(int32_t, int32_t);
 extern int32_t subtract_pair(int32_t, int32_t);
+extern int32_t multiply_pair(int32_t, int32_t);
 extern int32_t sum_six(int32_t, int32_t, int32_t, int32_t, int32_t, int32_t);
 extern int32_t classify(int32_t, int32_t);
 extern int32_t equal_code(int32_t, int32_t);
@@ -24,6 +26,8 @@ int main(void)
            add_pair(INT32_MAX - 1, 1), add_pair(INT32_MIN, 0));
     printf("sub %d %d %d\n", subtract_pair(5, 13),
            subtract_pair(INT32_MAX, 1), subtract_pair(INT32_MIN + 1, 1));
+    printf("mul %d %d %d\n", multiply_pair(-13, 5),
+           multiply_pair(-32768, 2), multiply_pair(0, INT32_MAX));
     printf("sum6 %d %d\n", sum_six(-13, 5, 1, 2, 3, 4),
            sum_six(1, 2, 3, 4, 5, 6));
     printf("classify %d %d %d %d\n", classify(-13, 0), classify(0, 0),

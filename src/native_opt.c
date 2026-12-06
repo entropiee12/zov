@@ -52,13 +52,14 @@ static bool optimize_block(NirFunction *function, NirBlock *block,
             continue;
         }
         if ((instruction->opcode != NIR_ADD_I32 &&
-             instruction->opcode != NIR_SUB_I32) ||
+             instruction->opcode != NIR_SUB_I32 &&
+             instruction->opcode != NIR_MUL_I32) ||
             !known[instruction->args[0]] || !known[instruction->args[1]])
             continue;
         int64_t lhs = constants[instruction->args[0]];
         int64_t rhs = constants[instruction->args[1]];
-        int64_t value = instruction->opcode == NIR_ADD_I32
-                            ? lhs + rhs : lhs - rhs;
+        int64_t value = instruction->opcode == NIR_ADD_I32 ? lhs + rhs :
+                        instruction->opcode == NIR_SUB_I32 ? lhs - rhs : lhs * rhs;
         if (value < INT32_MIN || value > INT32_MAX)
             continue;
         instruction->opcode = NIR_CONST_I32;

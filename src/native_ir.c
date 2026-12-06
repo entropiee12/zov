@@ -37,6 +37,7 @@ static const char *instruction_error(const NirProgram *program,
         break;
     case NIR_ADD_I32:
     case NIR_SUB_I32:
+    case NIR_MUL_I32:
     case NIR_LT_I32:
     case NIR_EQ_I32:
         expected = 2;

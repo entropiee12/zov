@@ -141,6 +141,10 @@ static bool emit_function(const NirProgram *program, size_t index,
                 slot(&p, 0x8b, 0, ins->args[0]); /* mov eax,lhs */
                 if (ins->opcode == NIR_ADD_I32 || ins->opcode == NIR_SUB_I32) {
                     slot(&p, ins->opcode == NIR_ADD_I32 ? 0x03 : 0x2b, 0, ins->args[1]);
+                } else if (ins->opcode == NIR_MUL_I32) {
+                    *p++ = 0x0f; *p++ = 0xaf; /* imul eax,[rhs] */
+                    *p++ = 0x85;
+                    word(&p, 0u - 4u * (uint32_t)(ins->args[1] + 1));
                 } else {
                     slot(&p, 0x3b, 0, ins->args[1]); /* cmp eax,rhs */
                     *p++ = 0x0f;

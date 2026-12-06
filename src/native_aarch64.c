@@ -164,6 +164,8 @@ static bool emit_function(const NirProgram *program, size_t index,
                     emit_word(&p, 0x0b010000u); /* add w0, w0, w1 */
                 else if (ins->opcode == NIR_SUB_I32)
                     emit_word(&p, 0x4b010000u); /* sub w0, w0, w1 */
+                else if (ins->opcode == NIR_MUL_I32)
+                    emit_word(&p, 0x1b017c00u); /* mul w0, w0, w1 */
                 else {
                     emit_word(&p, 0x6b01001fu); /* cmp w0, w1 */
                     uint32_t inverse = ins->opcode == NIR_LT_I32 ? 10u : 1u;

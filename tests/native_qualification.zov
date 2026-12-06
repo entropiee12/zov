@@ -4,6 +4,8 @@ export fn add_pair(a: i32, b: i32) i32 = { return a + b; };
 
 export fn subtract_pair(a: i32, b: i32) i32 = { return a - b; };
 
+export fn multiply_pair(a: i32, b: i32) i32 = { return a * b; };
+
 export fn sum_six(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) i32 = {
     return a + b + c + d + e + f;
 };

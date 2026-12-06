@@ -46,13 +46,14 @@ static bool constant_i32(const Expr *expr, int32_t *value)
     if (expr->kind != EX_BINARY)
         return false;
     TokenKind op = expr->u.binary.op;
-    if (op != TK_PLUS && op != TK_MINUS)
+    if (op != TK_PLUS && op != TK_MINUS && op != TK_STAR)
         return false;
     int32_t lhs, rhs;
     if (!constant_i32(expr->u.binary.lhs, &lhs) ||
         !constant_i32(expr->u.binary.rhs, &rhs))
         return false;
-    int64_t result = op == TK_PLUS ? (int64_t)lhs + rhs : (int64_t)lhs - rhs;
+    int64_t result = op == TK_PLUS ? (int64_t)lhs + rhs :
+                     op == TK_MINUS ? (int64_t)lhs - rhs : (int64_t)lhs * rhs;
     if (result < INT32_MIN || result > INT32_MAX)
         return false;
     *value = (int32_t)result;
@@ -81,8 +82,10 @@ static bool expression(Lower *lower, InstructionList *instructions,
         ins.opcode = NIR_CONST_I32;
     } else if (expr->kind == EX_BINARY &&
                (expr->u.binary.op == TK_PLUS ||
-                expr->u.binary.op == TK_MINUS)) {
-        ins.opcode = expr->u.binary.op == TK_PLUS ? NIR_ADD_I32 : NIR_SUB_I32;
+                expr->u.binary.op == TK_MINUS ||
+                expr->u.binary.op == TK_STAR)) {
+        ins.opcode = expr->u.binary.op == TK_PLUS ? NIR_ADD_I32 :
+                     expr->u.binary.op == TK_MINUS ? NIR_SUB_I32 : NIR_MUL_I32;
         ins.arg_count = 2;
         if (!expression(lower, instructions, expr->u.binary.lhs, NIR_I32,
                         &ins.args[0]) ||

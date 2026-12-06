@@ -15,7 +15,8 @@ typedef struct {
 } NirSourceLocation;
 
 typedef enum {
-    NIR_CONST_I32, NIR_ADD_I32, NIR_SUB_I32, NIR_LT_I32, NIR_EQ_I32, NIR_CALL
+    NIR_CONST_I32, NIR_ADD_I32, NIR_SUB_I32, NIR_MUL_I32,
+    NIR_LT_I32, NIR_EQ_I32, NIR_CALL
 } NirOpcode;
 
 enum { NIR_MAX_ARGS = 6 };
