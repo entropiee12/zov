@@ -154,7 +154,7 @@ prefixes: OWN = ownership/borrow checking.
   a `&mut T` binding is rejected (`E0503`; `tests/neg/31`).
 - **OWN-03 — partial moves.** A direct field of a resource container may be
   moved or freed individually; the container then may not be moved or dropped
-  as a whole (`E0510`; `tests/neg/51, 77, 115-116`) while disjoint fields stay
+  as a whole (`E0510`; `tests/neg/51, 77, 115-117`) while disjoint fields stay
   readable. Moving deeper than one field, or out of a non-resource struct,
   is rejected (`E0511`; `tests/neg/34`).
 - **OWN-04 — branch and loop state.** When one surviving branch moves or
