@@ -29,6 +29,17 @@
 
 #include <stddef.h>
 
+/*
+ * Private allocation boundary shared by std::mem and generated String code.
+ * Requests are nonzero and callers check size arithmetic before entry.
+ * Successful results have malloc alignment. Reallocation follows C realloc
+ * ownership rules: failure returns null and leaves the old block live;
+ * success transfers the old block into the returned allocation. Free accepts
+ * null. std::mem currently aborts on a null result; String uses its OOM panic.
+ *
+ * Hosted tests may override these two hooks to exercise failure behavior.
+ */
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -40,14 +51,21 @@ void zov_rt_free(void *ptr);
 #else
 #include <stdlib.h>
 
+#ifndef ZOV_ALLOC_REALLOC
+#define ZOV_ALLOC_REALLOC realloc
+#endif
+#ifndef ZOV_ALLOC_FREE
+#define ZOV_ALLOC_FREE free
+#endif
+
 static inline void *zov_rt_realloc(void *ptr, size_t size)
 {
-    return realloc(ptr, size);
+    return ZOV_ALLOC_REALLOC(ptr, size);
 }
 
 static inline void zov_rt_free(void *ptr)
 {
-    free(ptr);
+    ZOV_ALLOC_FREE(ptr);
 }
 #endif
 
