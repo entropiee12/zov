@@ -315,7 +315,7 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
         size_t entry;
         int linear = linear_body(&lower, fn->u.fn.body, fn->span, &entry);
         if (linear < 0 || (linear == 0 && !body(&lower, fn->u.fn.body,
-                                               fn->span, &entry)))
+                                                fn->span, &entry)))
             goto failure;
         size_t name_size = strlen(fn->u.fn.name) + 1;
         char *name = malloc(name_size);
