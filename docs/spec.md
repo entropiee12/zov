@@ -155,8 +155,10 @@ prefixes: OWN = ownership/borrow checking.
 - **OWN-03 — partial moves.** A direct field of a resource container may be
   moved or freed individually; the container then may not be moved or dropped
   as a whole (`E0510`; `tests/neg/51, 77, 115-117`) while disjoint fields stay
-  readable. Moving deeper than one field, or out of a non-resource struct,
-  is rejected (`E0511`; `tests/neg/34`).
+  readable or borrowed individually. A whole-owner borrow after any partial
+  move/free is rejected, and borrowing a moved/freed field is rejected
+  (`tests/neg/118-119`). Moving deeper than one field, or out of a
+  non-resource struct, is rejected (`E0511`; `tests/neg/34`).
 - **OWN-04 — branch and loop state.** When one surviving branch moves or
   frees a value and another leaves it live, a later assignment to it is
   rejected (`E0517`; `tests/neg/76`); a later read after a path-dependent
