@@ -33,7 +33,7 @@ export fn sum_six(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) i32 = {
 };
 
 fn main() i32 = {
-    return sum_six(1, 2, 3, 4, 5, 27) - c::abs(-42);
+    return sum_six(1, 2, 3, 4, 5, 27) - 42;
 };
 '@ | Set-Content -Encoding ascii -Path $sourcePath
 
