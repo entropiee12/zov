@@ -1,0 +1,14 @@
+// MUST FAIL: field tracking overflow must not allow reading a freed field
+use std::io;
+type Holder = resource struct { a: String, b: String, c: String, d: String, e: String, f: String, g: String, h: String, i: String };
+
+export fn main() i32 = {
+    let mut x = Holder{ a = String::from("a"), b = String::from("b"), c = String::from("c"), d = String::from("d"), e = String::from("e"), f = String::from("f"), g = String::from("g"), h = String::from("h"), i = String::from("i") };
+    let c = true;
+    if (c) {
+        x.a.free(); x.b.free(); x.c.free(); x.d.free(); x.e.free(); x.f.free(); x.g.free(); x.h.free(); x.i.free();
+    };
+    let view: str = x.i.view();
+    io::println(view);
+    return 0;
+};
