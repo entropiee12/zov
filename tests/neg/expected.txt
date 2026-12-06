@@ -120,3 +120,5 @@
 117_field_move_tracking_overflow.zov|11|21|E0510|cannot access 'x': too many partially moved or freed fields to track safely
 118_borrow_freed_field.zov|7|23|E0504|cannot borrow freed field 'h.name'
 119_borrow_owner_after_field_move.zov|7|23|E0510|cannot borrow 'h': a field was already moved or freed
+120_array_use_after_drop.zov|7|22|E0504|use of freed value 'arr'
+121_array_double_drop.zov|7|15|E0509|value was already freed: 'arr'
