@@ -157,12 +157,12 @@ static bool write_object(FILE *stream, const NirProgram *program,
             free(relocated_text);
             goto symbol_failure;
         }
-        /* IMAGE_REL_AMD64_REL32 is based at the displacement field; the x86
-         * call instruction uses the address after that four-byte field. */
-        relocated_text[offset] = 0xfc;
-        relocated_text[offset + 1] = 0xff;
-        relocated_text[offset + 2] = 0xff;
-        relocated_text[offset + 3] = 0xff;
+        /* IMAGE_REL_AMD64_REL32 is relative to the byte after the field,
+         * so keep the implicit addend at zero. */
+        relocated_text[offset] = 0;
+        relocated_text[offset + 1] = 0;
+        relocated_text[offset + 2] = 0;
+        relocated_text[offset + 3] = 0;
     }
 
     bool ok = write_u16(stream, COFF_MACHINE_AMD64) &&
