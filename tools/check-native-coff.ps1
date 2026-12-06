@@ -33,7 +33,7 @@ export fn sum_six(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) i32 = {
 };
 
 fn main() i32 = {
-    return sum_six(1, 2, 3, 4, 5, 27) - 42;
+    return sum_six(1, 2, 3, 4, 5, 27) - c::abs(42);
 };
 '@ | Set-Content -Encoding ascii -Path $sourcePath
 
@@ -78,6 +78,11 @@ if ($LASTEXITCODE -ne 0 -or $symbols -notmatch 'sum_six') {
 @'
 extern int sum_six(int, int, int, int, int, int);
 extern int native_abs(int);
+int abs(int value)
+{
+    volatile int input = value;
+    return input < 0 ? -input : input;
+}
 int main(void)
 {
     return sum_six(1, 2, 3, 4, 5, 27) != 42 || native_abs(-17) != 17;
