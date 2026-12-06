@@ -65,6 +65,10 @@ fallthrough. Only genuinely mixed state -- one surviving branch moves or
 frees, another leaves the value live -- is rejected with `E0517`, because
 the compiler cannot choose between destroying and reinitializing.
 
+Loops also check the back edge: an outer value moved, freed, or partially
+released in the body must be reinitialized before the next iteration
+(`E0513`). This applies to `while`, range, and foreach loops.
+
 Assignment through a raw-pointer index or a slice is not automatically
 destructive (the compiler does not track pointee ownership). Container
 APIs such as `Vec.set`, `Vec.replace`, and `Map.insert` perform the
