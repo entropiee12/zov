@@ -113,3 +113,5 @@
 110_while_free_without_reinit.zov|5|5|E0513|'s' is moved or freed inside loop body without reinitialization
 111_range_free_without_reinit.zov|4|5|E0513|'s' is moved or freed inside loop body without reinitialization
 112_foreach_free_without_reinit.zov|4|5|E0513|'s' is moved or freed inside loop body without reinitialization
+113_break_after_free.zov|12|5|E0509|value was already freed: 's'
+114_continue_after_free.zov|7|9|E0513|'s' is moved or freed inside loop body without reinitialization
