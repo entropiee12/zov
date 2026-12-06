@@ -1,0 +1,10 @@
+// MUST FAIL: dropping the owner after freeing a field would free it twice
+use std::mem;
+type Holder = resource struct { label: String, id: i32 };
+
+export fn main() i32 = {
+    let mut h = Holder{ label = String::from("x"), id = 1 };
+    h.label.free();
+    mem::drop(h);
+    return 0;
+};
