@@ -108,3 +108,5 @@
 105_call_same_mutref_twice.zov|10|15|E0514|conflicting borrows of 'r' in call arguments
 106_call_same_reborrow_twice.zov|10|21|E0514|conflicting borrows of 'r' in call arguments
 107_call_ref_and_reborrow.zov|10|15|E0514|conflicting borrows of 'r' in call arguments
+108_nested_call_getref_reallocation.zov|12|5|E0506|cannot mutably borrow 'v': shared borrow is active
+109_nested_call_getref_free.zov|12|5|E0502|cannot move 'v': it is still borrowed by 'r'
