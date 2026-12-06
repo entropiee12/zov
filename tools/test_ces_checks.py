@@ -52,8 +52,12 @@ const char *text = "__asm__(...)";
     def test_shell_quotes_comments_and_heredoc(self):
         source = "cat <<'END'\n[[ fake ]]\nEND\nprintf '%s\\n' 'sed -i and [[' # local foo\n"
         self.assertEqual(list(shell_findings("test.sh", enumerate(source.splitlines(), 1))), [])
-        findings = shell_findings("test.sh", [(4, "[[ true ]]"), (8, "sed -i tmp")])
-        self.assertEqual([(item.line, item.severity) for item in findings], [(4, "error"), (8, "review")])
+        findings = shell_findings("test.sh", [(4, "[[ true ]]"), (8, "sed -i tmp"),
+                                                (9, "if command -v sha256sum >/dev/null 2>&1; then"),
+                                                (10, "sha256sum < archive.tar.gz"),
+                                                (11, "if command -v tar >/dev/null 2>&1; then tar -czf out.tar.gz in; fi")])
+        self.assertEqual([(item.line, item.severity) for item in findings],
+                         [(4, "error"), (8, "review"), (10, "review"), (11, "review")])
 
 
 class CheckoutCases(unittest.TestCase):
@@ -81,6 +85,8 @@ class CheckoutCases(unittest.TestCase):
         self.file("vendor/example.rs", "fn main() {}")
         self.file("tools/new.rs", "fn main() {}")
         self.file("src/main.c", 'int main(void) {return 0;}')
+        self.file("src/platform.c",
+                  "/* SPDX-License-Identifier: BSD-2-Clause */" + chr(10) + "int host(void) { return 0; }")
         result = self.cli("ces_check.py", "--base", "HEAD",
                           "--metadata", "CES-Review: amendment https://example.com/review")
         self.assertEqual(result.returncode, 1, result.stderr)
@@ -95,12 +101,12 @@ class CheckoutCases(unittest.TestCase):
         from posix_check import check
 
         self.file("vendor/build.sh", "[[ true ]]")
-        self.file("tools/old.sh", "[[ true ]]")
+        self.file("tools/old.sh", "[[ true ]]" + chr(10) + "[[ false ]]")
         self.file("tools/new.sh", "[[ true ]]")
         self.file("tools/ces-rules.json", json.dumps({
-            "version": 1, "vendor": ["vendor/*"], "make_files": [], "posix_units": [],
+            "version": 2, "vendor": ["vendor/*"], "make_files": [], "posix_units": [],
             "non_posix_shell": [], "exceptions": [{
-                "path": "tools/old.sh", "rule": "CES-013", "rationale": "fixture",
+                "path": "tools/old.sh", "line": 1, "rule": "CES-013", "rationale": "fixture",
                 "approval": "fixture decision", "review_condition": "after migration",
             }],
         }))
@@ -110,7 +116,8 @@ class CheckoutCases(unittest.TestCase):
             sys, "argv", ["posix_check.py", "--root", str(self.root), "--json"]
         ), contextlib.redirect_stdout(output):
             self.assertEqual(ces_common.run("Fixture", check), 1)
-        self.assertEqual([item["path"] for item in json.loads(output.getvalue())], ["tools/new.sh"])
+        self.assertEqual([(item["path"], item["line"]) for item in json.loads(output.getvalue())],
+                         [("tools/new.sh", 1), ("tools/old.sh", 2)])
 
 
 if __name__ == "__main__":

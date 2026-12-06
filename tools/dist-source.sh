@@ -12,7 +12,7 @@ if [ "$(git -C "$tinycc" rev-parse HEAD)" != "$tinycc_revision" ]; then
 fi
 
 mkdir -p "$destination"
-temporary=$(mktemp -d "$destination/.zov-source.XXXXXX")
+temporary=$(sh tools/mkdtemp.sh "$destination" .zov-source)
 trap 'rm -rf "$temporary"' EXIT
 trap 'exit 1' HUP INT TERM
 

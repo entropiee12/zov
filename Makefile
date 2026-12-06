@@ -26,6 +26,7 @@ zovc-bootstrap build/pkg.c: FORCE
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
 
 test: zovc FORCE
+	sh tests/test-mkdtemp.sh
 	ZOV_TEST_MAKE="$(MAKE)" sh tests/run.sh
 
 test-frontend-api: FORCE

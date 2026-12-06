@@ -109,6 +109,8 @@ def shell_findings(path, lines):
             yield Finding(path, number, "CES-013", "error", "Shell extension outside POSIX sh.",
                           "Use POSIX syntax or declare this script platform-specific.")
         for utility, option in UTILITY.findall(code):
+            if re.fullmatch(rf"\s*(?:(?:if|elif)\s+)?command\s+-v\s+{re.escape(utility)}(?:\s+[^;]*)?(?:;\s*then)?\s*", code):
+                continue
             if utility == "find" and not re.search(r"\s-(?:maxdepth|mindepth|print0|delete)\b", code):
                 continue
             if NONPOSIX_OPTIONS[utility].search(option):

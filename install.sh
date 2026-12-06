@@ -77,7 +77,26 @@ else
     BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
 fi
 
-TMPDIR="$(mktemp -d)"
+make_temp_dir()
+(
+    parent=$1
+    prefix=$2
+    umask 077
+    attempt=0
+    while [ "$attempt" -lt 100 ]; do
+        candidate=$parent/$prefix.$$.$attempt
+        if mkdir "$candidate" 2>/dev/null; then
+            printf '%s\n' "$candidate"
+            exit 0
+        fi
+        attempt=$((attempt + 1))
+    done
+    printf '%s\n' "could not create a unique temporary directory in $parent" >&2
+    exit 1
+)
+
+TMP_PARENT=${TMPDIR:-/tmp}
+TMPDIR="$(make_temp_dir "$TMP_PARENT" zov-install)"
 trap 'rm -rf "$TMPDIR"' EXIT INT TERM
 
 can_write() {
@@ -120,7 +139,8 @@ install_archive() {
     fi
 
     mkdir -p "${TMPDIR}/${pkg}"
-    tar -xzf "${TMPDIR}/${archive}" -C "${TMPDIR}/${pkg}"
+    gzip -dc "${TMPDIR}/${archive}" > "${TMPDIR}/${pkg}/archive.tar"
+    (cd "${TMPDIR}/${pkg}" && tar -xf archive.tar)
     $need_sudo mkdir -p "${PREFIX}/bin"
     $need_sudo cp -R "${TMPDIR}/${pkg}/"* "${PREFIX}/"
     echo "==> installed ${pkg} to ${PREFIX}"
