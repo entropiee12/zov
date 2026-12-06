@@ -170,10 +170,28 @@ def run_checks(options, report):
             with tarfile.open(archives[0], "r:gz") as archive:
                 members = {member.name.lstrip("./"): member for member in archive.getmembers()}
                 required = ("bin/zov", "bin/zovc", "share/licenses/zov/LICENSE_GPLv3",
-                            "share/licenses/zov/LICENSE_BSD-2")
+                            "share/licenses/zov/LICENSE_BSD-2",
+                            "share/licenses/zov/LICENSE_CC-BY-4.0")
                 missing = [name for name in required if name not in members]
-                report("Archive contents", not missing,
-                       "Missing: " + ", ".join(missing) if missing else "Binaries and licenses")
+                license_sources = {
+                    "share/licenses/zov/LICENSE_GPLv3": ROOT / "LICENSES/GPL-3.0-only.txt",
+                    "share/licenses/zov/LICENSE_BSD-2": ROOT / "LICENSES/BSD-2-Clause.txt",
+                    "share/licenses/zov/LICENSE_CC-BY-4.0": ROOT / "LICENSES/CC-BY-4.0.txt",
+                }
+                invalid = []
+                for name, source in license_sources.items():
+                    member = members.get(name)
+                    if (member is None or not member.isfile()
+                            or archive.extractfile(member).read() != source.read_bytes()):
+                        invalid.append(name)
+                archive_ok = not missing and not invalid
+                details = []
+                if missing:
+                    details.append("missing: " + ", ".join(missing))
+                if invalid:
+                    details.append("not canonical license text: " + ", ".join(invalid))
+                report("Archive contents", archive_ok,
+                       "; ".join(details) if details else "Binaries and full canonical license texts")
                 alias = members.get("bin/zovc")
                 report("Archive aliases",
                        bool(alias and alias.issym() and alias.linkname == "zov"

@@ -48,6 +48,10 @@ test -f "$prefix/lib/std/io.zov"
 test -f "$prefix/include/runtime/zov_rt.h"
 test -f "$prefix/share/licenses/zov/LICENSE_GPLv3"
 test -f "$prefix/share/licenses/zov/LICENSE_BSD-2"
+test -f "$prefix/share/licenses/zov/LICENSE_CC-BY-4.0"
+cmp -s LICENSES/GPL-3.0-only.txt "$prefix/share/licenses/zov/LICENSE_GPLv3"
+cmp -s LICENSES/BSD-2-Clause.txt "$prefix/share/licenses/zov/LICENSE_BSD-2"
+cmp -s LICENSES/CC-BY-4.0.txt "$prefix/share/licenses/zov/LICENSE_CC-BY-4.0"
 backend=${4:-}
 if [ -z "$backend" ]; then
     case "$target" in
