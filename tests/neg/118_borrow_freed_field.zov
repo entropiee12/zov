@@ -1,0 +1,9 @@
+// MUST FAIL: borrowing a freed resource field must not create a live alias
+export type Holder = resource struct { name: String, id: i32 };
+
+export fn main() i32 = {
+    let h = Holder{ name = String::from("x"), id = 1 };
+    h.name.free();
+    let _r: &String = &h.name;
+    return 0;
+};
