@@ -1192,6 +1192,12 @@ static void extract_call_roots(Borrow *b, Expr *call, CallRootList *roots)
             push_call_root(roots, resolve_root(b, arg->str_recv), 0);
             continue;
         }
+        if (arg->kind == EX_CALL && type_contains_view(b, arg->type, 0)) {
+            /* Preserve the source of a view returned through a nested call,
+             * such as id(vec.getref(i)) or id(string.view()). */
+            extract_call_roots(b, arg, roots);
+            continue;
+        }
         if (arg->kind == EX_IDENT) {
             BVar *bv = var_find(b, arg->u.ident);
             if (!bv || (bv->ty->kind != TY_REF
