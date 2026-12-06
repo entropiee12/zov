@@ -1,0 +1,14 @@
+// MUST FAIL: field move tracking overflow must not allow reading a moved field
+use std::io;
+type Holder = resource struct { a: String, b: String, c: String, d: String, e: String, f: String, g: String, h: String, i: String };
+
+export fn main() i32 = {
+    let mut x = Holder{ a = String::from("a"), b = String::from("b"), c = String::from("c"), d = String::from("d"), e = String::from("e"), f = String::from("f"), g = String::from("g"), h = String::from("h"), i = String::from("i") };
+    let c = true;
+    if (c) {
+        let av = x.a; let bv = x.b; let cv = x.c; let dv = x.d; let ev = x.e; let fv = x.f; let gv = x.g; let hv = x.h; let iv = x.i;
+    };
+    let view: str = x.i.view();
+    io::println(view);
+    return 0;
+};
