@@ -1996,6 +1996,13 @@ run_packaging_and_installer() {
     fi
     pass "make dist generates release archives"
 
+    # Windows uses install.ps1, which is exercised by the dedicated release
+    # installer check in CI. install.sh intentionally supports Unix hosts only.
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        pass "install.sh checks are covered by the Windows PowerShell installer CI step"
+        return
+    fi
+
     # 2. Test the single archive and compatibility command names.
     both_prefix=$TMP/inst_both
     rm -rf "$both_prefix"
