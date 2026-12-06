@@ -64,6 +64,7 @@ static bool expression(Lower *lower, InstructionList *instructions,
 {
     const Decl *fn = lower->function;
     NirInstruction ins = {0};
+    ins.source = (NirSourceLocation){expr->span.file, expr->span.line, expr->span.col};
     if (!expr->type || expr->type->kind != (type == NIR_BOOL ? TY_BOOL : TY_I32))
         return reject(lower, expr->span, "unsupported native expression type");
 
@@ -159,6 +160,8 @@ static bool statement(Lower *lower, const Stmt *stmt, size_t *index)
             goto failure;
     } else if (stmt->kind == ST_IF && stmt->u.iff.else_stmt) {
         block.end.kind = NIR_BRANCH;
+        block.end.source = (NirSourceLocation){stmt->span.file, stmt->span.line,
+                                               stmt->span.col};
         if (!expression(lower, &instructions, stmt->u.iff.cond, NIR_BOOL, &block.end.value) ||
             !body(lower, stmt->u.iff.then_blk, stmt->span, &block.end.next.target) ||
             !statement(lower, stmt->u.iff.else_stmt, &block.end.otherwise.target))
@@ -241,6 +244,7 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
             .block_count = lower.blocks.len,
             .name = name,
             .exported = fn->exported != 0,
+            .source = {fn->span.file, fn->span.line, fn->span.col},
         };
         da_push(&functions, function);
         lower.blocks = (BlockList){0};

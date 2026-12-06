@@ -401,6 +401,8 @@ static void usage(const char *prog)
             "options:\n"
             "  --backend=native  experimental Linux / macOS native backend\n"
             "  --emit-obj   write an ELF or Mach-O object\n"
+            "  --native-opt=0|1  select none or basic native IR optimization\n"
+            "  --debug-info  emit native DWARF line information\n"
             "  --emit-c     print generated ISO C99 to stdout\n"
             "  --check      run the frontend only, exit 0/1 with "
             "diagnostics\n"
@@ -447,6 +449,10 @@ int main(int argc, char **argv)
     int check_only = 0;
     int freestanding = 0;
     int release = 0;
+    NirOptLevel native_opt_level = NIR_OPT_NONE;
+    bool native_opt_explicit = false;
+    bool native_debug_info = false;
+    bool native_debug_explicit = false;
     const char *cli_edition = NULL;
     DA(CliPkg) cli_pkgs = {0};
 
@@ -696,6 +702,18 @@ int main(int argc, char **argv)
             native = false;
         } else if (strcmp(argv[i], "--emit-obj") == 0) {
             object_only = true;
+        } else if (strcmp(argv[i], "--native-opt=0") == 0) {
+            native_opt_level = NIR_OPT_NONE;
+            native_opt_explicit = true;
+        } else if (strcmp(argv[i], "--native-opt=1") == 0) {
+            native_opt_level = NIR_OPT_BASIC;
+            native_opt_explicit = true;
+        } else if (strcmp(argv[i], "--debug-info") == 0) {
+            native_debug_info = true;
+            native_debug_explicit = true;
+        } else if (strcmp(argv[i], "--no-debug-info") == 0) {
+            native_debug_info = false;
+            native_debug_explicit = true;
         } else if (strcmp(argv[i], "--test") == 0) {
             test_mode = 1;
         } else if (strcmp(argv[i], "--check") == 0) {
@@ -750,9 +768,13 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    if (!native_opt_explicit)
+        native_opt_level = release ? NIR_OPT_BASIC : NIR_OPT_NONE;
     const char *native_error = NULL;
     if (object_only && !native)
         native_error = "--emit-obj requires --backend=native";
+    else if (!native && (native_opt_explicit || native_debug_explicit))
+        native_error = "native optimization and debug options require --backend=native";
     else if (native && (emit_c || test_mode || check_only || freestanding))
         native_error = "--backend=native requires hosted single-file compilation";
     else if (native && !native_elf_supported() && !native_macho_supported())
@@ -790,8 +812,10 @@ int main(int argc, char **argv)
     }
     if (native) {
         int rc = native_elf_supported()
-                     ? native_elf_compile(&prog, out, object_only)
-                     : native_macho_compile(&prog, out, object_only);
+                     ? native_elf_compile(&prog, out, object_only,
+                                          native_opt_level, native_debug_info)
+                     : native_macho_compile(&prog, out, object_only,
+                                            native_opt_level, native_debug_info);
         free(src);
         pkg_free(&fake_pkg);
         free(cli_pkgs.items);

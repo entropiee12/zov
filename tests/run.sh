@@ -548,6 +548,25 @@ run_native_ir() {
     fi
 }
 
+run_native_opt() {
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+        -I"$ROOT/include" "$ROOT/tests/native_opt.c" \
+        "$ROOT/src/native_ir.c" "$ROOT/src/native_opt.c" \
+        -o "$TMP/native-opt-test" \
+        >"$TMP/native-opt-build.out" 2>"$TMP/native-opt-build.err"; then
+        fail "native optimizer (build failed)"
+        show_file "$TMP/native-opt-build.err"
+        return
+    fi
+    if run_limited "$TMP/native-opt.out" "$TMP/native-opt.err" \
+        "$TMP/native-opt-test"; then
+        pass "native optimizer"
+    else
+        fail "native optimizer (test failed)"
+        show_file "$TMP/native-opt.err"
+    fi
+}
+
 run_cleanup_provenance() {
     if ! cc -D_XOPEN_SOURCE=700 -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
         -I"$ROOT/include" "$ROOT/tests/cleanup_provenance.c" \
@@ -2183,6 +2202,7 @@ done
 
 run_frontend_api
 run_native_ir
+run_native_opt
 if sh "$ROOT/tests/native_x86.sh" "$ROOT" "$TMP"; then
     pass "native x86 scalar emission"
 else

@@ -22,3 +22,20 @@ Omitting `--emit-obj` links an executable through the system C driver selected
 by `ZOV_CC`. Object-only builds can omit `main` and expose exported i32
 functions to C. C99 emission remains the default; unsupported targets and
 constructs produce a diagnostic before linking.
+
+## Native optimization and debug information
+
+Native compilation defaults to `--native-opt=0`. `--native-opt=1` folds
+constant i32 additions and subtractions only when the result fits in i32, then
+removes unused pure instructions. Calls remain because they may have side
+effects. `--release` selects this basic pass unless an explicit native level
+was supplied. Arithmetic that could overflow is left unchanged.
+
+Pass `--debug-info` to emit DWARF line tables and function symbols for native
+objects and linked executables. The current line table maps each function to
+its declaration location; instruction-level stepping and variable locations
+are not yet emitted. `--no-debug-info` keeps the direct object writer path.
+
+`python3 bench/native_compile.py ./zov program.zov` compares median C99 `-O3`,
+native O0 and native O1 compile times and executable sizes. Run it on the same
+host and input before comparing results.

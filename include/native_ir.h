@@ -8,6 +8,12 @@
 
 typedef enum { NIR_I32, NIR_BOOL } NirType;
 
+typedef struct {
+    const char *file;
+    size_t line;
+    size_t column;
+} NirSourceLocation;
+
 typedef enum {
     NIR_CONST_I32, NIR_ADD_I32, NIR_SUB_I32, NIR_LT_I32, NIR_EQ_I32, NIR_CALL
 } NirOpcode;
@@ -23,6 +29,7 @@ typedef struct {
     const char *external_name; /* Non-NULL for a direct C ABI call. */
     size_t args[NIR_MAX_ARGS];
     size_t arg_count;
+    NirSourceLocation source;
 } NirInstruction;
 
 typedef enum { NIR_RETURN, NIR_JUMP, NIR_BRANCH } NirTermKind;
@@ -38,6 +45,7 @@ typedef struct {
     size_t value;
     NirEdge next;
     NirEdge otherwise;
+    NirSourceLocation source;
 } NirTerminator;
 
 typedef struct {
@@ -54,6 +62,7 @@ typedef struct {
     size_t block_count;
     const char *name; /* Optional for synthetic IR. */
     bool exported;   /* Source visibility. The driver identifies main by name. */
+    NirSourceLocation source;
 } NirFunction;
 
 /* Shared code layout and unresolved call relocation records for native targets.
@@ -81,5 +90,10 @@ typedef struct {
 
 /* SIZE_MAX in a location field means that level does not apply. */
 bool nir_verify(const NirProgram *program, NirError *error);
+
+typedef enum { NIR_OPT_NONE, NIR_OPT_BASIC } NirOptLevel;
+
+/* Apply only transformations that preserve checked i32 semantics. */
+bool nir_optimize(NirProgram *program, NirOptLevel level, NirError *error);
 
 #endif
