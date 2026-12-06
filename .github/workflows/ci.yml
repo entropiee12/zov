@@ -255,7 +255,7 @@ jobs:
           bmake USE_LIBTCC=0 all
           bmake USE_LIBTCC=0 test-frontend-api
           bmake USE_LIBTCC=0 dist
-          sh tools/check-release-install.sh linux-x86_64 dist "$RUNNER_TEMP/zov-bmake-install"
+          sh tools/check-release-install.sh linux-x86_64 dist "$RUNNER_TEMP/zov-bmake-install" system-cc
 
   test-macos:
     name: Test (macOS)
@@ -468,7 +468,7 @@ jobs:
             make CC=cc TCC_MAKE=gmake
             make test TCC_MAKE=gmake
             make dist TARGET=freebsd-x86_64 TCC_MAKE=gmake
-            sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-check
+            sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-check tinycc
 
       - name: Upload FreeBSD dist artifacts
         uses: actions/upload-artifact@v4
