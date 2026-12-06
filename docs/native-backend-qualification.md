@@ -3,13 +3,16 @@
 ## Current result
 
 The native backend now passes differential checks for the hosted scalar subset
-on Linux x86-64. The suite compares the permanent C99 backend with native O0
-and O1 objects for signed `i32` addition, subtraction, and multiplication, `<` and `==`
-branches, immutable local chains, mutable local assignments across an `if` join,
-direct calls, fixed C `abs` calls, and exported functions called
-through the host C ABI. The six-argument fixture exercises the maximum currently
-supported integer argument count. A small score-classification program also
-builds and runs through all three paths.
+on the Linux x86-64 development runner. The suite compares the permanent C99
+backend with native O0 and O1 objects for signed `i32` addition, subtraction,
+and multiplication, `<` and `==` branches, immutable local chains, mutable
+local assignments across an `if` join, direct calls, fixed C `abs` calls, and
+exported functions called through the host C ABI. The six-argument fixture
+exercises the maximum currently supported integer argument count. Small
+score-classification and `std::math::min` programs also build and run through
+all three paths. The standard-library fixture exercises direct calls to a
+module function with a fixed `i32` signature and both outcomes of its return
+branch.
 
 The differential arithmetic cases keep every intermediate result within the
 signed `i32` range. Signed overflow remains unqualified; the native machine
@@ -22,13 +25,20 @@ object is written. Simple assignment to mutable i32 locals is supported,
 including across basic conditional joins. This boundary prevents unsupported
 code from silently generating incomplete machine code.
 
-This is a qualification of the implemented scalar subset, not evidence that the
-native backend can compile the standard library. For example,
+This is a qualification of the implemented scalar subset and one
+standard-library-backed example, not evidence that the native backend can
+compile the standard library generally. Module calls are accepted only when
+their signatures use fixed `i32` parameters and return values and their bodies
+lower within the existing subset; unsupported module functions are rejected
+before an object is written. For example,
 `tests/01_arith.zov` builds and exits with status 42 through C99 and native O0/O1.
 Loops, compound assignment, aggregates, strings, pointers, and most
 standard-library code remain outside the native subset. ENT-44 and ENT-45
-should stay gated until representative standard-library applications pass
-differential checks on every supported target.
+can begin with this representative scalar-backed standard-library check. Broader
+standard-library coverage, including loops, aggregates, strings, pointers, and
+runtime behavior, remains a separate qualification task. The differential
+suite runs on the existing Linux x86-64/AArch64 and macOS x86-64/ARM64 test
+runners; Windows and FreeBSD remain unsupported native targets.
 
 ## Performance sample
 

@@ -52,6 +52,24 @@ app="$root/tests/native_qualification_app.zov"
 "$tmp/app-native-o0"
 "$tmp/app-native-o1"
 
+std_app="$root/tests/native_qualification_std.zov"
+"$zov" --backend=c99 "$std_app" -o "$tmp/std-reference"
+"$zov" --backend=native --native-opt=0 --no-debug-info \
+    "$std_app" -o "$tmp/std-native-o0"
+"$zov" --backend=native --native-opt=1 --no-debug-info \
+    "$std_app" -o "$tmp/std-native-o1"
+for path in reference native-o0 native-o1; do
+    status=0
+    "$tmp/std-$path" > "$tmp/std-$path.out" 2> "$tmp/std-$path.err" || status=$?
+    if [ "$status" -ne 0 ]; then
+        echo "error: std-backed $path fixture exited $status, expected 0" >&2
+        cat "$tmp/std-$path.err" >&2
+        exit 1
+    fi
+done
+cmp "$tmp/std-reference.out" "$tmp/std-native-o0.out"
+cmp "$tmp/std-reference.out" "$tmp/std-native-o1.out"
+
 arith="$root/tests/01_arith.zov"
 "$zov" --backend=c99 "$arith" -o "$tmp/arith-reference"
 "$zov" --backend=native --native-opt=0 --no-debug-info \
@@ -101,4 +119,20 @@ ZOV
     test ! -e "$tmp/unsupported.o"
 done
 
-printf 'PASS: native/C99 differential, apps, mutable local joins, six-argument ABI, and rejection fixtures\n'
+cat > "$tmp/unsupported-std.zov" <<'ZOV'
+use std::math as math;
+fn unsupported() i32 = { return math::abs(1); };
+fn main() i32 = { return unsupported(); };
+ZOV
+"$zov" --backend=c99 --check "$tmp/unsupported-std.zov"
+rm -f "$tmp/unsupported-std.o"
+if "$zov" --backend=native --emit-obj "$tmp/unsupported-std.zov" \
+    -o "$tmp/unsupported-std.o" 2> "$tmp/unsupported-std.err"; then
+    echo "error: native backend accepted an unsupported std module function" >&2
+    exit 1
+fi
+grep -F 'native Zov module call targets a function outside the supported subset' \
+    "$tmp/unsupported-std.err" >/dev/null
+test ! -e "$tmp/unsupported-std.o"
+
+printf 'PASS: native/C99 differential, std::math, apps, mutable local joins, six-argument ABI, and rejection fixtures\n'
