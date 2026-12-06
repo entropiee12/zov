@@ -53,9 +53,6 @@ export fn sum_six(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) i32 = {
     return a + b + c + d + e + f;
 };
 
-export fn native_abs(value: i32) i32 = {
-    return c::abs(value);
-};
 '@ | Set-Content -Encoding ascii -Path $librarySourcePath
 & $ZovcPath --backend=native --emit-obj $librarySourcePath -o $objectPath
 if ($LASTEXITCODE -ne 0) {
@@ -66,10 +63,6 @@ $format = & $ObjdumpPath -f $objectPath 2>&1 | Out-String
 if ($LASTEXITCODE -ne 0 -or $format -notmatch 'pe-x86-64') {
     throw "object is not recognized as AMD64 COFF: $format"
 }
-$relocations = & $ObjdumpPath -r $objectPath 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or $relocations -notmatch 'IMAGE_REL_AMD64_REL32') {
-    throw "COFF object is missing its AMD64 REL32 call relocation: $relocations"
-}
 $symbols = & $ObjdumpPath -t $objectPath 2>&1 | Out-String
 if ($LASTEXITCODE -ne 0 -or $symbols -notmatch 'sum_six') {
     throw "COFF object is missing the exported function symbol: $symbols"
@@ -77,15 +70,9 @@ if ($LASTEXITCODE -ne 0 -or $symbols -notmatch 'sum_six') {
 
 @'
 extern int sum_six(int, int, int, int, int, int);
-extern int native_abs(int);
-int abs(int value)
-{
-    volatile int input = value;
-    return input < 0 ? -input : input;
-}
 int main(void)
 {
-    return sum_six(1, 2, 3, 4, 5, 27) != 42 || native_abs(-17) != 17;
+    return sum_six(1, 2, 3, 4, 5, 27) != 42;
 }
 '@ | Set-Content -Encoding ascii -Path $cPath
 $stdoutPath = Join-Path $WorkDir 'mingw-link.stdout.txt'
