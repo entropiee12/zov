@@ -24,7 +24,7 @@ runtime.”
    reporting. These paths bypass some module bodies and directly emit C
    library calls.
 4. **Compiler and package manager implementation** in `src/*.c` and
-   `tools/pkg/main.zov` has its own hosted C dependencies. Those are build
+   `tools/pkg/main.zov` has separate hosted dependencies. Those are build
    tool dependencies, not standard-library dependencies, and should not be
    swept into a library rewrite accidentally.
 
@@ -42,7 +42,7 @@ explicit user/platform FFI responsibility.
 | `std::mem` | `drop`, typed `alloc`, `reallocbuf`, `freeptr` | `<stdlib.h>`: `calloc`, `realloc`, `free`, `abort`. | Hosted only. Allocation failure aborts; it is not yet an injectable hosted allocator. |
 | `std::vec` | Generic growable vector, slices, insertion/removal and destruction | Depends on `std::mem`; owns a resizable buffer and destroys owned elements. | Hosted only through allocator dependency. |
 | `std::map` | Generic open-addressed map, owned String keys, borrowed `str` lookups | Depends on `std::mem`; hashing and table logic are Zov/compiler-generated. | Hosted only through allocator dependency. |
-| `std::arena` | Bump allocator, reset and free | `<stdlib.h>` directly for backing storage, plus `std::mem` in the module. | Hosted only. Reset does not destroy values placed in the arena. |
+| `std::arena` | Bump allocator, reset and free | Backing storage uses `std::mem`; the module also has an unused `<stdlib.h>` import. | Hosted only. Reset does not destroy values placed in the arena. |
 | `std::io` | `readline`, `print`, `println`, `flush` | `<stdio.h>` for streaming and output; `zov_compat.h` for descriptor read. `codegen.c` specializes ordinary print calls into generated `stdio` code. | Hosted only today; input/output need a platform capability in a freestanding port. |
 | `std::fs` | Whole-file read/write, existence/type checks, create/remove/rename | `<stdio.h>`, `<dirent.h>`, and `zov_compat.h`; uses file streams, access, directory open, unlink, mkdir/rmdir and rename wrappers. | Hosted only. The compatibility header maps some operations to POSIX or Windows CRT APIs. |
 | `std::env` | Arguments, environment lookup/mutation, cwd and chdir | `<stdlib.h>` and `zov_compat.h`; `argscount`/`argat`/`get` also use compiler-generated startup/environment helpers. | Hosted only. `get` borrows environment storage; `getstr` copies it. |
@@ -77,8 +77,9 @@ must be captured before implementation changes:
   `exists`, `isfile`, and `isdir` collapse errors into booleans.
 - `env::get` returns a borrowed view into host environment storage;
   mutation may invalidate it. `getstr` copies it into owned storage.
-  Environment-name conversion currently uses a fixed-size buffer in the
-  generated helper, so long names need an explicit policy.
+  Environment-name conversion currently truncates names longer than 4095
+  bytes in the generated helper; the intended policy for such names is
+  unresolved.
 - `proc::run` passes an argument vector without a shell. A normal child
   exit is returned directly; the POSIX shim maps a signal exit to `128 +
   signal`. Creation/wait errors currently collapse to the `ProcError`
@@ -135,12 +136,12 @@ and both backends must consume the same standard-library behavior contract.
 1. **Freeze contracts.** Add focused tests for each API's ownership,
    error, and boundary behavior. Resolve the gaps above before changing
    observable behavior. Record C99 as the reference implementation.
-2. **Clear the remaining native/std gate.** ENT-41 is Done for its
-   documented scalar subset, but its issue explicitly keeps the standard
-   library rewrite gated until a representative std-backed program passes
-   native/C99 differential checks. Record that evidence before starting
-   implementation; the scalar qualification alone does not clear this
-   gate.
+2. **Use the native/std qualification at the right scope.** ENT-41's
+   representative `std::math::min` differential case passed through C99,
+   native O0, and native O1, clearing the initial gate for this migration
+   plan and pure-leaf work. That single case does not qualify every std
+   module or construct; add C99/native differential coverage for each
+   behavior before porting it.
 3. **Specify runtime capabilities.** Settle allocator behavior and the
    private hosted/freestanding service ABI, including versioning, string
    encoding, error mapping, and which services exist per target.
