@@ -1,6 +1,6 @@
 # Zov
 
-[![CI](https://github.com/entropiee12/zov/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/entropiee12/zov/actions/workflows/ci.yml)
+[![CI](https://github.com/entropiee12/zov/actions/workflows/ci.yml/badge.svg)](https://github.com/entropiee12/zov/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/entropiee12/zov)](https://github.com/entropiee12/zov/releases)
 [![Compiler and package manager: GPLv3 only](https://img.shields.io/badge/compiler%20%26%20package%20manager-GPLv3%20only-blue)](LICENSE_GPLv3)
 [![Standard library and runtime headers: BSD-2-Clause](https://img.shields.io/badge/std%20%26%20runtime%20headers-BSD--2--Clause-blue)](LICENSE_BSD-2)
@@ -13,7 +13,7 @@ Zov is an experimental systems programming language that compiles to ISO C99. It
 ### Linux, macOS, and BSD
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/master/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.sh | sh
 ```
 
 The shell installer supports `--prefix DIR`, `--version TAG`, and `--from-dir DIR`.
@@ -23,7 +23,7 @@ The shell installer supports `--prefix DIR`, `--version TAG`, and `--from-dir DI
 Download and run the PowerShell installer:
 
 ```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/entropiee12/zov/master/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.ps1 -OutFile install.ps1
 .\install.ps1 -AddToPath
 ```
 

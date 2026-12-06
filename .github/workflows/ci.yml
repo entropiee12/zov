@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ master, main ]
+    branches: [ master, main, stable ]
   pull_request:
-    branches: [ master, main ]
+    branches: [ master, main, stable ]
   schedule:
     # Run at midnight (00:00 UTC) every night
     - cron: '0 0 * * *'
@@ -28,7 +28,7 @@ jobs:
       AUTO_FORMAT: ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         github.head_ref != github.event.repository.default_branch &&
-        github.head_ref != 'master' && github.head_ref != 'main' }}
+        github.head_ref != 'master' && github.head_ref != 'main' && github.head_ref != 'stable' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -224,7 +224,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.head_ref != github.event.repository.default_branch &&
-      github.head_ref != 'master' && github.head_ref != 'main' &&
+      github.head_ref != 'master' && github.head_ref != 'main' && github.head_ref != 'stable' &&
       needs.quality.outputs.patch == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -482,7 +482,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # The QEMU guest runs for master pushes, manual dispatch, and scheduled
+  # The QEMU guest runs for integration-branch pushes, manual dispatch, and scheduled
   # nightlies. The nightly release needs its archive. PRs skip the guest.
   test-freebsd:
     name: Test (FreeBSD x86_64)
@@ -494,7 +494,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/master')
+      (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -544,7 +544,7 @@ jobs:
     permissions:
       contents: write
     needs: [quality, test-linux, test-macos, test-linux-arm64, test-macos-x86_64, test-windows, test-freebsd]
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     concurrency:
       group: zov-nightly-release
