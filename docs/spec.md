@@ -169,12 +169,19 @@ prefixes: OWN = ownership/borrow checking.
   `tests/neg/10, 19, 66, 67`).
 - **OWN-07 — aliasing.** Passing one place as two arguments in a way that
   would alias (`E0514`; `tests/neg/09`), reborrowing through a conflicting
-  path (`E0505`; `tests/neg/30, 32`), appending to a container while a slice
-  borrow is live (`E0506`; `tests/neg/22`), and appending through an
-  immutable binding (`E0516`; `tests/neg/14`) are rejected.
+  path (`E0505`; `tests/neg/30, 32, 98-99`), returning a mutable reference
+  passed through an existing `&mut` binding while leaving the source usable
+  (`tests/neg/103`), appending to a container while a slice borrow is live
+  (`E0506`; `tests/neg/22`), and appending through an immutable binding
+  (`E0516`; `tests/neg/14`) are rejected.
 - **OWN-08 — references may not escape.** Returning a reference (or a view
-  produced by one) to a local is rejected (`E0512`; `tests/neg/11, 33, 35,
-  49`).
+  produced by one) to local storage is rejected (`E0512`; `tests/neg/11, 33,
+  35, 49, 100`). This includes directly returning a reference to a function
+  parameter's own binding (`tests/neg/101-102`). Returning through a reference
+  parameter may refer to its caller-owned pointee; the caller tracks that
+  provenance and rejects conflicting use while the returned borrow is live
+  (`tests/neg/98-99, 103`; valid field reborrow:
+  `tests/66_return_field_reborrow.zov`).
 
 **Drops, frees, and container element access.**
 

@@ -1188,12 +1188,14 @@ static void extract_call_roots(Borrow *b, Expr *call, CallRootList *roots)
                         && bv->ty->kind != TY_SLICE))
                 continue;
             Loan *l = holder_loan(b, arg->u.ident);
-            if (l)
+            if (l && (bv->ty->kind == TY_REF || bv->ty->kind == TY_MUTREF))
                 /* A returned alias passed through an existing reference
                  * must remain rooted at that binding. Rooting it directly
                  * at the underlying owner lets `pass(r)` leave `r` usable
                  * beside the returned mutable reference. */
                 push_call_root(roots, arg->u.ident, l->exclusive);
+            else if (l)
+                push_place_root(roots, l->root, l->place, l->exclusive);
         }
     }
 }
@@ -1664,8 +1666,8 @@ static const char *local_borrow_origin(Borrow *b, const char *root, int depth)
 }
 
 /* Return the binding whose storage is directly addressed by &place.  Unlike
-* resolve_root, this includes reference bindings: &r addresses the local
-* parameter slot, while &*r addresses the pointee and has no direct root. */
+ * resolve_root, this includes reference bindings: &r addresses the local
+ * parameter slot, while &*r addresses the pointee and has no direct root. */
 static const char *borrowed_binding_root(Borrow *b, Expr *e)
 {
     int projected = 0;
