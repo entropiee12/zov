@@ -63,7 +63,8 @@ zov hello.zov -o hello
 
 See the [licensing guide](docs/licensing.md) for TinyCC notices and terms that apply to compiled programs.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and pull request standards.
+See [CES.md](CES.md) for compiler engineering standards and
+[CONTRIBUTING.md](CONTRIBUTING.md) for contribution and pull request procedures.
 
 ## Thanks
 
