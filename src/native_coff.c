@@ -178,7 +178,7 @@ static bool write_object(FILE *stream, const NirProgram *program,
               write_u32(stream, 0) && write_u16(stream, (uint16_t)relocation_count) &&
               write_u16(stream, 0) &&
               write_u32(stream, COFF_SCN_CODE | COFF_SCN_EXECUTE |
-                                  COFF_SCN_READ | COFF_SCN_ALIGN_16);
+                        COFF_SCN_READ | COFF_SCN_ALIGN_16);
     if (ok && text_length)
         ok = fwrite(relocated_text, text_length, 1, stream) == 1;
     free(relocated_text);
