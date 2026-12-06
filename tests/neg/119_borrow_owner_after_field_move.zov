@@ -1,0 +1,9 @@
+// MUST FAIL: a whole-owner borrow must not expose a partially moved field
+export type Holder = resource struct { name: String, id: i32 };
+
+export fn main() i32 = {
+    let h = Holder{ name = String::from("x"), id = 1 };
+    let _moved = h.name;
+    let _r: &Holder = &h;
+    return 0;
+};
