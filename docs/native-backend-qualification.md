@@ -37,8 +37,10 @@ standard-library code remain outside the native subset. ENT-44 and ENT-45
 can begin with this representative scalar-backed standard-library check. Broader
 standard-library coverage, including loops, aggregates, strings, pointers, and
 runtime behavior, remains a separate qualification task. The differential
-suite runs on the existing Linux x86-64/AArch64 and macOS x86-64/ARM64 test
-runners; Windows and FreeBSD remain unsupported native targets.
+suite runs on Linux x86-64/AArch64 and macOS x86-64/ARM64. Windows x86-64 has
+a supported PE/COFF target validated separately in CI, but Windows is not yet
+part of this differential suite. FreeBSD remains unsupported as a native
+target.
 
 ## Performance sample
 
@@ -65,7 +67,8 @@ or allocation operations for those sanitizers to instrument, and the emitted
 machine-code bytes are not sanitizer-instrumented. Native runtime sanitizer
 coverage is therefore not applicable to this subset yet.
 
-Existing CI validates ELF on Linux x86-64 and AArch64 and Mach-O on macOS
-x86-64 and ARM64. The new differential/ABI suite should run in that same matrix
-before this qualification is treated as complete. Windows and FreeBSD remain
-unsupported native targets; C99 remains the portable backend.
+Existing CI validates ELF on Linux x86-64 and AArch64, Mach-O on macOS x86-64
+and ARM64, and PE/COFF on Windows x86-64. The differential/ABI suite runs on
+Linux x86-64/AArch64 and macOS x86-64/ARM64; Windows-specific differential
+coverage remains future work. FreeBSD remains unsupported as a native target;
+C99 remains the portable backend.
