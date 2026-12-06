@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
+#endif
 #include "native_macho.h"
 
 #if defined(__APPLE__) && !defined(__ILP32__) && \

@@ -24,9 +24,9 @@
  */
 
 #ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
 #define _XOPEN_SOURCE 700
 #endif
-#define _POSIX_C_SOURCE 200809L
 
 #include "platform.h"
 
