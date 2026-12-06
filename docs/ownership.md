@@ -260,6 +260,9 @@ avoid giving two private helper types the same name.
   is still initialized; use `Vec.replace`/`Vec.remove` for owned elements
   when ownership must move out. Assigning through a slice still does not
   destroy the previous element; use `Vec.set` for owned values.
+- At most eight distinct moved or freed fields are tracked per binding.
+  Further partial-field accesses fail closed with `E0510` rather than
+  permitting an untracked use or double release.
 - Dropping a raw-pointer value is a no-op: the pointer carries no
   ownership information. Dropping through `*p` is not checked against
   the allocation's real lifetime, so it belongs to the unsafe subset.
