@@ -158,8 +158,9 @@ prefixes: OWN = ownership/borrow checking.
   frees a value and another leaves it live, a later assignment to it is
   rejected (`E0517`; `tests/neg/76`); a later read after a path-dependent
   move is rejected (`E0503`; `tests/neg/07, 16, 52`). An outer value consumed
-  in a loop must be reinitialized before the next iteration (`E0513`;
-  `tests/neg/110-112`).
+  on a loop back edge must be reinitialized (`E0513`; `tests/neg/110-112,
+  114`); break-exit states are merged with the zero-iteration path so later
+  use of a conditionally freed value is rejected (`tests/neg/113`).
 
 **Borrows.**
 
