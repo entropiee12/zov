@@ -10,10 +10,15 @@ through the host C ABI. The six-argument fixture exercises the maximum currently
 supported integer argument count. A small score-classification program also
 builds and runs through all three paths.
 
-The negative fixtures confirm that valid C99 programs using local statements
-or division are rejected by native lowering before an object is written. This
-is deliberate for the current subset; it prevents unsupported code from
-silently generating incomplete machine code.
+The differential arithmetic cases keep every intermediate result within the
+signed `i32` range. Signed overflow remains unqualified; the native machine
+instructions wrap while C99 signed overflow is undefined, so this report makes
+no parity claim for overflowing inputs.
+
+The negative fixtures confirm that the C99 frontend accepts programs using
+local statements or division while native lowering rejects them before an
+object is written. This is deliberate for the current subset; it prevents
+unsupported code from silently generating incomplete machine code.
 
 This is a qualification of the implemented scalar subset, not evidence that the
 native backend can compile the standard library. For example,
@@ -43,11 +48,11 @@ performance claim.
 
 ## Sanitizers and platform coverage
 
-The compiler and permanent C99 path remain covered by the repository's
-ASan/UBSan test runs. The current native subset has no source-level pointer,
-aggregate, or allocation operations for compiler sanitizers to instrument;
-the emitted machine-code bytes are not sanitizer-instrumented. Native runtime
-sanitizer coverage is therefore not applicable to this subset yet.
+The repository's `ZOV_SANITIZE=1 bash tests/run.sh` run compiles C99-emitted test programs under
+ASan/UBSan. The current native subset has no source-level pointer, aggregate,
+or allocation operations for those sanitizers to instrument, and the emitted
+machine-code bytes are not sanitizer-instrumented. Native runtime sanitizer
+coverage is therefore not applicable to this subset yet.
 
 Existing CI validates ELF on Linux x86-64 and AArch64 and Mach-O on macOS
 x86-64 and ARM64. The new differential/ABI suite should run in that same matrix
