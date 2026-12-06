@@ -263,6 +263,9 @@ avoid giving two private helper types the same name.
 - Up to eight moved fields and eight freed fields are tracked per binding.
   If either list overflows, further partial-field accesses fail closed with
   `E0510` rather than permitting an untracked use or double release.
+- A moved or freed field cannot be borrowed, and the partially changed owner
+  cannot be borrowed as a whole. Known disjoint fields remain independently
+  accessible.
 - Dropping a raw-pointer value is a no-op: the pointer carries no
   ownership information. Dropping through `*p` is not checked against
   the allocation's real lifetime, so it belongs to the unsafe subset.
