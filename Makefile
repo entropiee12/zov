@@ -17,27 +17,27 @@ TCC_MAKE =
 all: zovc
 
 zov: FORCE
-	+sh tools/compiler-build.sh "$(MAKE)" $(BUILD_OPTIONS) build
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) build
 
 zovc: zov FORCE
-	+sh tools/compiler-build.sh "$(MAKE)" $(BUILD_OPTIONS) alias
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
 
 zovc-bootstrap build/pkg.c: FORCE
-	+sh tools/compiler-build.sh "$(MAKE)" $(BUILD_OPTIONS) '$@'
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
 
 test: zovc FORCE
 	ZOV_TEST_MAKE="$(MAKE)" sh tests/run.sh
 
 test-frontend-api: FORCE
-	+sh tools/compiler-build.sh "$(MAKE)" $(BUILD_OPTIONS) '$@'
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
 
 install dist: zovc FORCE
-	+sh tools/compiler-build.sh "$(MAKE)" $(BUILD_OPTIONS) '$@' $(PATHS)
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@' $(PATHS)
 
 dist-source: FORCE
 	sh tools/dist-source.sh "$(DISTDIR)"
 
 clean: FORCE
-	+sh tools/compiler-build.sh "$(MAKE)" $(BUILD_OPTIONS) clean "DISTDIR=$(DISTDIR)"
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) clean "DISTDIR=$(DISTDIR)"
 
 FORCE:

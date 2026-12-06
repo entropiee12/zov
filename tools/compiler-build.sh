@@ -61,6 +61,7 @@ esac
 case $goal in
     build) goal=zov$exeext ;;
     alias) goal=zovc$exeext ;;
+    zovc-bootstrap) goal=zovc-bootstrap$exeext ;;
 esac
 
 exec "$build_make" -f tools/compiler.mk \

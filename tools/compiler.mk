@@ -56,12 +56,12 @@ build/compiler-profile: FORCE
 src/main-bootstrap.o: src/main.c $(HEADERS) $(TCC_DEP) build/compiler-profile
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TCC_CFLAGS) -DZOV_BOOTSTRAP -c -o $@ src/main.c
 
-zovc-bootstrap: $(CORE) src/main-bootstrap.o
+zovc-bootstrap$(EXEEXT): $(CORE) src/main-bootstrap.o
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(CORE) src/main-bootstrap.o $(TCC_LIBS) $(LDLIBS)
 
-build/pkg.c: zovc-bootstrap tools/pkg/main.zov $(STD)
+build/pkg.c: zovc-bootstrap$(EXEEXT) tools/pkg/main.zov $(STD)
 	@mkdir -p build
-	./zovc-bootstrap --emit-c tools/pkg/main.zov > $@.tmp
+	./zovc-bootstrap$(EXEEXT) --emit-c tools/pkg/main.zov > $@.tmp
 	mv $@.tmp $@
 
 build/pkg.o: build/pkg.c

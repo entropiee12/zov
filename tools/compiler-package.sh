@@ -3,13 +3,21 @@
 set -eu
 
 copy_file()
-{
+(
     mode=$1
     source=$2
     destination=$3
-    cp "$source" "$destination"
-    chmod "$mode" "$destination"
-}
+    if [ -d "$destination" ]; then
+        printf '%s\n' "Cannot install a file over directory $destination" >&2
+        exit 1
+    fi
+    temporary=$(mktemp "$destination.XXXXXX")
+    trap 'rm -f "$temporary"' 0
+    trap 'exit 1' HUP INT TERM
+    cp "$source" "$temporary"
+    chmod "$mode" "$temporary"
+    mv -f "$temporary" "$destination"
+)
 
 install_tree()
 {
