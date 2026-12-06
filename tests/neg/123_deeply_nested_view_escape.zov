@@ -1,0 +1,21 @@
+// MUST FAIL: deeply nested reference arrays must not bypass return escape checks
+type R0 = &i32;
+type R1 = [1]R0;
+type R2 = [1]R1;
+type R3 = [1]R2;
+type R4 = [1]R3;
+type R5 = [1]R4;
+type R6 = [1]R5;
+type R7 = [1]R6;
+type R8 = [1]R7;
+type R9 = [1]R8;
+
+fn bad() R9 = {
+    let x: i32 = 42;
+    let escaped: R9 = [[[[[[[[[&x]]]]]]]]];
+    return escaped;
+};
+
+export fn main() i32 = {
+    return 0;
+};
