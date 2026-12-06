@@ -198,11 +198,8 @@ static bool write_object(FILE *stream, const NirProgram *program,
             .address = (int32_t)relocations[r].offset,
             .symbol_index = (uint32_t)(function_count + i),
         };
-        if (!ZOV_MACHO_ARM64) {
-            uint32_t addend = UINT32_MAX - 3u;
-            for (unsigned b = 0; b < 4; ++b)
-                text[relocations[r].offset + b] = (uint8_t)(addend >> (8 * b));
-        }
+        /* x86-64 Mach-O branch relocations are based at the end of the
+         * 32-bit displacement field; keep the placeholder addend at zero. */
     }
     for (size_t i = 1; i < relocation_count; ++i) {
         MachRelocation item = mrelocs[i];
