@@ -367,6 +367,14 @@ static const char *reborrow_root(Borrow *b, Expr *e)
     return NULL;
 }
 
+/* Resolve checked borrows through a reference binding as loans on that
+ * binding; raw-pointer roots remain outside the tracked loan model. */
+static const char *borrowed_place_root(Borrow *b, Expr *e)
+{
+    const char *root = resolve_root(b, e);
+    return root ? root : reborrow_root(b, e);
+}
+
 static void check_ref_place_write(Borrow *b, Expr *e, const char *ref)
 {
     BVar *bv = var_find(b, ref);
@@ -1148,7 +1156,7 @@ static void extract_call_roots(Borrow *b, Expr *call, CallRootList *roots)
             continue;
         }
         if (arg->kind == EX_UNARY && arg->u.unary.op == TK_AMP) {
-            push_place_root(roots, resolve_root(b, arg->u.unary.e),
+            push_place_root(roots, borrowed_place_root(b, arg->u.unary.e),
                             place_field_name(arg->u.unary.e),
                             arg->borrow_mut);
             continue;
@@ -1294,7 +1302,7 @@ static void collect_view_roots(Borrow *b, Expr *e, CallRootList *roots)
         return;
     case EX_UNARY:
         if (e->u.unary.op == TK_AMP) {
-            push_place_root(roots, resolve_root(b, e->u.unary.e),
+            push_place_root(roots, borrowed_place_root(b, e->u.unary.e),
                             place_field_name(e->u.unary.e), e->borrow_mut);
             return;
         }

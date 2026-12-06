@@ -1,0 +1,12 @@
+// MUST FAIL: a match-produced mutable reborrow must keep its source borrowed
+export fn main() i32 = {
+    let mut x = 1;
+    let mut r: &mut i32 = &mut x;
+    let mut q: &mut i32 = match (true) {
+        case true => &mut *r,
+        case false => &mut *r,
+    };
+    *r = 2;
+    *q = 3;
+    return 0;
+};

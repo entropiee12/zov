@@ -98,3 +98,5 @@
 95_missing_semicolon_expr.zov|6|13|E0201|expected ';' after expression
 96_defer_free_conflict.zov|6|5|E0515|a deferred cleanup already frees it
 97_call_return_view_multiple_fields.zov|11|11|E0508|cannot mutate 'pair': shared borrow is active
+98_call_returned_reborrow.zov|10|5|E0505|cannot write through 'r': mutably borrowed by 'q'
+99_match_returned_reborrow.zov|9|5|E0505|cannot write through 'r': mutably borrowed by 'q'
