@@ -76,7 +76,9 @@ post-loop join, where a later invalid use is rejected. This applies to
 Assignment through a raw-pointer index or a slice is not automatically
 destructive (the compiler does not track pointee ownership). Container
 APIs such as `Vec.set`, `Vec.replace`, and `Map.insert` perform the
-release themselves.
+release themselves. Writes through a mutable slice binding still check for
+other tracked borrows of the backing owner; the slice's own view loan does
+not block its write.
 
 ## Explicit destruction
 
