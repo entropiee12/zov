@@ -19,8 +19,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-version:
+    name: Validate release tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - name: Match tag to canonical product version
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: python3 tools/zov_version.py --check-tag "$RELEASE_TAG"
+
   build-release:
     name: Build (${{ matrix.target }})
+    needs: validate-version
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
