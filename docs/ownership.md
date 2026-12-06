@@ -32,6 +32,8 @@ destroying an owned element through an index is rejected (`E0518`) so a
 later element overwrite cannot double-free an already-moved value.
 Borrowing (`&arr[i]`) and overwriting (`arr[i] = value`) remain
 available, and `mem::drop(arr)` destroys the whole array exactly once.
+Dropping the array consumes its binding; later reads and a second drop are
+rejected (`E0504` / `E0509`).
 Use `Vec.replace`, `Vec.remove`, or `Vec.pop` when ownership must leave a
 container element. Iterating owned elements by value (`for (x in arr)`) is
 also rejected (`E0518`); iterate indices and borrow each element.
