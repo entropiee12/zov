@@ -7,15 +7,15 @@ in each environment and what they depend on.
 | Module | Hosted | Freestanding | Depends on |
 |---|---|---|---|
 | core language (`str` values, slices, `String::fromowned`) | yes | yes | nothing / platform buffer |
-| `std::mem` | yes | no (`E0306`) | ISO C `calloc`/`realloc`/`free` |
+| `std::mem` | yes | no (`E0306`) | C allocator (`calloc`/`realloc`/`free`) |
 | `std::vec` | yes | no (`E0306`) | `std::mem` |
 | `std::map` | yes | no (`E0306`) | `std::mem` |
 | `std::arena` | yes | no (`E0306`) | `std::mem` |
-| `std::io` | yes | no (`E0306`) | ISO C `stdio.h`, POSIX `read` |
-| `std::fs` | yes | no (`E0306`) | `stdio.h`, POSIX `unistd.h`, `sys/stat.h`, `dirent.h` |
-| `std::env` | yes | no (`E0306`) | hosted process startup, `stdlib.h`, `unistd.h` |
-| `std::time` | yes | no (`E0306`) | POSIX `usleep` |
-| `std::proc` | yes | no (`E0306`) | POSIX `fork`, `execvp`, `waitpid` |
+| `std::io` | yes | no (`E0306`) | `stdio.h` and private `zov_compat.h` descriptor-read adapter |
+| `std::fs` | yes | no (`E0306`) | `stdio.h`, `dirent.h`, and private POSIX/Windows adapters in `zov_compat.h` |
+| `std::env` | yes | no (`E0306`) | compiler-generated process/environment access plus `stdlib.h` and `zov_compat.h` |
+| `std::time` | yes | no (`E0306`) | `zov_compat.h` (`nanosleep` on POSIX, `Sleep` on Windows) |
+| `std::proc` | yes | no (`E0306`) | `zov_compat.h` (`posix_spawnp`/`waitpid` on POSIX, `_spawnvp` on Windows) |
 | `std::math` | yes | partly: pure helpers yes, libm functions no (`E0306`) | pure Zov; `math.h`/`stdlib.h` only for hosted functions |
 | `std::str` | yes | yes | nothing: zero-copy queries only |
 | `std::strsplit` | yes | no (`E0306`) | `std::vec` for `splitbyte`/`lines` |
@@ -23,10 +23,11 @@ in each environment and what they depend on.
 ## Notes
 
 - Strict C99 portability and operating-system portability are different
-  claims. `std::fs` uses only ISO C, but `std::io`, `std::time`, and
-  `std::env` use POSIX functions (`read`, `usleep`, `getcwd`, `chdir`,
-  `setenv`); hosted builds define `_POSIX_C_SOURCE 200809L` for that
-  reason.
+  claims. Several hosted modules use operating-system APIs through the
+  private `lib/std/zov_compat.h` adapter, which has POSIX and Windows
+  branches. Hosted generated code also uses C library routines directly.
+  The current dependency inventory and migration design are in
+  [`stdlib-c-dependencies.md`](stdlib-c-dependencies.md).
 - A freestanding build does not emit hosted headers for a module it
   rejects, nor for libm-backed `std::math` declarations that were skipped.
   The diagnostic is `E0306` at the first call site, for example
@@ -54,11 +55,12 @@ in each environment and what they depend on.
   `readstr` (owned `String`), `writestr`, `exists`, `isfile`, `isdir`,
   `mkdir`, `rename`, `remove`, and `rmdir`; every path is copied to a
   temporary NUL-terminated buffer and released before return.
-- `std::proc::run(prog, args)` forks, `execvp`s the program with a
-  temporary NUL-terminated argv, waits for the child, frees every
-  temporary buffer, and returns the exit code (`128 + signal` when the
-  child was signaled, or `ProcError` for fork/wait failure). It is
-  hosted-only and reports `E0306` in freestanding builds.
+- `std::proc::run(prog, args)` starts the program with a temporary
+  NUL-terminated argv, waits for it, frees every temporary buffer, and
+  returns the exit code (`128 + signal` when a POSIX child was signaled,
+  or `ProcError` on creation/wait failure). It uses `posix_spawnp` and
+  `waitpid` on POSIX and `_spawnvp` on Windows; it is hosted-only and
+  reports `E0306` in freestanding builds.
 - `Map[K, V]` supports owned `String` keys: keys hash and compare by
   bytes, insertion/replacement/removal/clear/free destroy owned keys and
   values, and the fallible `findref`/aborting `getref` lookups borrow the
