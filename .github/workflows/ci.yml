@@ -369,7 +369,7 @@ jobs:
           release: false
           update: false
           cache: true
-          install: mingw-w64-x86_64-gcc make tar gzip coreutils gawk grep sed findutils bash
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils make tar gzip coreutils gawk grep sed findutils bash
 
       - name: Build unified Zov toolchain
         shell: msys2 {0}
@@ -394,6 +394,17 @@ jobs:
             -DistDir (Join-Path $env:GITHUB_WORKSPACE 'dist') `
             -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-install-check') `
             -CompilerPath $compiler
+
+      - name: Test native Windows PE/COFF target
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $mingw = Join-Path $env:MSYS2_LOCATION 'mingw64\bin'
+          .\tools\check-native-coff.ps1 `
+            -ZovcPath (Join-Path $env:GITHUB_WORKSPACE 'zovc.exe') `
+            -ObjdumpPath (Join-Path $mingw 'objdump.exe') `
+            -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-native-coff-check')
 
       - name: Upload Windows dist artifacts
         uses: actions/upload-artifact@v4

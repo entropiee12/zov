@@ -1,6 +1,6 @@
 # Experimental native backend architecture
 
-Tracking: ENT-35 (architecture), ENT-36 (IR), ENT-37 (x86-64 code generation), ENT-38 (ELF objects and C relocations), ENT-39 (AArch64 and Mach-O).
+Tracking: ENT-35 (architecture), ENT-36 (IR), ENT-37 (x86-64 code generation), ENT-38 (ELF objects and C relocations), ENT-39 (AArch64 and Mach-O), ENT-42 (Windows x64 ABI and PE/COFF).
 
 ## Compiler pipeline
 
@@ -10,10 +10,11 @@ C99 emission remains the default and stays supported with embedded TinyCC and co
 
 ## First target and supported subset
 
-The initial target matrix covers hosted Linux x86-64 and AArch64 with ELF64,
-plus macOS x86-64 and ARM64 with Mach-O 64-bit objects. Let the system C
-driver provide startup objects and invoke the linker. Zov writes machine bytes
-and object records directly. The verified target details live in
+The target matrix covers hosted Linux x86-64 and AArch64 with ELF64, macOS
+x86-64 and ARM64 with Mach-O 64-bit objects, and Windows x86-64 with AMD64
+COFF objects and PE executables. Let the system C driver provide startup
+objects and invoke the linker. Zov writes machine bytes and object records
+directly. The verified target details live in
 [native-backend-targets.md](native-backend-targets.md).
 
 The hosted scalar subset supports functions with up to six `i32` parameters and an `i32` return, parameter references, integer constants, signed addition, subtraction, and multiplication, `i32` locals with simple assignment, signed `<` and `==` comparisons, conditional branches and joins, direct calls, and fixed C calls with `i32` parameters and returns. Differential arithmetic fixtures keep every intermediate result in range; signed overflow is not qualified because native instructions wrap while C99 signed overflow is undefined. Compound assignment, loops, and general expression statements remain unsupported. The smoke and qualification programs exercise both branch outcomes and values live across calls. Reject unsupported forms explicitly. Before adding division, shifts, or conversions, specify their edge cases and operand evaluation order against frontend behavior and C99 lowering.
@@ -22,16 +23,23 @@ The hosted scalar subset supports functions with up to six `i32` parameters and 
 
 Use target layout queries for size and alignment. For the first subset, `i32` occupies four bytes with four-byte alignment. The target stores integers little-endian. Represent branch conditions as IR booleans without committing to a memory layout for booleans. Defer pointers, slices, tagged unions, aggregates, floating point, variadics, and interoperation with C types until their language representation and target ABI classification are specified.
 
-For x86-64, use the System V integer argument sequence RDI, RSI, RDX, RCX,
+For x86-64 System V, use the integer argument sequence RDI, RSI, RDX, RCX,
 R8, R9, with the low 32 bits conveying each `i32`; return in EAX. For
+Windows x64, use RCX, RDX, R8, and R9, then 8-byte stack slots; reserve the
+32-byte home area at every call and keep RSP 16-byte aligned. The first four
+arguments are passed in registers and the remaining two in stack slots in the
+currently supported subset. The callee reads stack parameters above the saved
+frame pointer. Return values use EAX. For
 AArch64, use W0–W5 for integer arguments and W0 for the return. Keep the stack
 16-byte aligned at calls and preserve the frame/link registers. Treat
 caller-saved registers as clobbered. Start with stack slots and a fixed
 scratch-register policy. Expand register allocation after proving call
 correctness.
 
-Emit ELF64 ET_REL on Linux and Mach-O 64-bit MH_OBJECT on macOS, with an
-executable text section and local/global function symbols. Export `main` and
+Emit ELF64 ET_REL on Linux, Mach-O 64-bit MH_OBJECT on macOS, and AMD64 COFF
+objects for Windows. COFF uses one executable `.text` section, local/global
+function symbols, and `IMAGE_REL_AMD64_REL32` relocations for imported calls.
+Export `main` and
 use local symbols for internal functions. Resolve same-section branch and
 call displacements after layout and check ranges. Add format-specific call
 relocations for imported C functions. A later C FFI milestone will expand

@@ -87,6 +87,56 @@ static void emit_calls(const char *symbol)
     assert(bytes == NULL && layout == NULL && len == 0);
 }
 
+static void emit_windows_abi(void)
+{
+    const NirInstruction sum_instructions[] = {
+        {.opcode=NIR_ADD_I32, .args={0,1}, .arg_count=2},
+        {.opcode=NIR_ADD_I32, .args={6,2}, .arg_count=2},
+        {.opcode=NIR_ADD_I32, .args={7,3}, .arg_count=2},
+        {.opcode=NIR_ADD_I32, .args={8,4}, .arg_count=2},
+        {.opcode=NIR_ADD_I32, .args={9,5}, .arg_count=2},
+    };
+    const NirInstruction call_instructions[] = {
+        {.opcode=NIR_CONST_I32, .immediate=1},
+        {.opcode=NIR_CONST_I32, .immediate=2},
+        {.opcode=NIR_CONST_I32, .immediate=3},
+        {.opcode=NIR_CONST_I32, .immediate=4},
+        {.opcode=NIR_CONST_I32, .immediate=5},
+        {.opcode=NIR_CONST_I32, .immediate=27},
+        {.opcode=NIR_CALL, .callee=0, .args={0,1,2,3,4,5}, .arg_count=6},
+    };
+    const NirBlock blocks[] = {
+        {.instructions=sum_instructions, .instruction_count=5,
+         .end={.kind=NIR_RETURN, .value=10}},
+        {.instructions=call_instructions, .instruction_count=7,
+         .end={.kind=NIR_RETURN, .value=6}},
+    };
+    const NirFunction functions[] = {
+        {.parameter_count=6, .blocks=&blocks[0], .block_count=1,
+         .name="windows_sum_six", .exported=true},
+        {.blocks=&blocks[1], .block_count=1,
+         .name="windows_call_six", .exported=true},
+    };
+    const NirProgram program = {functions, 2};
+    uint8_t *bytes;
+    size_t length;
+    NirX86Function *layout;
+    NirX86Relocation *relocations;
+    size_t relocation_count;
+    assert(nir_x86_emit_program_for_abi(
+        &program, NIR_X86_ABI_WINDOWS, &bytes, &length, &layout,
+        &relocations, &relocation_count, NULL));
+    assert(relocation_count == 0);
+    for (size_t i = 0; i < program.function_count; ++i) {
+        printf(".globl %s\n%s:\n", functions[i].name, functions[i].name);
+        for (size_t j = 0; j < layout[i].length; ++j)
+            printf(".byte %u\n", (unsigned)bytes[layout[i].offset + j]);
+    }
+    free(relocations);
+    free(layout);
+    free(bytes);
+}
+
 int main(int argc, char **argv)
 {
     check_synthetic_type();
@@ -121,6 +171,10 @@ int main(int argc, char **argv)
     };
     if (argc == 3 && strcmp(argv[1], "calls") == 0) {
         emit_calls(argv[2]);
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "windows") == 0) {
+        emit_windows_abi();
         return 0;
     }
     if (argc > 1) {
