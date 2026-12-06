@@ -17,6 +17,10 @@ export fn main() i32 = {
         io::println(all[i].view());
         i += 1usize;
     };
+    let mut numbers: [2]i32 = [1, 2];
+    let mut selected: []i32 = numbers[0..2];
+    selected[0] = 3;
+    io::println(selected[0]);
     mem::drop(arr);
     return 0;
 };
