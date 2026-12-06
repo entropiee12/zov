@@ -69,7 +69,12 @@ case $action in
             "$staging/include/runtime" "$staging/lib/zov/tinycc" "$tcc_dep"
         licenses=$staging/share/licenses/zov
         mkdir -p "$licenses/LICENSES"
-        for license in LICENSE_GPLv3 LICENSE_BSD-2 LICENSING.md docs/licensing.md; do
+        # Read canonical files directly: Git may check out symlinks as plain
+        # target-path text on hosts where core.symlinks is disabled.
+        copy_file 644 LICENSES/GPL-3.0-only.txt "$licenses/LICENSE_GPLv3"
+        copy_file 644 LICENSES/BSD-2-Clause.txt "$licenses/LICENSE_BSD-2"
+        copy_file 644 LICENSES/CC-BY-4.0.txt "$licenses/LICENSE_CC-BY-4.0"
+        for license in LICENSING.md docs/licensing.md; do
             copy_file 644 "$license" "$licenses/${license##*/}"
         done
         for license in LICENSES/*.txt LICENSES/README.md; do

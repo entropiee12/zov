@@ -35,10 +35,33 @@ foreach ($file in @(
     (Join-Path $prefix 'lib\std\io.zov'),
     (Join-Path $prefix 'include\runtime\zov_rt.h'),
     (Join-Path $prefix 'share\licenses\zov\LICENSE_GPLv3'),
-    (Join-Path $prefix 'share\licenses\zov\LICENSE_BSD-2')
+    (Join-Path $prefix 'share\licenses\zov\LICENSE_BSD-2'),
+    (Join-Path $prefix 'share\licenses\zov\LICENSE_CC-BY-4.0')
 )) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
         throw "Installed release is missing: $file"
+    }
+}
+
+$licenseFiles = @(
+    @{
+        Installed = Join-Path $prefix 'share\licenses\zov\LICENSE_GPLv3'
+        Canonical = Join-Path $PSScriptRoot '..\LICENSES\GPL-3.0-only.txt'
+    },
+    @{
+        Installed = Join-Path $prefix 'share\licenses\zov\LICENSE_BSD-2'
+        Canonical = Join-Path $PSScriptRoot '..\LICENSES\BSD-2-Clause.txt'
+    },
+    @{
+        Installed = Join-Path $prefix 'share\licenses\zov\LICENSE_CC-BY-4.0'
+        Canonical = Join-Path $PSScriptRoot '..\LICENSES\CC-BY-4.0.txt'
+    }
+)
+foreach ($license in $licenseFiles) {
+    $installedHash = (Get-FileHash -LiteralPath $license.Installed -Algorithm SHA256).Hash
+    $canonicalHash = (Get-FileHash -LiteralPath $license.Canonical -Algorithm SHA256).Hash
+    if ($installedHash -ne $canonicalHash) {
+        throw "Installed license does not match canonical text: $($license.Installed)"
     }
 }
 
