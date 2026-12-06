@@ -175,7 +175,8 @@ prefixes: OWN = ownership/borrow checking.
   55, 56, 80, 81, 84, 90, 109`). Nested calls preserve the source borrow
   from `getref` results (`tests/neg/108-109`).
 - **OWN-06 — mutation through a shared view is rejected** (`E0508`;
-  `tests/neg/10, 19, 66, 67`).
+  `tests/neg/10, 19, 66, 67, 122`). A write through a mutable slice binding
+  also checks overlapping borrows of the slice's tracked backing owner.
 - **OWN-07 — aliasing.** Passing one place as two arguments in a way that
   would alias (`E0514`; `tests/neg/09`), reborrowing through a conflicting
   path (`E0505`; `tests/neg/30, 32, 98-99`), returning a mutable reference
