@@ -231,6 +231,10 @@ checker enforces):
   mutability, and ownership requirements.
 - There are no destructor traits and no scope-exit cleanup; `defer` only
   delays a call the program wrote.
+- No concurrency or thread-safety rules are enforced. In particular, Zov
+  references and mutable references are not proven safe across threads or
+  callbacks that execute concurrently; callers must synchronize shared state
+  when using thread APIs through C FFI.
 
 ## 8. Representation and ABI
 
