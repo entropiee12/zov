@@ -1,0 +1,81 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+set -eu
+
+copy_file()
+{
+    mode=$1
+    source=$2
+    destination=$3
+    cp "$source" "$destination"
+    chmod "$mode" "$destination"
+}
+
+install_tree()
+{
+    bin=$1
+    std=$2
+    runtime=$3
+    tcc_runtime=$4
+    tcc_dep=$5
+
+    mkdir -p "$bin" "$std" "$runtime"
+    copy_file 755 "zov$exeext" "$bin/zov$exeext"
+    if [ -n "$exeext" ]; then
+        copy_file 755 "zov$exeext" "$bin/zovc$exeext"
+    else
+        ln -sf zov "$bin/zovc"
+    fi
+    # Upgrade compatibility for the legacy alias. readlink is a host utility.
+    if [ -L "$bin/sklad" ] && [ "$(readlink "$bin/sklad")" = zov ]; then
+        rm "$bin/sklad"
+    fi
+    cp -R lib/std/. "$std/"
+    cp -R runtime/. "$runtime/"
+
+    if [ -n "$tcc_dep" ]; then
+        mkdir -p "$tcc_runtime/include"
+        copy_file 644 vendor/tinycc/libtcc1.a "$tcc_runtime/libtcc1.a"
+        for header in vendor/tinycc/include/*.h vendor/tinycc/tcclib.h; do
+            copy_file 644 "$header" "$tcc_runtime/include/${header##*/}"
+        done
+    fi
+}
+
+action=$1
+exeext=$2
+shift 2
+case $action in
+    install)
+        install_tree "$@"
+        printf '%s\n' "Zov installed to $1"
+        ;;
+    dist)
+        dist=$1
+        target=$2
+        tcc_dep=$3
+        staging=$dist/staging
+        mkdir -p "$staging"
+        trap 'rm -rf "$staging"' 0
+        install_tree "$staging/bin" "$staging/lib/std" \
+            "$staging/include/runtime" "$staging/lib/zov/tinycc" "$tcc_dep"
+        licenses=$staging/share/licenses/zov
+        mkdir -p "$licenses/LICENSES"
+        for license in LICENSE_GPLv3 LICENSE_BSD-2 LICENSING.md docs/licensing.md; do
+            copy_file 644 "$license" "$licenses/${license##*/}"
+        done
+        for license in LICENSES/*.txt LICENSES/README.md; do
+            copy_file 644 "$license" "$licenses/LICENSES/${license##*/}"
+        done
+        if [ -n "$tcc_dep" ]; then
+            mkdir -p "$licenses/tinycc"
+            for license in COPYING RELICENSING; do
+                copy_file 644 "vendor/tinycc/$license" "$licenses/tinycc/$license"
+            done
+        fi
+        # pax is absent from some supported hosts. Keep their common tar/gzip interface.
+        tar -czf "$dist/zov-$target.tar.gz" -C "$staging" .
+        printf '%s\n' "Created $dist/zov-$target.tar.gz"
+        ;;
+    *) exit 2 ;;
+esac

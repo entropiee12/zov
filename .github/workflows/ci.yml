@@ -242,6 +242,21 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  test-posix-make:
+    name: Build (BSD make, system C compiler)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install BSD make
+        run: sudo apt-get install -y bmake
+      - name: Build, test the frontend API, and package
+        shell: sh
+        run: |
+          bmake USE_LIBTCC=0 all
+          bmake USE_LIBTCC=0 test-frontend-api
+          bmake USE_LIBTCC=0 dist
+          sh tools/check-release-install.sh linux-x86_64 dist "$RUNNER_TEMP/zov-bmake-install"
+
   test-macos:
     name: Test (macOS)
     runs-on: macos-latest
@@ -447,20 +462,12 @@ jobs:
           # host FUSE helper that the runner does not guarantee).
           sync: scp
           prepare: |
-            pkg install -y bash git gmake coreutils curl
+            pkg install -y bash git gmake curl
           run: |
             set -e
-            # The Makefile is GNU-make-only; the guest's base `make` is
-            # bmake, which cannot parse it, and FreeBSD's default PATH
-            # searches /usr/bin before /usr/local/bin.  Symlink gmake into
-            # /usr/local/bin and put that ahead of the base directories so
-            # the build, `make dist`, and the test suite's internal make
-            # calls all resolve to GNU make.
-            ln -sf /usr/local/bin/gmake /usr/local/bin/make
-            export PATH="/usr/local/bin:$PATH"
-            gmake CC=cc
-            bash tests/run.sh
-            gmake dist TARGET=freebsd-x86_64
+            make CC=cc TCC_MAKE=gmake
+            make test TCC_MAKE=gmake
+            make dist TARGET=freebsd-x86_64 TCC_MAKE=gmake
             sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-check
 
       - name: Upload FreeBSD dist artifacts
