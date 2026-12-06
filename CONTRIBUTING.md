@@ -26,3 +26,6 @@ compatibility, verification and assistance. Link any dependency review, RFC or
 maintainer approval required by [CES](CES.md#review-and-approval).
 
 Report vulnerabilities privately using the [security policy](SECURITY.md).
+## GitHub releases
+
+Format contributor thanks as a simple list of GitHub usernames, for example: `Thanks to @entropiee1, @entropiee2, and @entropiee3.` Do not describe what each contributor did in the thanks list.
