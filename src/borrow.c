@@ -486,8 +486,12 @@ static void check_ref_place_read(Borrow *b, Expr *e, const char *ref)
 /* Owned values with borrowed elements (str, slices, Vec[str], fields). */
 static int type_contains_view(Borrow *b, Type *t, int depth)
 {
-    if (!t || depth > 8)
+    if (!t)
         return 0;
+    /* A depth limit is uncertainty, not proof that the type has no views.
+     * Fail closed so deeply nested references cannot bypass loan tracking. */
+    if (depth > 8)
+        return 1;
     switch (t->kind) {
     case TY_STR:
     case TY_REF:
