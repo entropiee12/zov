@@ -97,3 +97,4 @@
 94_missing_semicolon_line.zov|3|14|E0201|expected ';' after let
 95_missing_semicolon_expr.zov|6|13|E0201|expected ';' after expression
 96_defer_free_conflict.zov|6|5|E0515|a deferred cleanup already frees it
+97_call_return_view_multiple_fields.zov|11|11|E0508|cannot mutate 'pair': shared borrow is active

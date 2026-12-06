@@ -1059,37 +1059,50 @@ static Expr *peel_try_unwrap(Expr *e)
     return e;
 }
 
-static void push_call_root(CallRootList *roots, const char *root,
-                           int exclusive)
-{
-    if (!root)
-        return;
-    for (size_t i = 0; i < roots->len; i++)
-        if (roots->items[i].root == root) {
-            if (exclusive)
-                roots->items[i].exclusive = 1;
-            return;
-        }
-    CallRoot cr;
-    cr.root = root;
-    cr.place = NULL;
-    cr.exclusive = exclusive;
-    da_push(roots, cr);
-}
-
-/* A root obtained from a field place keeps that place so later disjoint
- * field accesses are not blocked by the returned view. */
 static void push_place_root(CallRootList *roots, const char *root,
                             const char *place, int exclusive)
 {
-    push_call_root(roots, root, exclusive);
-    if (!root || !place)
+    if (!root)
         return;
-    for (size_t i = 0; i < roots->len; i++)
-        if (roots->items[i].root == root && !roots->items[i].place) {
-            roots->items[i].place = place;
+    for (size_t i = 0; i < roots->len; i++) {
+        CallRoot *existing = &roots->items[i];
+        if (existing->root != root)
+            continue;
+        if (!place || !existing->place) {
+            int merged_exclusive = existing->exclusive || exclusive;
+            if (!place && existing->place) {
+                /* A whole-root loan subsumes every field loan for this
+                 * root. */
+                for (size_t j = 0; j < roots->len;) {
+                    CallRoot *same_root = &roots->items[j];
+                    if (same_root->root != root) {
+                        j++;
+                        continue;
+                    }
+                    merged_exclusive |= same_root->exclusive;
+                    roots->items[j] = roots->items[roots->len - 1];
+                    roots->len--;
+                }
+                CallRoot whole = {root, NULL, merged_exclusive};
+                da_push(roots, whole);
+                return;
+            }
+            existing->exclusive = merged_exclusive;
             return;
         }
+        if (existing->place == place) {
+            existing->exclusive |= exclusive;
+            return;
+        }
+    }
+    CallRoot cr = {root, place, exclusive};
+    da_push(roots, cr);
+}
+
+static void push_call_root(CallRootList *roots, const char *root,
+                           int exclusive)
+{
+    push_place_root(roots, root, NULL, exclusive);
 }
 
 /* Find the callee declaration for call-site formal parameter types. */
