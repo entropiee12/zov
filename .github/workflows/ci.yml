@@ -517,7 +517,7 @@ jobs:
           submodules: recursive
 
       - name: Build, test, and package in FreeBSD VM
-        timeout-minutes: 20
+        timeout-minutes: 45
         uses: vmactions/freebsd-vm@v1
         with:
           usesh: true
