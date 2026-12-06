@@ -28,6 +28,7 @@ ZOV_STD_PATH=${ZOV_STD_PATH:-$ROOT/lib/std}
 export ZOV_STD_PATH
 ZOVC=$ZOV
 export ZOVC
+ZOV_VERSION=$("$ZOV" --version | sed 's/^[^ ]* //')
 PATH="$ROOT:$PATH"
 export PATH
 
@@ -1557,7 +1558,7 @@ run_zovc_offline() {
     mkdir -p "$offdir"
     run_limited "$TMP/init.out" "$TMP/init.err" "$ZOV" init -C "$offdir"
     if [ $? -eq 0 ] && [ -f "$offdir/zov.toml" ] && [ -f "$offdir/src/main.zov" ]; then
-        if grep -q 'edition = "2026"' "$offdir/zov.toml" && grep -q 'zovc = "0.10.0"' "$offdir/zov.toml"; then
+        if grep -q 'edition = "2026"' "$offdir/zov.toml" && grep -Fq "zovc = \"$ZOV_VERSION\"" "$offdir/zov.toml"; then
             pass "zovc init offline manifest"
         else
             fail "zovc init generated manifest missing expected metadata"
@@ -1695,20 +1696,22 @@ EOF
 
     # 6b. Future zovc version requirement fails
     future_app=$TMP/future_app
+    version_major=${ZOV_VERSION%%.*}
+    future_version=$((version_major + 1)).0.0
     rm -rf "$future_app"
     mkdir -p "$future_app/src"
-    cat >"$future_app/zov.toml" <<'EOF'
+    cat >"$future_app/zov.toml" <<EOF
 [package]
 name = "future_app"
 version = "0.1.0"
-zovc = "99.0.0"
+zovc = "$future_version"
 edition = "2026"
 EOF
     cat >"$future_app/src/main.zov" <<'EOF'
 fn main() void = {};
 EOF
     run_limited "$TMP/future.out" "$TMP/future.err" "$ZOV" build -C "$future_app"
-    if [ $? -ne 0 ] && grep -q "package requires zovc >= 99.0.0" "$TMP/future.err"; then
+    if [ $? -ne 0 ] && grep -Fq "package requires zovc >= $future_version" "$TMP/future.err"; then
         pass "zovc manifest compiler version check enforcement"
     else
         fail "zovc manifest compiler version check"
@@ -1759,7 +1762,7 @@ run_staged_install() {
     mkdir -p "$iso_dir"
     run_limited "$TMP/staged_zovc.out" "$TMP/staged_zovc.err" \
         sh -c 'cd "$1" && exec "$2" --version' sh "$iso_dir" "$staged_zovc"
-    if [ $? -eq 0 ] && grep -q "zovc 0.10.0" "$TMP/staged_zovc.out"; then
+    if [ $? -eq 0 ] && grep -Fq "zovc $ZOV_VERSION" "$TMP/staged_zovc.out"; then
         pass "staged zovc binary execution"
     else
         fail "staged zovc binary execution"
@@ -1768,7 +1771,7 @@ run_staged_install() {
 
     run_limited "$TMP/staged_zov.out" "$TMP/staged_zov.err" \
         sh -c 'unset ZOVC; cd "$1" && exec "$2" pkg version' sh "$iso_dir" "$staged_zov"
-    if [ $? -eq 0 ] && grep -q "zov 0.10.0" "$TMP/staged_zov.out"; then
+    if [ $? -eq 0 ] && grep -Fq "zov $ZOV_VERSION" "$TMP/staged_zov.out"; then
         pass "staged zov pkg execution"
     else
         fail "staged zov pkg execution"
@@ -1787,12 +1790,12 @@ run_pkg_integration() {
     git_repo=$TMP/git_fixture
     rm -rf "$git_repo"
     mkdir -p "$git_repo/src"
-    cat >"$git_repo/zov.toml" <<'EOF'
+    cat >"$git_repo/zov.toml" <<EOF
 [package]
 name = "gitdep"
 version = "1.0.0"
 edition = "2026"
-zovc = "0.9.0"
+zovc = "$ZOV_VERSION"
 EOF
     cat >"$git_repo/src/lib.zov" <<'EOF'
 export fn git_answer() i32 = {
@@ -1884,12 +1887,12 @@ EOF
     tar_pkg=$TMP/tar_fixture
     rm -rf "$tar_pkg"
     mkdir -p "$tar_pkg/src"
-    cat >"$tar_pkg/zov.toml" <<'EOF'
+    cat >"$tar_pkg/zov.toml" <<EOF
 [package]
 name = "tardep"
 version = "2.0.0"
 edition = "2026"
-zovc = "0.9.0"
+zovc = "$ZOV_VERSION"
 EOF
     cat >"$tar_pkg/src/lib.zov" <<'EOF'
 export fn tar_val() i32 = {

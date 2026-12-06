@@ -18,7 +18,8 @@ HEADERS = include/ast.h include/borrow.h include/cimport.h \
        include/native_debug.h include/native_elf.h include/native_ir.h \
        include/native_lower.h include/native_macho.h \
        include/native_x86.h include/parser.h include/pkg.h \
-       include/platform.h include/sema.h include/token.h
+       include/platform.h include/sema.h include/token.h \
+       include/zov_version.h
 STD = lib/std/arena.zov lib/std/env.zov lib/std/fs.zov lib/std/io.zov \
        lib/std/map.zov lib/std/math.zov lib/std/mem.zov lib/std/proc.zov \
        lib/std/str.zov lib/std/strsplit.zov lib/std/time.zov \
