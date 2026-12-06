@@ -129,9 +129,10 @@ type Holder = resource struct {
 };
 ```
 
-Moving a `Holder` transfers the owned label. Moving `h.label` out leaves
-`h` partially moved: `h.id` stays readable, `h` cannot be moved or
-dropped. `mem::drop(h)` frees the label exactly once.
+Moving a `Holder` transfers the owned label. Moving `h.label` out or freeing
+it directly leaves `h` partially consumed: `h.id` stays readable, but `h`
+cannot be moved or dropped. `mem::drop(h)` frees the label exactly once
+when the whole owner remains intact.
 
 A struct that contains a container but is itself not declared `resource`
 is still linear, because a `Vec`/`Map` field is linear.
