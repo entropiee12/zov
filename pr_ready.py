@@ -110,6 +110,18 @@ def check_local_paths():
     return not found
 
 
+def check_ces(name, filename, report, *arguments):
+    command = [sys.executable, str(ROOT / "tools" / filename), *arguments]
+    print("\n+", " ".join(command), flush=True)
+    result = subprocess.run(command, cwd=ROOT, stdout=sys.stdout, check=False)
+    if result.returncode == 0:
+        report(name, True)
+    elif result.returncode == 1:
+        report(name, None, "Findings reported in log")
+    else:
+        report(name, False, f"Checker error (exit {result.returncode})")
+
+
 def run_checks(options, report):
     make_args = ["make"] + (["USE_LIBTCC=0"] if options.use_system_cc else [])
     missing = [tool for tool in ("make", "cc", "bash", "git")
@@ -119,6 +131,9 @@ def run_checks(options, report):
 
     if (ROOT / ".git").exists():
         report("Git whitespace", run("git", "diff", "--check"))
+        base = ["--base", options.ces_base] if options.ces_base else []
+        check_ces("CES", "ces_check.py", report, *base)
+        check_ces("POSIX", "posix_check.py", report)
         for name, check in (("Hardcoded paths", check_local_paths),
                             ("Workspace hygiene", check_workspace_hygiene)):
             try:
@@ -188,7 +203,7 @@ def run_checks(options, report):
 VERSION_COMMANDS = (("zov", "--version"), ("zovc", "--version"),
                     ("zov", "pkg", "version"), ("zovc", "pkg", "version"))
 CHECKS = (
-    "Required tools", "Git whitespace", "Hardcoded paths", "Workspace hygiene",
+    "Required tools", "Git whitespace", "CES", "POSIX", "Hardcoded paths", "Workspace hygiene",
     "Build", "Test suite", "ASan / UBSan", "Package", "Archive contents",
     "Archive aliases", "Local installer", "Installed aliases",
     *(" ".join(command) for command in VERSION_COMMANDS),
@@ -197,6 +212,7 @@ CHECKS = (
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ces-base", help="compare committed changes against the merge base of this ref")
     parser.add_argument("--sanitize", action="store_true", help="also run tests under ASan/UBSan")
     parser.add_argument("--use-system-cc", action="store_true", help="build with USE_LIBTCC=0")
     parser.add_argument("--markdown", action="store_true",
@@ -222,6 +238,8 @@ def main():
     for name in (*CHECKS, *(name for name in results if name not in CHECKS)):
         passed, details = results.get(name, (None, "Not reached"))
         status = {True: "Pass", False: "Fail", None: "Skipped"}[passed]
+        if passed is None and details == "Findings reported in log":
+            status = "Report only"
         print(f"| {name} | {status} | {details} |")
     return int(any(passed is False for passed, _ in results.values()))
 

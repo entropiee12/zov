@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render one PR comment from the three quality-tool logs."""
+"""Render one PR comment from the quality-tool logs."""
 
 import os
 from pathlib import Path
@@ -8,11 +8,17 @@ from pathlib import Path
 def main():
     directory = Path(os.environ["RUNNER_TEMP"])
     statuses = {"success": "Passed", "failure": "Failed", "skipped": "Skipped"}
-    tools = (("Uncrustify", "uncrustify"), ("zovfmt", "zovfmt"), ("Cppcheck", "cppcheck"))
+    tools = (("Uncrustify", "uncrustify"), ("zovfmt", "zovfmt"), ("Cppcheck", "cppcheck"),
+             ("CES", "ces"), ("POSIX", "posix"), ("ShellCheck", "shellcheck"))
+    report_only = {"ces", "posix", "shellcheck"}
     for label, name in tools:
         result = os.environ.get(f"{name.upper()}_RESULT", "")
-        print(f"**{label}** — {statuses.get(result, 'Skipped')}\n")
-        if name != "cppcheck" and result != "failure":
+        status = statuses.get(result, "Skipped")
+        if name in report_only and result in {"success", "failure"}:
+            code = os.environ.get(f"{name.upper()}_STATUS")
+            status = {"0": "Passed", "1": "Findings (report only)"}.get(code, "Checker error")
+        print(f"**{label}** — {status}\n")
+        if name not in report_only | {"cppcheck"} and result != "failure":
             continue
         log = directory / f"{name}.log"
         if not log.is_file():
