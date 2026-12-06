@@ -49,6 +49,9 @@ relates to the production-ready release gate.
   (`io::println`, `Color::Red`).
 - `use <stdio.h> as c;` imports C headers as a namespaced FFI module; the
   header's declarations become `c::`-qualified calls.
+- Imported C calls are checked for arity and compatible types, but pointer
+  lifetime, retention, aliasing, and ownership remain the caller's
+  responsibility (see the ownership boundary contract in §7).
 - Only `export`-qualified declarations are visible to importers
   (`export fn`, `export type`).
 
@@ -218,6 +221,9 @@ checker enforces):
 
 - Individual container elements, pointer provenance, and reallocation are
   not tracked; raw pointers and element references are the unsafe subset.
+- C FFI calls that accept or return pointers are outside ownership and
+  lifetime checking; callers must uphold the C API's validity, retention,
+  mutability, and ownership requirements.
 - There are no destructor traits and no scope-exit cleanup; `defer` only
   delays a call the program wrote.
 
