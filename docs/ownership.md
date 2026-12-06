@@ -281,3 +281,8 @@ avoid giving two private helper types the same name.
   element references as unsafe.
 - No destructor traits, scope-exit cleanup, or `defer`-based resource
   drop exists. `defer` only delays a call the program wrote.
+- No concurrency model or thread-safety checks are implemented. The borrow
+  checker does not prove that references remain valid across threads or
+  synchronized foreign callbacks; pointer-bearing FFI is outside these checks.
+  Programs that create threads through C must provide their own synchronization
+  and ensure shared storage outlives every concurrent access.
