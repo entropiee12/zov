@@ -1,0 +1,13 @@
+use std::math as math;
+
+fn main() i32 = {
+    if (math::min(7, 3) == 3) {
+        if (math::min(4, 2) == 2) {
+            return 0;
+        } else {
+            return 1;
+        };
+    } else {
+        return 2;
+    };
+};
