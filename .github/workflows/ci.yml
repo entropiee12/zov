@@ -2,13 +2,18 @@ name: CI
 
 on:
   push:
-    branches: [ master, main ]
+    branches: [ master, main, stable ]
   pull_request:
-    branches: [ master, main ]
+    branches: [ master, main, stable ]
   schedule:
     # Run at midnight (00:00 UTC) every night
     - cron: '0 0 * * *'
   workflow_dispatch:
+    inputs:
+      pull_request_number:
+        description: Same-repository PR to report after a formatter commit
+        type: number
+        required: false
 
 permissions:
   contents: read
@@ -23,19 +28,20 @@ jobs:
       AUTO_FORMAT: ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         github.head_ref != github.event.repository.default_branch &&
-        github.head_ref != 'master' && github.head_ref != 'main' }}
+        github.head_ref != 'master' && github.head_ref != 'main' && github.head_ref != 'stable' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           ref: ${{ env.AUTO_FORMAT == 'true' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+          fetch-depth: 0
           submodules: recursive
 
       - name: Install build and analysis tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang uncrustify cppcheck python3
+          sudo apt-get install -y build-essential clang uncrustify cppcheck python3 shellcheck
 
       - name: Build unified Zov toolchain
         run: make
@@ -80,17 +86,72 @@ jobs:
         continue-on-error: true
         run: sh tools/check-c-quality.sh 2>&1 | tee "$RUNNER_TEMP/cppcheck.log"
 
+      - name: Test CES checker fixtures
+        run: python3 tools/test_ces_checks.py
+
+      - name: Report CES review findings
+        id: ces
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          CES_METADATA: ${{ github.event.pull_request.body }}
+        run: |
+          status=0
+          python3 tools/ces_check.py --base "${PR_BASE:-origin/$DEFAULT_BRANCH}" \
+            --metadata "$CES_METADATA" > "$RUNNER_TEMP/ces.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/ces.log"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          test "$status" -le 1
+
+      - name: Report POSIX findings
+        id: posix
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          status=0
+          python3 tools/posix_check.py > "$RUNNER_TEMP/posix.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/posix.log"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          test "$status" -le 1
+
+      - name: Report ShellCheck findings
+        id: shellcheck
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          status=0
+          set -- install.sh tests/run.sh tools/dist-source.sh tools/check-release-install.sh
+          for helper in tools/compiler-build.sh tools/compiler-package.sh tools/build-tinycc.sh; do
+            if [ -f "$helper" ]; then set -- "$@" "$helper"; fi
+          done
+          shellcheck --shell=sh "$@" > "$RUNNER_TEMP/shellcheck.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/shellcheck.log"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          test "$status" -le 1
+
       - name: Prepare PR quality report
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        if: ${{ !cancelled() &&
+          ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+           (github.event_name == 'workflow_dispatch' && inputs.pull_request_number > 0)) }}
         env:
           UNCRUSTIFY_RESULT: ${{ steps.uncrustify.outcome }}
           ZOVFMT_RESULT: ${{ steps.zovfmt.outcome }}
           CPPCHECK_RESULT: ${{ steps.cppcheck.outcome }}
           FORMAT_CHANGED: ${{ steps.patch.outputs.changed }}
+          CES_RESULT: ${{ steps.ces.outcome }}
+          CES_STATUS: ${{ steps.ces.outputs.status }}
+          POSIX_RESULT: ${{ steps.posix.outcome }}
+          POSIX_STATUS: ${{ steps.posix.outputs.status }}
+          SHELLCHECK_RESULT: ${{ steps.shellcheck.outcome }}
+          SHELLCHECK_STATUS: ${{ steps.shellcheck.outputs.status }}
         run: python3 tools/ci-quality-report.py > "$RUNNER_TEMP/quality-report.md"
 
       - name: Upload PR quality report
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        if: ${{ !cancelled() &&
+          ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+           (github.event_name == 'workflow_dispatch' && inputs.pull_request_number > 0)) }}
         uses: actions/upload-artifact@v4
         with:
           name: quality-report
@@ -112,10 +173,12 @@ jobs:
   comment-quality:
     name: Report quality results on PR
     needs: quality
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ !cancelled() &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'workflow_dispatch' && inputs.pull_request_number > 0)) }}
     runs-on: ubuntu-latest
     concurrency:
-      group: quality-comment-${{ github.event.pull_request.number }}
+      group: quality-comment-${{ github.event.pull_request.number || inputs.pull_request_number }}
       cancel-in-progress: false
     permissions:
       pull-requests: write
@@ -130,10 +193,15 @@ jobs:
           script: |
             const fs = require('node:fs');
             const path = require('node:path');
-            const target = {...context.repo, issue_number: context.payload.pull_request.number};
-            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: target.issue_number});
-            const sha = context.payload.pull_request.head.sha;
-            if (pr.state !== 'open' || pr.head.sha !== sha) return;
+            const eventPr = context.payload.pull_request;
+            const number = Number(eventPr?.number ?? context.payload.inputs?.pull_request_number);
+            if (!Number.isSafeInteger(number) || number < 1) return;
+            const target = {...context.repo, issue_number: number};
+            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});
+            const sha = eventPr?.head.sha ?? context.sha;
+            if (pr.state !== 'open' || pr.head.sha !== sha ||
+                pr.head.repo?.full_name !== process.env.GITHUB_REPOSITORY) return;
+            if (!eventPr && context.ref !== `refs/heads/${pr.head.ref}`) return;
 
             const marker = '<!-- zov-ci-quality -->';
             const report = fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'quality-report', 'quality-report.md'), 'utf8');
@@ -156,7 +224,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.head_ref != github.event.repository.default_branch &&
-      github.head_ref != 'master' && github.head_ref != 'main' &&
+      github.head_ref != 'master' && github.head_ref != 'main' && github.head_ref != 'stable' &&
       needs.quality.outputs.patch == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -177,6 +245,7 @@ jobs:
         env:
           HEAD_REF: ${{ github.head_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
         run: |
           remote_head=$(git ls-remote origin "refs/heads/$HEAD_REF" | cut -f1)
@@ -191,7 +260,7 @@ jobs:
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m 'Apply Uncrustify and zovfmt formatting'
           git push origin "HEAD:refs/heads/$HEAD_REF"
-          gh workflow run ci.yml --ref "$HEAD_REF"
+          gh workflow run ci.yml --ref "$HEAD_REF" -f "pull_request_number=$PR_NUMBER"
 
   test-linux:
     name: Test (Linux x86_64)
@@ -428,7 +497,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # The QEMU guest runs for master pushes, manual dispatch, and scheduled
+  # The QEMU guest runs for integration-branch pushes, manual dispatch, and scheduled
   # nightlies. The nightly release needs its archive. PRs skip the guest.
   test-freebsd:
     name: Test (FreeBSD x86_64)
@@ -440,7 +509,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/master')
+      (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -483,7 +552,7 @@ jobs:
     permissions:
       contents: write
     needs: [quality, test-linux, test-macos, test-linux-arm64, test-macos-x86_64, test-windows, test-freebsd]
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     concurrency:
       group: zov-nightly-release

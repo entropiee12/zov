@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "vendor": [
+    "vendor/*"
+  ],
+  "protected": [
+    "Makefile",
+    "tools/compiler*.sh",
+    "tools/compiler.mk",
+    "src/main.c",
+    "src/driver.c",
+    "src/codegen.c",
+    "include/driver.h",
+    ".github/workflows/*",
+    "CES.md",
+    "LICENSING.md"
+  ],
+  "dependencies": [
+    ".gitmodules",
+    "vendor/*",
+    "tools/pr-ready/zov.toml",
+    "tools/pr-ready/zov.lock"
+  ],
+  "implementation": [
+    "src/*",
+    "include/*",
+    "runtime/*",
+    "lib/std/*",
+    "tools/pkg/*"
+  ],
+  "licenses": [
+    {
+      "include": [
+        "src/*",
+        "include/*",
+        "tools/pkg/*"
+      ],
+      "spdx": "GPL-3.0-only"
+    },
+    {
+      "include": [
+        "runtime/*",
+        "lib/std/*"
+      ],
+      "spdx": "BSD-2-Clause"
+    }
+  ],
+  "posix_units": [
+    "src/cimport.c",
+    "src/diag.c",
+    "src/driver.c",
+    "src/main.c",
+    "src/modules.c",
+    "src/native_debug.c",
+    "src/native_elf.c",
+    "src/native_macho.c",
+    "src/pkg.c",
+    "src/platform.c"
+  ],
+  "make_files": [
+    "Makefile",
+    "tools/compiler.mk"
+  ],
+  "non_posix_shell": [],
+  "exceptions": []
+}
