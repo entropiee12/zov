@@ -493,8 +493,7 @@ fn fetch_dep(dep: &mut Dep, home: str, base_dir: str, offline: bool) bool = {
             };
         };
         if (dep.sha256.len > 0usize) {
-            let chk_cmd = str_concat(
-                "if command -v sha256sum >/dev/null 2>&1; then sha256sum; elif command -v sha256 >/dev/null 2>&1; then sha256 -q; else shasum -a 256; fi < \"",
+            let chk_cmd = str_concat("if command -v sha256sum >/dev/null 2>&1; then sha256sum; elif command -v sha256 >/dev/null 2>&1; then sha256 -q; else shasum -a 256; fi < \"",
                 str_concat(full_dl, "\""));
             let sum_out = str_trim(exec_capture(chk_cmd));
             let mut got_hash = sum_out;
