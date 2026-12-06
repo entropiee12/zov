@@ -83,9 +83,10 @@ int main(void)
     return sum_six(1, 2, 3, 4, 5, 27) != 42 || native_abs(-17) != 17;
 }
 '@ | Set-Content -Encoding ascii -Path $cPath
-& $CompilerPath $cPath $objectPath -o $cExePath
-if ($LASTEXITCODE -ne 0) {
-    throw "MinGW could not link the emitted COFF object (exit code $LASTEXITCODE)"
+$linkOutput = & $CompilerPath $cPath $objectPath -o $cExePath 2>&1 | Out-String
+$linkExitCode = $LASTEXITCODE
+if ($linkExitCode -ne 0) {
+    throw "MinGW could not link the emitted COFF object (exit code $linkExitCode): $linkOutput"
 }
 & $cExePath
 if ($LASTEXITCODE -ne 0) {
