@@ -52,12 +52,13 @@ app="$root/tests/native_qualification_app.zov"
 "$tmp/app-native-o0"
 "$tmp/app-native-o1"
 
-for name in local division; do
+for name in mutable-local division; do
     case "$name" in
-        local)
+        mutable-local)
             cat > "$tmp/unsupported.zov" <<'ZOV'
 export fn unsupported(value: i32) i32 = {
-    let copy = value;
+    let mut copy = value;
+    copy = copy + 1;
     return copy;
 };
 ZOV

@@ -5,7 +5,7 @@
 The native backend now passes differential checks for the hosted scalar subset
 on Linux x86-64. The suite compares the permanent C99 backend with native O0
 and O1 objects for signed `i32` addition, subtraction, and multiplication, `<` and `==`
-branches, direct calls, fixed C `abs` calls, and exported functions called
+branches, immutable local chains, direct calls, fixed C `abs` calls, and exported functions called
 through the host C ABI. The six-argument fixture exercises the maximum currently
 supported integer argument count. A small score-classification program also
 builds and runs through all three paths.
@@ -16,16 +16,18 @@ instructions wrap while C99 signed overflow is undefined, so this report makes
 no parity claim for overflowing inputs.
 
 The negative fixtures confirm that the C99 frontend accepts programs using
-local statements or division while native lowering rejects them before an
-object is written. This is deliberate for the current subset; it prevents
-unsupported code from silently generating incomplete machine code.
+mutable locals or division while native lowering rejects them before an object
+is written. Straight-line functions now support immutable i32 local chains.
+This boundary prevents unsupported code from silently generating incomplete
+machine code.
 
 This is a qualification of the implemented scalar subset, not evidence that the
 native backend can compile the standard library. For example,
 `tests/01_arith.zov` builds and exits with status 42 through C99, while native
-lowering rejects its local-variable block. Multiplication is covered in the
-scalar differential suite, but the whole fixture remains blocked by local
-declarations and mutation. Loops, mutable locals, aggregates, strings, pointers, and most
+lowering rejects its mutable local and conditional update. Immutable local
+chains and multiplication are covered in the scalar differential suite, but
+the whole fixture remains blocked by mutation and control-flow value merging.
+Loops, mutable locals, aggregates, strings, pointers, and most
 standard-library code remain outside the native subset. ENT-44 and ENT-45
 should stay gated until representative standard-library applications pass
 differential checks on every supported target.

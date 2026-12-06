@@ -5,10 +5,17 @@ typedef DA(NirBlock) BlockList;
 typedef DA(NirInstruction) InstructionList;
 
 typedef struct {
+    const char *name;
+    size_t value;
+} LocalBinding;
+
+typedef struct {
     const Program *program;
     const Decl *function;
     NirLowerError *error;
     BlockList blocks;
+    LocalBinding *locals;
+    size_t local_count;
 } Lower;
 
 static bool reject(Lower *lower, Span span, const char *message)
@@ -93,6 +100,11 @@ static bool expression(Lower *lower, InstructionList *instructions,
                         &ins.args[1]))
             return false;
     } else if (expr->kind == EX_IDENT) {
+        for (size_t i = lower->local_count; i > 0; --i)
+            if (zstr_eq(lower->locals[i - 1].name, expr->u.ident)) {
+                *value = lower->locals[i - 1].value;
+                return true;
+            }
         for (size_t i = 0; i < fn->u.fn.params.len; ++i)
             if (zstr_eq(fn->u.fn.params.items[i].name, expr->u.ident)) {
                 *value = i;
@@ -156,6 +168,65 @@ static bool body(Lower *lower, const Block *block, Span span, size_t *index)
     if (!block || block->stmts.len != 1)
         return reject(lower, span, "native blocks require one return or terminal conditional");
     return statement(lower, block->stmts.items[0], index);
+}
+
+/* Keep straight-line immutable locals in the same block so their values stay
+ * available in the existing block-local value numbering scheme. */
+static int linear_body(Lower *lower, const Block *source, Span span,
+                       size_t *index)
+{
+    if (!source || source->stmts.len < 2 ||
+        source->stmts.items[source->stmts.len - 1]->kind != ST_RETURN)
+        return 0;
+    size_t local_count = source->stmts.len - 1;
+    for (size_t i = 0; i < local_count; ++i) {
+        const Stmt *stmt = source->stmts.items[i];
+        if (stmt->kind != ST_LET || stmt->u.let.mut || !stmt->u.let.init ||
+            !is_i32(stmt->u.let.ty))
+            return 0;
+    }
+    const Stmt *ret = source->stmts.items[source->stmts.len - 1];
+    if (!ret->u.ret)
+        return 0;
+
+    NirBlock block = {0};
+    InstructionList instructions = {0};
+    LocalBinding *locals = calloc(local_count, sizeof(*locals));
+    if (!locals) {
+        reject(lower, span, "out of memory lowering native locals");
+        return -1;
+    }
+    size_t saved_local_count = lower->local_count;
+    LocalBinding *saved_locals = lower->locals;
+    lower->locals = locals;
+    lower->local_count = 0;
+    *index = lower->blocks.len;
+    da_push(&lower->blocks, block);
+
+    for (size_t i = 0; i < local_count; ++i) {
+        const Stmt *stmt = source->stmts.items[i];
+        size_t value;
+        if (!expression(lower, &instructions, stmt->u.let.init, NIR_I32, &value))
+            goto failure;
+        locals[lower->local_count++] = (LocalBinding){stmt->u.let.name, value};
+    }
+    block.end.kind = NIR_RETURN;
+    if (!expression(lower, &instructions, ret->u.ret, NIR_I32, &block.end.value))
+        goto failure;
+    block.instructions = instructions.items;
+    block.instruction_count = instructions.len;
+    lower->blocks.items[*index] = block;
+    lower->locals = saved_locals;
+    lower->local_count = saved_local_count;
+    free(locals);
+    return 1;
+
+failure:
+    free(instructions.items);
+    lower->locals = saved_locals;
+    lower->local_count = saved_local_count;
+    free(locals);
+    return -1;
 }
 
 static bool statement(Lower *lower, const Stmt *stmt, size_t *index)
@@ -242,7 +313,9 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
                 goto failure;
             }
         size_t entry;
-        if (!body(&lower, fn->u.fn.body, fn->span, &entry))
+        int linear = linear_body(&lower, fn->u.fn.body, fn->span, &entry);
+        if (linear < 0 || (linear == 0 && !body(&lower, fn->u.fn.body,
+                                               fn->span, &entry)))
             goto failure;
         size_t name_size = strlen(fn->u.fn.name) + 1;
         char *name = malloc(name_size);
