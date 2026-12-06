@@ -16,15 +16,8 @@ bool nir_x86_emit_relocatable(const NirProgram *program, size_t index,
                               NirX86Call **calls, size_t *call_count,
                               NirError *error);
 
-typedef struct {
-    size_t offset;
-    size_t length;
-} NirX86Function;
-
-typedef struct {
-    size_t offset; /* Offset of the rel32 field from the start of .text. */
-    const char *symbol;
-} NirX86Relocation;
+typedef NirNativeFunction NirX86Function;
+typedef NirNativeRelocation NirX86Relocation;
 
 /* Lay out all functions in IR order and resolve internal calls. The caller
  * owns both allocations. Function entries correspond to the IR's names and

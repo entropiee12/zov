@@ -2,15 +2,27 @@
 #define _POSIX_C_SOURCE 200809L
 #include "native_elf.h"
 
-#if defined(__linux__) && defined(__x86_64__) && !defined(__ILP32__)
+#if defined(__linux__) && !defined(__ILP32__) && \
+    (defined(__x86_64__) || defined(__aarch64__))
 #include "native_lower.h"
 #include "native_x86.h"
+#include "native_aarch64.h"
 #include "platform.h"
 
 #include <elf.h>
 #include <errno.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#if defined(__x86_64__)
+#define ZOV_ELF_MACHINE EM_X86_64
+#define ZOV_ELF_CALL_RELOC R_X86_64_PLT32
+#define ZOV_ELF_CALL_ADDEND (-4)
+#else
+#define ZOV_ELF_MACHINE EM_AARCH64
+#define ZOV_ELF_CALL_RELOC R_AARCH64_CALL26
+#define ZOV_ELF_CALL_ADDEND 0
+#endif
 
 enum {
     SEC_NULL, SEC_TEXT, SEC_RELA_TEXT, SEC_SYMBOLS, SEC_STRINGS,
@@ -19,8 +31,8 @@ enum {
 
 static bool write_object(FILE *stream, const NirProgram *program,
                          const uint8_t *text, size_t length,
-                         const NirX86Function *layout,
-                         const NirX86Relocation *relocations,
+                         const NirNativeFunction *layout,
+                         const NirNativeRelocation *relocations,
                          size_t relocation_count)
 {
     static const char names[] =
@@ -84,7 +96,7 @@ static bool write_object(FILE *stream, const NirProgram *program,
     /* Linux x86-64 uses little-endian ELF64 and the layouts in elf.h. */
     Elf64_Ehdr head = {
         .e_ident = {ELFMAG0, ELFMAG1, ELFMAG2, ELFMAG3, ELFCLASS64, ELFDATA2LSB, EV_CURRENT},
-        .e_type = ET_REL, .e_machine = EM_X86_64, .e_version = EV_CURRENT,
+        .e_type = ET_REL, .e_machine = ZOV_ELF_MACHINE, .e_version = EV_CURRENT,
         .e_ehsize = sizeof(head), .e_shentsize = sizeof(Elf64_Shdr),
         .e_shnum = SEC_COUNT, .e_shstrndx = SEC_NAMES,
     };
@@ -159,8 +171,8 @@ static bool write_object(FILE *stream, const NirProgram *program,
         }
         rela[r] = (Elf64_Rela){
             .r_offset = relocations[r].offset,
-            .r_info = ELF64_R_INFO(count + 1 + i, R_X86_64_PLT32),
-            .r_addend = -4,
+            .r_info = ELF64_R_INFO(count + 1 + i, ZOV_ELF_CALL_RELOC),
+            .r_addend = ZOV_ELF_CALL_ADDEND,
         };
     }
 
@@ -198,7 +210,11 @@ static bool link_object(const char *object, const char *output)
     const char *cc = zov_cc();
     pid_t child = fork();
     if (child == 0) {
+#if defined(__x86_64__)
         execlp(cc, cc, "-no-pie", "-o", output, object, (char *)NULL);
+#else
+        execlp(cc, cc, "-o", output, object, (char *)NULL);
+#endif
         perror(cc);
         _exit(127);
     }
@@ -234,13 +250,19 @@ int native_elf_compile(const Program *program, const char *output, bool object_o
     int rc = 1;
     uint8_t *bytes;
     size_t length;
-    NirX86Function *layout;
-    NirX86Relocation *relocations;
+    NirNativeFunction *layout;
+    NirNativeRelocation *relocations;
     size_t relocation_count;
     NirError emit_error;
+#if defined(__x86_64__)
     if (!nir_x86_emit_program_with_relocations(
             &ir, &bytes, &length, &layout, &relocations,
             &relocation_count, &emit_error)) {
+#else
+    if (!nir_aarch64_emit_program_with_relocations(
+            &ir, &bytes, &length, &layout, &relocations,
+            &relocation_count, &emit_error)) {
+#endif
         fprintf(stderr, "zovc: native backend: %s\n", emit_error.message);
         goto free_ir;
     }

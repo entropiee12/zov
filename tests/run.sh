@@ -2188,11 +2188,28 @@ if sh "$ROOT/tests/native_x86.sh" "$ROOT" "$TMP"; then
 else
     fail "native x86 scalar emission"
 fi
-if [ "$(uname -s):$(uname -m)" = Linux:x86_64 ]; then
+if cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 -I"$ROOT/include" \
+    "$ROOT/tests/native_aarch64.c" "$ROOT/src/native_ir.c" \
+    "$ROOT/src/native_aarch64.c" -o "$TMP/native-aarch64-test" \
+    >"$TMP/native-aarch64-build.out" 2>"$TMP/native-aarch64-build.err" &&
+    "$TMP/native-aarch64-test"; then
+    pass "native AArch64 instruction emission"
+else
+    fail "native AArch64 instruction emission"
+    show_file "$TMP/native-aarch64-build.err"
+fi
+if [ "$(uname -s)" = Linux ] && { [ "$(uname -m)" = x86_64 ] || [ "$(uname -m)" = aarch64 ]; }; then
     if sh "$ROOT/tests/native_elf.sh" "$ZOVC" "$TMP"; then
         pass "native ELF object and linker"
     else
         fail "native ELF object and linker"
+    fi
+fi
+if [ "$(uname -s)" = Darwin ]; then
+    if sh "$ROOT/tests/native_macho.sh" "$ZOVC" "$TMP"; then
+        pass "native Mach-O object and linker"
+    else
+        fail "native Mach-O object and linker"
     fi
 fi
 run_cleanup_provenance

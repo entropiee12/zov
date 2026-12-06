@@ -35,6 +35,20 @@ grep -E 'Type:.*REL' "$tmp/native-object.txt"
 grep -E '\.note\.GNU-stack' "$tmp/native-object.txt"
 grep -E 'FUNC +LOCAL .* left$' "$tmp/native-object.txt"
 grep -E 'FUNC +GLOBAL .* choose$' "$tmp/native-object.txt"
+case "$(uname -m)" in
+    x86_64)
+        grep -E 'Machine:.*Advanced Micro Devices X86-64' "$tmp/native-object.txt"
+        relocation='R_X86_64_PLT32 .* abs - 4'
+        ;;
+    aarch64)
+        grep -E 'Machine:.*AArch64' "$tmp/native-object.txt"
+        relocation='R_AARCH64_CALL26 .* abs'
+        ;;
+    *)
+        echo "error: unsupported native ELF test architecture '$(uname -m)'" >&2
+        exit 1
+        ;;
+esac
 cat > "$tmp/native-library-check.c" <<'C'
 extern int choose(int);
 int main(void)
@@ -65,7 +79,7 @@ ZOV
 "$zov" --backend=native --emit-obj "$tmp/native-ffi-library.zov" -o "$tmp/native ffi library.o"
 LC_ALL=C readelf -rWs "$tmp/native ffi library.o" > "$tmp/native-ffi-object.txt"
 grep -E '\.rela\.text' "$tmp/native-ffi-object.txt"
-grep -E 'R_X86_64_PLT32 .* abs - 4' "$tmp/native-ffi-object.txt"
+grep -E "$relocation" "$tmp/native-ffi-object.txt"
 grep -E 'FUNC +GLOBAL +DEFAULT +UND +abs$' "$tmp/native-ffi-object.txt"
 cat > "$tmp/native-ffi-library-check.c" <<'C'
 extern int magnitude(int);

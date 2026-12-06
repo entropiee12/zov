@@ -14,6 +14,7 @@
 #include "codegen.h"
 #include "platform.h"
 #include "native_elf.h"
+#include "native_macho.h"
 
 #ifndef _WIN32
 #include <sys/wait.h>
@@ -398,8 +399,8 @@ static void usage(const char *prog)
     fprintf(stderr,
             "usage: %s [options] file.zov\n"
             "options:\n"
-            "  --backend=native  experimental Linux x86-64 backend\n"
-            "  --emit-obj   write an ELF object with the native backend\n"
+            "  --backend=native  experimental Linux / macOS native backend\n"
+            "  --emit-obj   write an ELF or Mach-O object\n"
             "  --emit-c     print generated ISO C99 to stdout\n"
             "  --check      run the frontend only, exit 0/1 with "
             "diagnostics\n"
@@ -754,8 +755,8 @@ int main(int argc, char **argv)
         native_error = "--emit-obj requires --backend=native";
     else if (native && (emit_c || test_mode || check_only || freestanding))
         native_error = "--backend=native requires hosted single-file compilation";
-    else if (native && !native_elf_supported())
-        native_error = "--backend=native requires Linux x86-64";
+    else if (native && !native_elf_supported() && !native_macho_supported())
+        native_error = "--backend=native requires Linux x86-64/AArch64 or macOS x86-64/ARM64";
     if (native_error) {
         fprintf(stderr, "zovc: %s\n", native_error);
         free(cli_pkgs.items);
@@ -788,7 +789,9 @@ int main(int argc, char **argv)
         return 0;
     }
     if (native) {
-        int rc = native_elf_compile(&prog, out, object_only);
+        int rc = native_elf_supported()
+                     ? native_elf_compile(&prog, out, object_only)
+                     : native_macho_compile(&prog, out, object_only);
         free(src);
         pkg_free(&fake_pkg);
         free(cli_pkgs.items);

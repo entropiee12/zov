@@ -11,13 +11,14 @@ arithmetic when every intermediate result fits in i32. Calls through an
 imported C header are limited to fixed signatures whose parameters and return
 type are all C `int` / Zov `i32`.
 Other forms produce a diagnostic with the source span. The returned program
-has passed the verifier. The x86-64 emitter lays out the verified program's
-functions in IR order, resolves internal calls directly in the machine bytes,
-and returns external-call relocation requests for the ELF writer. The layout
-table keeps function offsets and sizes paired with the IR's names and
-visibility. The Linux x86-64 preview writes ELF objects with `.rela.text`
-`R_X86_64_PLT32` relocations for imported C calls, using the standard C ABI.
+has passed the verifier. The x86-64 and AArch64 emitters lay out functions in
+IR order, resolve internal calls, and return external-call relocation
+requests. Linux writes ELF64 objects; macOS writes 64-bit Mach-O objects.
+External C calls use the host C ABI and fixed signatures whose arguments and
+return are all `int` / `i32`. See [the verified target matrix](native-backend-targets.md).
+
 Use `zov --backend=native --emit-obj file.zov -o file.o` to write an object.
-Omitting `--emit-obj` links a non-PIE executable using the system C driver
-selected by `ZOV_CC`. Object-only builds can omit `main` and expose exported
-i32 functions to C.
+Omitting `--emit-obj` links an executable through the system C driver selected
+by `ZOV_CC`. Object-only builds can omit `main` and expose exported i32
+functions to C. C99 emission remains the default; unsupported targets and
+constructs produce a diagnostic before linking.
