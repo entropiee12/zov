@@ -1,0 +1,13 @@
+// MUST FAIL: returning an alias passed as an existing &mut binding locks it
+fn pass(r: &mut i32) &mut i32 = {
+    return r;
+};
+
+export fn main() i32 = {
+    let mut x = 1;
+    let mut r: &mut i32 = &mut x;
+    let mut q: &mut i32 = pass(r);
+    *r = 2;
+    *q = 3;
+    return 0;
+};

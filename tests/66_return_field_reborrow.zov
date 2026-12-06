@@ -1,0 +1,14 @@
+// Returning a field reborrow through a parameter must preserve the pointee.
+export type Pair = struct { a: i32, b: i32 };
+
+fn field(p: &mut Pair) &mut i32 = {
+    return &mut p.a;
+};
+
+export fn main() i32 = {
+    let mut p = Pair{ a = 1, b = 2 };
+    let a: &mut i32 = field(&mut p);
+    *a = 7;
+    if (p.a != 7) { return 1; };
+    return 0;
+};
