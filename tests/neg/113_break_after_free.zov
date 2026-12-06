@@ -1,0 +1,14 @@
+// MUST FAIL: a break after free leaves the owner released after the loop
+export fn main() i32 = {
+    let mut s = String::from("x");
+    let mut i = 0;
+    while (i < 2) {
+        if (i == 0) {
+            s.free();
+            break;
+        };
+        i += 1;
+    }
+    s.free();
+    return 0;
+};
