@@ -46,6 +46,21 @@ static bool is_c_namespace(const Program *program, const char *name)
     return false;
 }
 
+static const Decl *find_function_symbol(const Program *program,
+                                        const char *symbol)
+{
+    for (size_t i = 0; i < program->decls.len; ++i) {
+        const Decl *decl = program->decls.items[i];
+        if (decl->kind != DL_FN)
+            continue;
+        const char *registered = decl->regname ? decl->regname
+                                                : decl->u.fn.name;
+        if (zstr_eq(registered, symbol))
+            return decl;
+    }
+    return NULL;
+}
+
 /* Return a value only when every intermediate operation fits in i32. */
 static bool constant_i32(const Expr *expr, int32_t *value)
 {
@@ -144,23 +159,34 @@ static bool expression(Lower *lower, InstructionList *instructions,
         } else {
             if (callee->kind != EX_IDENT)
                 return reject(lower, expr->span, "unsupported native call");
-            size_t index = 0;
-            bool found = false;
-            for (size_t i = 0; i < lower->program->decls.len; ++i) {
-                const Decl *target = lower->program->decls.items[i];
-                if (target->kind != DL_FN)
-                    continue;
-                if (zstr_eq(target->u.fn.name, callee->u.ident)) {
-                    found = true;
-                    break;
-                }
-                ++index;
-            }
-            if (!found)
+            const Decl *target = find_function_symbol(lower->program,
+                                                       callee->u.ident);
+            if (!target)
                 return reject(lower, expr->span,
                               "native calls require a local or C function");
             ins.opcode = NIR_CALL;
-            ins.callee = index;
+            if (target->modname) {
+                if (target->u.fn.recv || target->u.fn.tparams.len ||
+                    !is_i32(target->u.fn.ret) ||
+                    target->u.fn.params.len != expr->u.call.args.len)
+                    return reject(lower, expr->span,
+                                  "native Zov module calls require a fixed i32 signature");
+                for (size_t i = 0; i < target->u.fn.params.len; ++i)
+                    if (!is_i32(target->u.fn.params.items[i].ty))
+                        return reject(lower, expr->span,
+                                      "native Zov module parameters must be i32");
+                ins.external_name = target->regname;
+            } else {
+                size_t index = 0;
+                for (size_t i = 0; i < lower->program->decls.len; ++i) {
+                    const Decl *prior = lower->program->decls.items[i];
+                    if (prior == target)
+                        break;
+                    if (prior->kind == DL_FN && !prior->modname)
+                        ++index;
+                }
+                ins.callee = index;
+            }
         }
         ins.arg_count = expr->u.call.args.len;
         for (size_t i = 0; i < ins.arg_count; ++i)
@@ -178,9 +204,44 @@ static bool statement(Lower *lower, const Stmt *stmt, size_t *index);
 
 static bool body(Lower *lower, const Block *block, Span span, size_t *index)
 {
-    if (!block || block->stmts.len != 1)
+    if (!block)
         return reject(lower, span, "native blocks require one return or terminal conditional");
-    return statement(lower, block->stmts.items[0], index);
+    if (block->stmts.len == 1)
+        return statement(lower, block->stmts.items[0], index);
+
+    /* Standard-library scalar helpers commonly spell a two-way return as
+     * `if (cond) { return a; }; return b;`. Lower that shape directly. */
+    if (block->stmts.len == 2) {
+        const Stmt *conditional = block->stmts.items[0];
+        const Stmt *fallback = block->stmts.items[1];
+        if (conditional->kind == ST_IF && !conditional->u.iff.else_stmt &&
+            conditional->u.iff.then_blk &&
+            conditional->u.iff.then_blk->stmts.len == 1 &&
+            conditional->u.iff.then_blk->stmts.items[0]->kind == ST_RETURN &&
+            fallback->kind == ST_RETURN) {
+            NirBlock branch = {0};
+            InstructionList instructions = {0};
+            *index = lower->blocks.len;
+            da_push(&lower->blocks, branch);
+            branch.end.kind = NIR_BRANCH;
+            branch.end.source = (NirSourceLocation){conditional->span.file,
+                conditional->span.line, conditional->span.col};
+            if (!expression(lower, &instructions, conditional->u.iff.cond,
+                            NIR_BOOL, &branch.end.value) ||
+                !body(lower, conditional->u.iff.then_blk, conditional->span,
+                      &branch.end.next.target) ||
+                !statement(lower, fallback, &branch.end.otherwise.target)) {
+                free(instructions.items);
+                return false;
+            }
+            branch.instructions = instructions.items;
+            branch.instruction_count = instructions.len;
+            lower->blocks.items[*index] = branch;
+            return true;
+        }
+    }
+    return reject(lower, span,
+                  "native blocks require one return, terminal conditional, or simple if/return");
 }
 
 /* Keep straight-line immutable locals in the same block so their values stay
@@ -562,61 +623,134 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
     if (program->freestanding)
         return reject(&lower, (Span){0}, "native lowering requires hosted mode");
 
-    for (size_t i = 0; i < program->decls.len; ++i) {
-        const Decl *fn = program->decls.items[i];
-        if (fn->kind == DL_USE && fn->u.use.is_c_header)
-            continue;
-        /* Semantic checking supplies this declaration even in scalar-only
-         * programs. A user-declared type still needs native lowering. */
-        if (fn->kind == DL_TYPE && !fn->span.file &&
-            zstr_eq(fn->u.type.name, "String"))
-            continue;
-        lower.function = fn;
-        lower.local_count = 0;
-        lower.frame_local_count = 0;
-        lower.next_mutable_slot = 0;
-        free(lower.locals);
-        lower.locals = NULL;
-        if (fn->kind != DL_FN || fn->modname || fn->u.fn.recv ||
-            fn->u.fn.tparams.len || !is_i32(fn->u.fn.ret) ||
-            fn->u.fn.params.len > NIR_MAX_ARGS) {
-            reject(&lower, fn->span, "native lowering requires local i32 functions");
-            goto failure;
-        }
-        for (size_t j = 0; j < fn->u.fn.params.len; ++j)
-            if (!is_i32(fn->u.fn.params.items[j].ty)) {
-                reject(&lower, fn->u.fn.params.items[j].span, "native parameters must be i32");
+    /* Keep local function indices stable. Zov module calls use object
+     * relocations against their mangled symbols, so selected module
+     * functions can follow the local functions in the NIR program. */
+    for (int module_pass = 0; module_pass < 2; ++module_pass) {
+        for (size_t i = 0; i < program->decls.len; ++i) {
+            const Decl *fn = program->decls.items[i];
+            if (fn->kind == DL_USE)
+                continue;
+            if (fn->kind != DL_FN) {
+                if (fn->modname)
+                    continue;
+                /* Semantic checking supplies this declaration even in
+                 * scalar-only programs. */
+                if (fn->kind == DL_TYPE && !fn->span.file &&
+                    zstr_eq(fn->u.type.name, "String"))
+                    continue;
+                reject(&lower, fn->span,
+                       "native lowering requires local i32 functions");
                 goto failure;
             }
-        size_t entry;
-        int mutable = mutable_body(&lower, fn->u.fn.body, &entry);
-        int linear = 0;
-        if (mutable == 0)
-            linear = linear_body(&lower, fn->u.fn.body, fn->span, &entry);
-        if (mutable < 0 || linear < 0 ||
-            (mutable == 0 && linear == 0 &&
-             !body(&lower, fn->u.fn.body, fn->span, &entry)))
-            goto failure;
-        size_t name_size = strlen(fn->u.fn.name) + 1;
-        char *name = malloc(name_size);
-        if (!name) {
-            reject(&lower, fn->span, "out of memory copying native function name");
-            goto failure;
+            if ((fn->modname != NULL) != (module_pass != 0))
+                continue;
+
+            lower.function = fn;
+            lower.local_count = 0;
+            lower.frame_local_count = 0;
+            lower.next_mutable_slot = 0;
+            free(lower.locals);
+            lower.locals = NULL;
+            if (fn->u.fn.recv || fn->u.fn.tparams.len ||
+                !is_i32(fn->u.fn.ret) ||
+                fn->u.fn.params.len > NIR_MAX_ARGS) {
+                if (module_pass)
+                    continue;
+                reject(&lower, fn->span,
+                       "native lowering requires local i32 functions");
+                goto failure;
+            }
+            int signature_supported = 1;
+            for (size_t j = 0; j < fn->u.fn.params.len; ++j)
+                if (!is_i32(fn->u.fn.params.items[j].ty)) {
+                    signature_supported = 0;
+                    if (!module_pass)
+                        reject(&lower, fn->u.fn.params.items[j].span,
+                               "native parameters must be i32");
+                    break;
+                }
+            if (!signature_supported) {
+                if (module_pass)
+                    continue;
+                goto failure;
+            }
+
+            size_t entry;
+            int mutable = mutable_body(&lower, fn->u.fn.body, &entry);
+            int linear = 0;
+            if (mutable == 0)
+                linear = linear_body(&lower, fn->u.fn.body, fn->span,
+                                     &entry);
+            bool lowered = mutable >= 0 && linear >= 0 &&
+                (mutable != 0 || linear != 0 ||
+                 body(&lower, fn->u.fn.body, fn->span, &entry));
+            if (!lowered) {
+                if (!module_pass)
+                    goto failure;
+                free(lower.locals);
+                lower.locals = NULL;
+                free_blocks(lower.blocks.items, lower.blocks.len);
+                lower.blocks = (BlockList){0};
+                if (error)
+                    *error = (NirLowerError){0};
+                continue;
+            }
+
+            const char *symbol = fn->modname ? fn->regname : fn->u.fn.name;
+            size_t name_size = strlen(symbol) + 1;
+            char *name = malloc(name_size);
+            if (!name) {
+                reject(&lower, fn->span,
+                       "out of memory copying native function name");
+                goto failure;
+            }
+            memcpy(name, symbol, name_size);
+            NirFunction function = {
+                .parameter_count = fn->u.fn.params.len,
+                .local_count = lower.frame_local_count,
+                .blocks = lower.blocks.items,
+                .block_count = lower.blocks.len,
+                .name = name,
+                .exported = fn->exported != 0,
+                .source = {fn->span.file, fn->span.line, fn->span.col},
+            };
+            da_push(&functions, function);
+            lower.blocks = (BlockList){0};
+            free(lower.locals);
+            lower.locals = NULL;
         }
-        memcpy(name, fn->u.fn.name, name_size);
-        NirFunction function = {
-            .parameter_count = fn->u.fn.params.len,
-            .local_count = lower.frame_local_count,
-            .blocks = lower.blocks.items,
-            .block_count = lower.blocks.len,
-            .name = name,
-            .exported = fn->exported != 0,
-            .source = {fn->span.file, fn->span.line, fn->span.col},
-        };
-        da_push(&functions, function);
-        lower.blocks = (BlockList){0};
-        free(lower.locals);
-        lower.locals = NULL;
+    }
+
+    /* A referenced module function that could not be lowered must fail
+     * before object generation, instead of surfacing as a linker error. */
+    for (size_t f = 0; f < functions.len; ++f) {
+        const NirFunction *function = &functions.items[f];
+        for (size_t b = 0; b < function->block_count; ++b) {
+            const NirBlock *block = &function->blocks[b];
+            for (size_t i = 0; i < block->instruction_count; ++i) {
+                const NirInstruction *ins = &block->instructions[i];
+                if (ins->opcode != NIR_CALL || !ins->external_name)
+                    continue;
+                const Decl *target = find_function_symbol(
+                    program, ins->external_name);
+                if (!target || !target->modname)
+                    continue;
+                bool emitted = false;
+                for (size_t j = 0; j < functions.len; ++j)
+                    if (zstr_eq(functions.items[j].name,
+                                ins->external_name))
+                        emitted = true;
+                if (!emitted) {
+                    Span span = {.file = ins->source.file,
+                                 .line = ins->source.line,
+                                 .col = ins->source.column};
+                    reject(&lower, span,
+                           "native Zov module call targets a function outside the supported subset");
+                    goto failure;
+                }
+            }
+        }
     }
     *out = (NirProgram){functions.items, functions.len};
     NirError ir_error;
