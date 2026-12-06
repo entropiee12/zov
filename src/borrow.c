@@ -324,6 +324,59 @@ static int ty_is_move(Borrow *b, Type *t, int depth)
     }
 }
 
+/* mem::drop accepts any value with emitted destruction, including fixed
+ * arrays whose elements own resources. Keep this query in sync with the
+ * code generator so the borrow checker also consumes the dropped place. */
+static int type_needs_drop(Borrow *b, Type *t, int depth)
+{
+    if (!t || depth > 16)
+        return 0;
+    switch (t->kind) {
+    case TY_STRUCT: {
+        if (t->name && zstr_eq(t->name, "String"))
+            return 1;
+        if (t->name) {
+            char method[512];
+            int n = snprintf(method, sizeof(method), "%s__free", t->name);
+            if (n > 0 && (size_t)n < sizeof(method))
+                for (size_t i = 0; i < b->prog->decls.len; i++) {
+                    Decl *d = b->prog->decls.items[i];
+                    if (d->kind != DL_FN || !d->u.fn.name
+                        || !zstr_eq(d->u.fn.name, method)
+                        || d->u.fn.params.len != 1 || !d->u.fn.ret
+                        || d->u.fn.ret->kind != TY_VOID)
+                        continue;
+                    Type *param = d->u.fn.params.items[0].ty;
+                    if (param && param->kind == TY_STRUCT
+                        && type_eq(param, t))
+                        return 1;
+                }
+        }
+        for (size_t i = 0; i < b->prog->decls.len; i++) {
+            Decl *d = b->prog->decls.items[i];
+            if (d->kind != DL_TYPE || d->u.type.alias_ty
+                || d->u.type.name != t->name)
+                continue;
+            for (size_t j = 0; j < d->u.type.fields.len; j++)
+                if (type_needs_drop(b, d->u.type.fields.items[j].ty,
+                                    depth + 1))
+                    return 1;
+            return 0;
+        }
+        return 0;
+    }
+    case TY_UNION:
+        for (size_t i = 0; i < t->members.len; i++)
+            if (type_needs_drop(b, t->members.items[i], depth + 1))
+                return 1;
+        return 0;
+    case TY_ARRAY:
+        return type_needs_drop(b, t->base, depth + 1);
+    default:
+        return 0;
+    }
+}
+
 static int is_ref_binding(Borrow *b, const char *name)
 {
     BVar *v = var_find(b, name);
@@ -1033,7 +1086,7 @@ static void bx_call(Borrow *b, Expr *e)
         if (!arg)
             return;
         Type *at = arg->type;
-        if (at && ty_is_move(b, at, 0)
+        if (at && (ty_is_move(b, at, 0) || type_needs_drop(b, at, 0))
             && (arg->kind == EX_IDENT || arg->kind == EX_FIELD)) {
             check_free_receiver(b, arg);
             return;
