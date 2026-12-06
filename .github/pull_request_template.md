@@ -1,3 +1,5 @@
+<!-- Follow CES.md. Link required dependency reviews, RFCs and maintainer decisions. -->
+
 ## Summary
 
 <!-- What changed and why? Link the relevant Linear or GitHub issue, if any. -->
