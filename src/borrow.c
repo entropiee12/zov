@@ -2223,6 +2223,37 @@ static void invalidate_loop_cleanup(Borrow *b)
         b->vars.items[i].cleanup_proven_origin = 0;
 }
 
+static int loop_consumes_place(BVar *before, BVar *after)
+{
+    if ((!before->moved && after->moved)
+        || (!before->freed && after->freed)
+        || (!before->maybe_moved && after->maybe_moved)
+        || (!before->maybe_freed && after->maybe_freed)
+        || (!before->maybe_fields && after->maybe_fields))
+        return 1;
+    for (size_t i = 0; i < after->nmoved_fields; i++) {
+        const char *field = after->moved_fields[i];
+        if (!field_moved(before, field) && !field_freed(before, field))
+            return 1;
+    }
+    for (size_t i = 0; i < after->nfreed_fields; i++) {
+        const char *field = after->freed_fields[i];
+        if (!field_freed(before, field) && !field_moved(before, field))
+            return 1;
+    }
+    return 0;
+}
+
+static void check_loop_reinitialization(Borrow *b, BVar *base,
+                                        size_t nvars, Span span)
+{
+    for (size_t i = 0; i < nvars && i < b->vars.len; i++)
+        if (loop_consumes_place(&base[i], &b->vars.items[i]))
+            bfatal(E0513, span,
+                   "'%s' is moved or freed inside loop body without "
+                   "reinitialization", base[i].name);
+}
+
 static int b_foreach(Borrow *b, Stmt *s)
 {
     tick(b);
@@ -2251,11 +2282,7 @@ static int b_foreach(Borrow *b, Stmt *s)
     b_block(b, s->u.foreach.body);
     b->cleanup_loop_base = saved_loop_base;
     keep_outer_loans(b, base, nvars);
-    for (size_t i = 0; i < nvars && i < b->vars.len; i++)
-        if (!base[i].moved && b->vars.items[i].moved)
-            bfatal(E0513, s->span,
-                   "'%s' moved inside loop body without reinitialization",
-                   base[i].name);
+    check_loop_reinitialization(b, base, nvars, s->span);
     b->vars.len = nvars;
     for (size_t i = 0; i < nvars; i++)
         b->vars.items[i] = base[i];
@@ -2283,11 +2310,7 @@ static int b_range(Borrow *b, Stmt *s)
     b_block(b, s->u.forr.body);
     b->cleanup_loop_base = saved_loop_base;
     keep_outer_loans(b, base, nvars);
-    for (size_t i = 0; i < nvars && i < b->vars.len; i++)
-        if (!base[i].moved && b->vars.items[i].moved)
-            bfatal(E0513, s->span,
-                   "'%s' moved inside loop body without reinitialization",
-                   base[i].name);
+    check_loop_reinitialization(b, base, nvars, s->span);
     b->vars.len = nvars;
     for (size_t i = 0; i < nvars; i++)
         b->vars.items[i] = base[i];
@@ -2430,13 +2453,9 @@ static int b_stmt(Borrow *b, Stmt *s)
         b_block(b, s->u.whilee.body);
         b->cleanup_loop_base = saved_loop_base;
         keep_outer_loans(b, base, nvars);
-        /* moving inside a loop without reinitialization poisons the
-         * next iteration */
-        for (size_t i = 0; i < nvars && i < b->vars.len; i++)
-            if (!base[i].moved && b->vars.items[i].moved)
-                bfatal(E0513, s->span,
-                       "'%s' moved inside loop body without "
-                       "reinitialization", base[i].name);
+        /* Consuming an outer value without restoring it poisons the next
+         * iteration, including explicit frees and partial field releases. */
+        check_loop_reinitialization(b, base, nvars, s->span);
         b->vars.len = nvars;
         for (size_t i = 0; i < nvars; i++)
             b->vars.items[i] = base[i];
@@ -2529,7 +2548,3 @@ void borrow_check(Program *prog)
         Decl *d = prog->decls.items[i];
         if (d->kind == DL_FN && d->u.fn.tparams.len == 0)
             borrow_fn(b, d);
-        if (d->kind == DL_TEST)
-            borrow_test(b, d);
-    }
-}
