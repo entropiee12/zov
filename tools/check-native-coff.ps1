@@ -83,10 +83,14 @@ int main(void)
     return sum_six(1, 2, 3, 4, 5, 27) != 42 || native_abs(-17) != 17;
 }
 '@ | Set-Content -Encoding ascii -Path $cPath
-$linkOutput = & $CompilerPath $cPath $objectPath -o $cExePath 2>&1 | Out-String
-$linkExitCode = $LASTEXITCODE
-if ($linkExitCode -ne 0) {
-    throw "MinGW could not link the emitted COFF object (exit code $linkExitCode): $linkOutput"
+$stdoutPath = Join-Path $WorkDir 'mingw-link.stdout.txt'
+$stderrPath = Join-Path $WorkDir 'mingw-link.stderr.txt'
+$linkProcess = Start-Process -FilePath $CompilerPath -ArgumentList @($cPath, $objectPath, '-o', $cExePath) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+$linkOutput = ''
+if (Test-Path $stdoutPath) { $linkOutput += Get-Content -Raw $stdoutPath }
+if (Test-Path $stderrPath) { $linkOutput += Get-Content -Raw $stderrPath }
+if ($linkProcess.ExitCode -ne 0) {
+    throw "MinGW could not link the emitted COFF object (exit code $($linkProcess.ExitCode)): $linkOutput"
 }
 & $cExePath
 if ($LASTEXITCODE -ne 0) {
