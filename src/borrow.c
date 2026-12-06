@@ -1666,8 +1666,8 @@ static const char *local_borrow_origin(Borrow *b, const char *root, int depth)
 }
 
 /* Return the binding whose storage is directly addressed by &place.  Unlike
- * resolve_root, this includes reference bindings: &r addresses the local
- * parameter slot, while &*r addresses the pointee and has no direct root. */
+* resolve_root, this includes reference bindings: &r addresses the local
+* parameter slot, while &*r addresses the pointee and has no direct root. */
 static const char *borrowed_binding_root(Borrow *b, Expr *e)
 {
     int projected = 0;
