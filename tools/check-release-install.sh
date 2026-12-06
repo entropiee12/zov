@@ -2,8 +2,8 @@
 # Verify one packaged target through the public installer and a clean install.
 set -eu
 
-if [ "$#" -ne 3 ]; then
-    echo "usage: $0 <target> <dist-dir> <work-dir>" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then
+    echo "usage: $0 <target> <dist-dir> <work-dir> [tinycc|system-cc]" >&2
     exit 1
 fi
 
@@ -48,10 +48,25 @@ test -f "$prefix/lib/std/io.zov"
 test -f "$prefix/include/runtime/zov_rt.h"
 test -f "$prefix/share/licenses/zov/LICENSE_GPLv3"
 test -f "$prefix/share/licenses/zov/LICENSE_BSD-2"
-case "$target" in
-    linux-*)
+backend=${4:-}
+if [ -z "$backend" ]; then
+    case "$target" in
+        linux-*) backend=tinycc ;;
+        *) backend=system-cc ;;
+    esac
+fi
+case "$backend" in
+    tinycc)
         test -f "$prefix/lib/zov/tinycc/libtcc1.a"
         test -f "$prefix/lib/zov/tinycc/include/stddef.h"
+        test -f "$prefix/share/licenses/zov/tinycc/COPYING"
+        ;;
+    system-cc)
+        test ! -e "$prefix/lib/zov/tinycc"
+        ;;
+    *)
+        echo "error: unsupported release backend '$backend'" >&2
+        exit 1
         ;;
 esac
 

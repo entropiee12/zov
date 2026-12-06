@@ -16,6 +16,7 @@ cd "$(dirname "$0")/.." || {
 }
 
 ROOT=$(pwd)
+ZOV_TEST_MAKE=${ZOV_TEST_MAKE:-make}
 case "${OS:-}" in
     Windows_NT)
         ZOV=$ROOT/zovc.exe
@@ -1719,7 +1720,7 @@ run_staged_install() {
     staged_prefix=$TMP/staged_root
     rm -rf "$staged_prefix"
     run_limited "$TMP/install.out" "$TMP/install.err" \
-        make install PREFIX="$staged_prefix"
+        "$ZOV_TEST_MAKE" install PREFIX="$staged_prefix"
     if [ $? -ne 0 ]; then
         fail "staged make install execution"
         show_file "$TMP/install.err"
@@ -1897,7 +1898,15 @@ export fn tar_val() i32 = {
 EOF
     tar_file=$TMP/tardep-2.0.0.tar.gz
     (cd "$tar_pkg" && tar -czf "$tar_file" .)
-    tar_sha=$(sha256sum "$tar_file" | cut -c 1-64)
+    if command -v sha256sum >/dev/null 2>&1; then
+        tar_sha=$(sha256sum < "$tar_file")
+        tar_sha=${tar_sha%% *}
+    elif command -v sha256 >/dev/null 2>&1; then
+        tar_sha=$(sha256 -q "$tar_file")
+    else
+        tar_sha=$(shasum -a 256 < "$tar_file")
+        tar_sha=${tar_sha%% *}
+    fi
 
     zov_tar_app=$TMP/zov_tar_app
     rm -rf "$zov_tar_app"
@@ -1989,7 +1998,7 @@ EOF
 
 run_packaging_and_installer() {
     # 1. Run make dist
-    run_limited "$TMP/dist.out" "$TMP/dist.err" make dist
+    run_limited "$TMP/dist.out" "$TMP/dist.err" "$ZOV_TEST_MAKE" dist
     if [ $? -ne 0 ]; then
         fail "make dist execution"
         show_file "$TMP/dist.err"
