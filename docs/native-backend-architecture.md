@@ -16,7 +16,7 @@ driver provide startup objects and invoke the linker. Zov writes machine bytes
 and object records directly. The verified target details live in
 [native-backend-targets.md](native-backend-targets.md).
 
-The first executable supports an exported `main` returning `i32`, internal functions with scalar `i32` parameters and returns, local scalar values, integer constants, addition, subtraction, signed comparisons, conditional branches, direct calls, and returns. Limit the first milestone to six integer arguments. The smoke program exercises an internal call and both outcomes of a branch. Reject unsupported forms explicitly, including use of overflow behavior that is still unspecified where it cannot be proven absent. Before widening arithmetic support, specify signed overflow, division edge cases, shifts, conversions, and operand evaluation order against frontend behavior and C99 lowering.
+The hosted scalar subset supports local functions with up to six `i32` parameters and an `i32` return, parameter references, integer constants, addition and subtraction, signed `<` and `==` comparisons, terminal `if`/`else` returns, direct calls, and fixed C calls with `i32` parameters and returns. It does not yet support local variables, mutation, loops, or general expression statements. The smoke and qualification programs exercise both branch outcomes and values live across calls. Reject unsupported forms explicitly. Before widening arithmetic support, specify signed overflow, division edge cases, shifts, conversions, and operand evaluation order against frontend behavior and C99 lowering.
 
 ## Layout and ABI
 
@@ -50,11 +50,11 @@ Audit baseline: [d57f654](https://github.com/entropiee12/zov/tree/d57f654a6855a4
 
 ## Implementation and acceptance checklist
 
-- [ ] ENT-36: Implement and document the typed IR and verifier for the first subset. Add fixtures for valid control flow and rejected invalid IR.
-- [ ] ENT-37: Lower the checked program through the experimental backend, emit a native object, and link it on Linux x86-64.
-- [ ] ENT-37: Run arithmetic, branch, and internal call fixtures through both backends and compare expected exit status. Include cases that take both branch directions and keep a value live across a call.
-- [ ] ENT-37: Inspect emitted objects with readelf and objdump. Verify ELF class, architecture, sections, symbol binding, entry symbol, and call displacements.
-- [ ] ENT-37: Verify unsupported inputs fail clearly and the default C99 CLI and existing suite remain green.
-- [ ] ENT-39: Validate AArch64 ELF and Intel/Apple Silicon Mach-O emission, linking, C ABI calls, and object-only exported functions on native runners; keep the published target matrix current.
-- [ ] ENT-40: Add safe native IR optimization passes, DWARF function-line information, benchmark harness, and correctness regression coverage.
-- [ ] ENT-41: Expand parity and ABI coverage before qualifying the backend or starting the full standard library rewrite.
+- [x] ENT-36: Implement and document the typed IR and verifier for the first subset. Add fixtures for valid control flow and rejected invalid IR.
+- [x] ENT-37: Lower the checked program through the experimental backend, emit a native object, and link it on Linux x86-64.
+- [x] ENT-37: Run arithmetic, branch, and internal call fixtures through both backends and compare expected exit status. Include cases that take both branch directions and keep a value live across a call.
+- [x] ENT-37: Inspect emitted objects with readelf and objdump. Verify ELF class, architecture, sections, symbol binding, entry symbol, and call displacements.
+- [x] ENT-37: Verify unsupported inputs fail clearly and the default C99 CLI and existing suite remain green.
+- [x] ENT-39: Validate AArch64 ELF and Intel/Apple Silicon Mach-O emission, linking, C ABI calls, and object-only exported functions on native runners; keep the published target matrix current.
+- [x] ENT-40: Add safe native IR optimization passes, DWARF function-line information, benchmark harness, and correctness regression coverage.
+- [ ] ENT-41: Expand parity and ABI coverage before qualifying the backend or starting the full standard library rewrite. Current qualification evidence and gaps are in [native-backend-qualification.md](native-backend-qualification.md).

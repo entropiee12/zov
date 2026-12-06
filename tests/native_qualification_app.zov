@@ -1,0 +1,15 @@
+fn score(left: i32, right: i32, weight: i32) i32 = {
+    if (left < right) {
+        return (left + weight) - right;
+    } else {
+        return (right + weight) - left;
+    };
+};
+
+fn main() i32 = {
+    if (score(20, 12, 7) == (0 - 1)) {
+        return 0;
+    } else {
+        return 1;
+    };
+};

@@ -1,0 +1,85 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+set -eu
+
+if [ "$#" -ne 2 ]; then
+    echo "usage: $0 <zovc> <work-dir>" >&2
+    exit 1
+fi
+
+zov=$1
+tmp=$2/native-qualification
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cc=${CC:-cc}
+mkdir -p "$tmp"
+
+source="$root/tests/native_qualification.zov"
+cat "$source" > "$tmp/reference-source.zov"
+printf '\nfn main() i32 = { return 0; };\n' >> "$tmp/reference-source.zov"
+"$zov" --backend=c99 --emit-c "$tmp/reference-source.zov" > "$tmp/reference.c"
+"$zov" --backend=native --native-opt=0 --no-debug-info --emit-obj \
+    "$source" -o "$tmp/native-o0.o"
+"$zov" --backend=native --native-opt=1 --no-debug-info --emit-obj \
+    "$source" -o "$tmp/native-o1.o"
+"$cc" -Dmain=native_qualification_entry -std=c99 -Wall -Wextra -Werror \
+    -pedantic -I"$root/lib/std" \
+    -I"$root/runtime" -c "$tmp/reference.c" -o "$tmp/reference.o"
+"$cc" -DZOV_C99_REFERENCE -std=c99 -Wall -Wextra -Werror -pedantic \
+    "$root/tests/native_abi_probe.c" "$tmp/reference.o" \
+    -o "$tmp/reference"
+"$cc" -std=c99 -Wall -Wextra -Werror -pedantic \
+    "$root/tests/native_abi_probe.c" "$tmp/native-o0.o" -o "$tmp/native-o0"
+"$cc" -std=c99 -Wall -Wextra -Werror -pedantic \
+    "$root/tests/native_abi_probe.c" "$tmp/native-o1.o" -o "$tmp/native-o1"
+
+"$tmp/reference" > "$tmp/reference.out"
+for level in 0 1; do
+    "$tmp/native-o$level" > "$tmp/native-o$level.out"
+    if ! cmp -s "$tmp/reference.out" "$tmp/native-o$level.out"; then
+        echo "error: native O$level output differs from the C99 reference" >&2
+        diff -u "$tmp/reference.out" "$tmp/native-o$level.out" >&2 || true
+        exit 1
+    fi
+done
+
+app="$root/tests/native_qualification_app.zov"
+"$zov" --backend=c99 "$app" -o "$tmp/app-reference"
+"$zov" --backend=native --native-opt=0 --no-debug-info \
+    "$app" -o "$tmp/app-native-o0"
+"$zov" --backend=native --native-opt=1 --no-debug-info \
+    "$app" -o "$tmp/app-native-o1"
+"$tmp/app-reference"
+"$tmp/app-native-o0"
+"$tmp/app-native-o1"
+
+for name in local division; do
+    case "$name" in
+        local)
+            cat > "$tmp/unsupported.zov" <<'ZOV'
+export fn unsupported(value: i32) i32 = {
+    let copy = value;
+    return copy;
+};
+ZOV
+            expected='native blocks require one return or terminal conditional'
+            ;;
+        division)
+            cat > "$tmp/unsupported.zov" <<'ZOV'
+export fn unsupported(value: i32) i32 = { return value / 2; };
+ZOV
+            expected='unsupported native expression'
+            ;;
+    esac
+    printf '\nfn main() i32 = { return 0; };\n' >> "$tmp/unsupported.zov"
+    "$zov" --backend=c99 --check "$tmp/unsupported.zov"
+    rm -f "$tmp/unsupported.o"
+    if "$zov" --backend=native --emit-obj "$tmp/unsupported.zov" \
+        -o "$tmp/unsupported.o" 2> "$tmp/unsupported.err"; then
+        echo "error: native backend accepted unsupported $name fixture" >&2
+        exit 1
+    fi
+    grep -F "$expected" "$tmp/unsupported.err" >/dev/null
+    test ! -e "$tmp/unsupported.o"
+done
+
+printf 'PASS: native/C99 differential, scalar app, six-argument ABI, and rejection fixtures\n'

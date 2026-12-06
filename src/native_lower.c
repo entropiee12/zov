@@ -79,6 +79,16 @@ static bool expression(Lower *lower, InstructionList *instructions,
             return false;
     } else if (constant_i32(expr, &ins.immediate)) {
         ins.opcode = NIR_CONST_I32;
+    } else if (expr->kind == EX_BINARY &&
+               (expr->u.binary.op == TK_PLUS ||
+                expr->u.binary.op == TK_MINUS)) {
+        ins.opcode = expr->u.binary.op == TK_PLUS ? NIR_ADD_I32 : NIR_SUB_I32;
+        ins.arg_count = 2;
+        if (!expression(lower, instructions, expr->u.binary.lhs, NIR_I32,
+                        &ins.args[0]) ||
+            !expression(lower, instructions, expr->u.binary.rhs, NIR_I32,
+                        &ins.args[1]))
+            return false;
     } else if (expr->kind == EX_IDENT) {
         for (size_t i = 0; i < fn->u.fn.params.len; ++i)
             if (zstr_eq(fn->u.fn.params.items[i].name, expr->u.ident)) {
