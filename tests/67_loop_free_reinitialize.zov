@@ -1,0 +1,12 @@
+// Releasing and rebuilding an owner in each loop iteration is valid.
+export fn main() i32 = {
+    let mut s = String::from("x");
+    let mut i = 0;
+    while (i < 2) {
+        s.free();
+        s = String::from("x");
+        i += 1;
+    }
+    s.free();
+    return 0;
+};
