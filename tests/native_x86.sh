@@ -6,6 +6,15 @@ cc -std=c99 -Wall -Wextra -Werror -pedantic -I"$root/include" \
     "$root/src/native_lower.c" "$root/src/ast.c" "$root/src/diag.c" \
     -o "$tmp/emit-x86"
 "$tmp/emit-x86" > "$tmp/native-x86.bytes"
+"$tmp/emit-x86" windows > "$tmp/native-x86-windows.s"
+cat > "$tmp/native-x86-windows-check.c" <<'END'
+#include <assert.h>
+extern int windows_call_six(void);
+int main(void) { assert(windows_call_six() == 42); }
+END
+cc "$tmp/native-x86-windows-check.c" "$tmp/native-x86-windows.s" \
+    -o "$tmp/check-x86-windows-abi"
+"$tmp/check-x86-windows-abi"
 case $(uname -m) in x86_64|amd64) ;; *) exit 0 ;; esac
 case $(uname -s) in Darwin|Linux) ;; *) exit 0 ;; esac
 symbol=generated

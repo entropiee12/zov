@@ -77,7 +77,7 @@ typedef struct {
 
 typedef struct {
     size_t offset;
-    const char *symbol;
+    const char *symbol; /* External target requiring a linker relocation. */
 } NirNativeRelocation;
 
 /* All functions take i32 parameters and return i32 in this subset. */

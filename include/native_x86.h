@@ -6,8 +6,13 @@
 typedef struct {
     size_t offset; /* Offset of the rel32 field from the function start. */
     size_t callee; /* Function index in the verified IR program. */
-    const char *external_name; /* Non-NULL when the call needs an ELF relocation. */
+    const char *external_name; /* Non-NULL when the call needs a linker relocation. */
 } NirX86Call;
+
+typedef enum {
+    NIR_X86_ABI_SYSV,
+    NIR_X86_ABI_WINDOWS,
+} NirX86Abi;
 
 /* The caller owns both returned allocations. Call displacements are zero
  * until a linker resolves the recorded targets. Outputs are cleared on failure. */
@@ -26,6 +31,13 @@ bool nir_x86_emit_program_with_relocations(
     const NirProgram *program, uint8_t **bytes, size_t *length,
     NirX86Function **functions, NirX86Relocation **relocations,
     size_t *relocation_count, NirError *error);
+
+/* Emit the shared x86-64 instruction set with the selected platform ABI. */
+bool nir_x86_emit_program_for_abi(
+    const NirProgram *program, NirX86Abi abi, uint8_t **bytes,
+    size_t *length, NirX86Function **functions,
+    NirX86Relocation **relocations, size_t *relocation_count,
+    NirError *error);
 
 /* Compatibility entry point for programs that only call local functions. */
 bool nir_x86_emit_program(const NirProgram *program, uint8_t **bytes,

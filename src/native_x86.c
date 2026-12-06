@@ -60,12 +60,14 @@ static void emit_edge(uint8_t **p, const NirEdge *edge, size_t parameters,
     word(p, 0);
 }
 
-static bool emit_function(const NirProgram *program, size_t index,
+static bool emit_function(const NirProgram *program, size_t index, NirX86Abi abi,
                           uint8_t **bytes, size_t *length,
                           NirX86Call **calls, size_t *call_count,
                           NirError *error)
 {
-    static const unsigned registers[] = {7, 6, 2, 1, 8, 9};
+    static const unsigned sysv_registers[] = {7, 6, 2, 1, 8, 9};
+    static const unsigned windows_registers[] = {1, 2, 8, 9};
+    bool windows_abi = abi == NIR_X86_ABI_WINDOWS;
     const NirFunction *fn = &program->functions[index];
     size_t capacity = 64, locals = 0, temporaries = 0, ncalls = 0;
     for (size_t b = 0; b < fn->block_count; ++b) {
@@ -88,7 +90,11 @@ static bool emit_function(const NirProgram *program, size_t index,
             const NirInstruction *ins = &block->instructions[i];
             if (ins->opcode == NIR_CALL) {
                 /* The scalar budget covers CALL and the result spill. */
-                if (!reserve_bytes(&capacity, ins->arg_count, 7))
+                size_t stack_args = windows_abi && ins->arg_count > 4
+                                        ? ins->arg_count - 4 : 0;
+                if (!reserve_bytes(&capacity, ins->arg_count, 7) ||
+                    !reserve_bytes(&capacity, stack_args, 4) ||
+                    (windows_abi && !reserve_bytes(&capacity, 1, 8)))
                     return reject(error, index, i, "x86 function too large");
                 ++ncalls;
             }
@@ -120,8 +126,19 @@ static bool emit_function(const NirProgram *program, size_t index,
     *p++ = 0x48; *p++ = 0x89; *p++ = 0xe5; /* mov rbp,rsp */
     *p++ = 0x48; *p++ = 0x81; *p++ = 0xec; /* sub rsp,frame */
     word(&p, ((uint32_t)slots * 4 + 15) & ~15u);
-    for (size_t i = 0; i < fn->parameter_count; ++i)
-        slot(&p, 0x89, registers[i], i);
+    for (size_t i = 0; i < fn->parameter_count; ++i) {
+        if (windows_abi && i >= 4) {
+            /* After push rbp, the fifth Windows argument is at rbp + 48:
+             * return address, 32-byte home area, then the stack argument. */
+            *p++ = 0x8b;
+            *p++ = 0x45;
+            *p++ = (uint8_t)(48 + 8 * (i - 4));
+            slot(&p, 0x89, 0, i);
+        } else {
+            unsigned reg = windows_abi ? windows_registers[i] : sysv_registers[i];
+            slot(&p, 0x89, reg, i);
+        }
+    }
     for (size_t b = 0; b < fn->block_count; ++b) {
         const NirBlock *block = &fn->blocks[b];
         labels[b] = (size_t)(p - code);
@@ -135,13 +152,33 @@ static bool emit_function(const NirProgram *program, size_t index,
             } else if (ins->opcode == NIR_CALL) {
                 /* RSP is aligned by the prologue. All live values are in
                  * frame slots, so caller-saved registers need no spills. */
-                for (size_t j = 0; j < ins->arg_count; ++j)
-                    slot(&p, 0x8b, registers[j], ins->args[j]);
+                if (windows_abi) {
+                    /* Windows x64 requires 32 bytes of home space for every
+                     * call, plus 8 bytes for each stack-passed argument. */
+                    uint8_t call_area = (uint8_t)(ins->arg_count > 4 ? 48 : 32);
+                    *p++ = 0x48; *p++ = 0x83; *p++ = 0xec;
+                    *p++ = call_area;
+                    size_t register_args = ins->arg_count < 4 ? ins->arg_count : 4;
+                    for (size_t j = 0; j < register_args; ++j)
+                        slot(&p, 0x8b, windows_registers[j], ins->args[j]);
+                    for (size_t j = 4; j < ins->arg_count; ++j) {
+                        slot(&p, 0x8b, 0, ins->args[j]);
+                        *p++ = 0x89; *p++ = 0x44; *p++ = 0x24;
+                        *p++ = (uint8_t)(32 + 8 * (j - 4));
+                    }
+                } else {
+                    for (size_t j = 0; j < ins->arg_count; ++j)
+                        slot(&p, 0x8b, sysv_registers[j], ins->args[j]);
+                }
                 *p++ = 0xe8;
                 relocs[next_call++] = (NirX86Call){
                     (size_t)(p - code), ins->callee, ins->external_name
                 };
                 word(&p, 0);
+                if (windows_abi) {
+                    *p++ = 0x48; *p++ = 0x83; *p++ = 0xc4;
+                    *p++ = ins->arg_count > 4 ? 48 : 32;
+                }
             } else if (ins->opcode == NIR_STORE_LOCAL_I32) {
                 slot(&p, 0x8b, 0, ins->args[0]);
                 slot(&p, 0x89, 0, fn->parameter_count + ins->local_index);
@@ -211,7 +248,8 @@ bool nir_x86_emit_relocatable(const NirProgram *program, size_t index,
         return false;
     if (index >= program->function_count)
         return reject(error, index, SIZE_MAX, "invalid function index");
-    return emit_function(program, index, bytes, length, calls, call_count, error);
+    return emit_function(program, index, NIR_X86_ABI_SYSV, bytes, length,
+                         calls, call_count, error);
 }
 
 typedef struct {
@@ -220,8 +258,8 @@ typedef struct {
     size_t call_count;
 } EmittedFunction;
 
-bool nir_x86_emit_program_with_relocations(
-    const NirProgram *program, uint8_t **bytes, size_t *length,
+bool nir_x86_emit_program_for_abi(
+    const NirProgram *program, NirX86Abi abi, uint8_t **bytes, size_t *length,
     NirX86Function **functions, NirX86Relocation **relocations,
     size_t *relocation_count, NirError *error)
 {
@@ -232,6 +270,8 @@ bool nir_x86_emit_program_with_relocations(
     *relocation_count = 0;
     if (!nir_verify(program, error))
         return false;
+    if (abi != NIR_X86_ABI_SYSV && abi != NIR_X86_ABI_WINDOWS)
+        return reject(error, SIZE_MAX, SIZE_MAX, "invalid x86-64 ABI");
 
     size_t count = program->function_count;
     EmittedFunction *code = calloc(count, sizeof(*code));
@@ -245,10 +285,9 @@ bool nir_x86_emit_program_with_relocations(
         goto cleanup;
     }
     for (size_t f = 0; f < count; ++f) {
-        if (!emit_function(program, f, &code[f].bytes, &layout[f].length,
+        if (!emit_function(program, f, abi, &code[f].bytes, &layout[f].length,
                            &code[f].calls, &code[f].call_count, error))
             goto cleanup;
-        /* Bounding the entire image guarantees every internal call fits rel32. */
         if (layout[f].length > INT32_MAX - total) {
             reject(error, f, SIZE_MAX, "x86 text section too large");
             goto cleanup;
@@ -256,6 +295,7 @@ bool nir_x86_emit_program_with_relocations(
         layout[f].offset = total;
         total += layout[f].length;
     }
+    /* Bounding the entire image guarantees every internal call fits rel32. */
     text = malloc(total);
     if (!text) {
         reject(error, SIZE_MAX, SIZE_MAX, "out of memory assembling x86 text");
@@ -275,7 +315,6 @@ bool nir_x86_emit_program_with_relocations(
             word(&field, (uint32_t)displacement);
         }
     }
-
     for (size_t f = 0; f < count; ++f)
         for (size_t i = 0; i < code[f].call_count; ++i)
             external_count += code[f].calls[i].external_name != NULL;
@@ -314,6 +353,16 @@ cleanup:
     *relocations = external;
     *relocation_count = external_count;
     return true;
+}
+
+bool nir_x86_emit_program_with_relocations(
+    const NirProgram *program, uint8_t **bytes, size_t *length,
+    NirX86Function **functions, NirX86Relocation **relocations,
+    size_t *relocation_count, NirError *error)
+{
+    return nir_x86_emit_program_for_abi(
+        program, NIR_X86_ABI_SYSV, bytes, length, functions, relocations,
+        relocation_count, error);
 }
 
 bool nir_x86_emit_program(const NirProgram *program, uint8_t **bytes,

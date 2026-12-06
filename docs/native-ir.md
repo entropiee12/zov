@@ -13,8 +13,9 @@ type are all C `int` / Zov `i32`.
 Other forms produce a diagnostic with the source span. The returned program
 has passed the verifier. The x86-64 and AArch64 emitters lay out functions in
 IR order, resolve internal calls, and return external-call relocation
-requests. Linux writes ELF64 objects; macOS writes 64-bit Mach-O objects.
-External C calls use the host C ABI and fixed signatures whose arguments and
+requests. Linux writes ELF64 objects, macOS writes 64-bit Mach-O objects, and
+Windows x86-64 writes AMD64 COFF objects with the Microsoft x64 ABI. External
+C calls use the host C ABI and fixed signatures whose arguments and
 return are all `int` / `i32`. See [the verified target matrix](native-backend-targets.md).
 
 Use `zov --backend=native --emit-obj file.zov -o file.o` to write an object.
