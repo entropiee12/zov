@@ -16,7 +16,6 @@ Every Zov package is configured by a `zov.toml` manifest located in the project 
 name = "my_service"
 version = "0.1.0"
 edition = "2026"
-zovc = "0.10.0"
 entry = "src/main.zov"
 
 [dependencies]
@@ -35,7 +34,7 @@ json_codec = { url = "https://example.com/releases/json_codec-0.4.0.tar.gz", sha
 - `package.name`: Unique identifier for the package.
 - `package.version`: Semver version string (e.g. `"0.1.0"`).
 - `package.edition`: Language edition year (e.g. `"2026"`). Rejection occurs if unsupported (`error[E0903]`).
-- `package.zovc`: Minimum required compiler version. If `zovc` is older, build aborts with an actionable error.
+- `package.zovc`: Minimum required compiler version. If `zovc` is older, build aborts with an actionable error. `zov init` fills this from the version in the canonical C header.
 - `package.entry`: Optional path to entry point (defaults to `src/main.zov` or `main.zov`).
 - `dependencies.<name>`:
   - `path = "..."`: Local filesystem path relative to the manifest directory.

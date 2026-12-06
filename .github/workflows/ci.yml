@@ -89,6 +89,15 @@ jobs:
       - name: Test CES checker fixtures
         run: python3 tools/test_ces_checks.py
 
+      - name: Test product version checks
+        run: python3 tools/test_version.py
+
+      - name: Validate canonical version and nightly metadata
+        run: |
+          python3 tools/zov_version.py --check
+          python3 tools/zov_version.py --check-duplicates
+          python3 tools/zov_version.py --check-nightly
+
       - name: Report CES review findings
         id: ces
         if: ${{ !cancelled() }}
@@ -607,7 +616,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nightly
-          name: Zov 0.10.0 Nightly (${{ github.sha }})
+          name: Zov Nightly
           prerelease: true
           make_latest: false
           overwrite_files: true
@@ -618,7 +627,7 @@ jobs:
             install.sh
             install.ps1
           body: |
-            Zov 0.10.0 nightly build from tested commit `${{ github.sha }}`.
+            Zov nightly build from tested commit `${{ github.sha }}`.
 
             The archive contains one `zov` compiler/package-manager executable,
             `zovc` compatibility symlink, the standard library,

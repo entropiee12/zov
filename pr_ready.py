@@ -16,6 +16,11 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from tools.zov_version import (
+    check_nightly_metadata,
+    check_product_version_duplicates,
+    read_version,
+)
 
 ROOT = Path(__file__).resolve().parent
 
@@ -131,6 +136,18 @@ def run_checks(options, report):
 
     if (ROOT / ".git").exists():
         report("Git whitespace", run("git", "diff", "--check"))
+        try:
+            version = read_version()
+            report("Canonical version", True, version)
+            report("Version uniqueness",
+                   check_product_version_duplicates(version),
+                   "Current product version occurs only in its canonical header")
+            check_nightly_metadata()
+            report("Nightly metadata", True, "Version-independent rolling release")
+        except (OSError, ValueError) as error:
+            print(f"FAIL: {error}", file=sys.stderr)
+            report("Canonical version", False, "See log.")
+            return
         base = ["--base", options.ces_base] if options.ces_base else []
         check_ces("CES", "ces_check.py", report, *base)
         check_ces("POSIX", "posix_check.py", report)
@@ -170,10 +187,28 @@ def run_checks(options, report):
             with tarfile.open(archives[0], "r:gz") as archive:
                 members = {member.name.lstrip("./"): member for member in archive.getmembers()}
                 required = ("bin/zov", "bin/zovc", "share/licenses/zov/LICENSE_GPLv3",
-                            "share/licenses/zov/LICENSE_BSD-2")
+                            "share/licenses/zov/LICENSE_BSD-2",
+                            "share/licenses/zov/LICENSE_CC-BY-4.0")
                 missing = [name for name in required if name not in members]
-                report("Archive contents", not missing,
-                       "Missing: " + ", ".join(missing) if missing else "Binaries and licenses")
+                license_sources = {
+                    "share/licenses/zov/LICENSE_GPLv3": ROOT / "LICENSES/GPL-3.0-only.txt",
+                    "share/licenses/zov/LICENSE_BSD-2": ROOT / "LICENSES/BSD-2-Clause.txt",
+                    "share/licenses/zov/LICENSE_CC-BY-4.0": ROOT / "LICENSES/CC-BY-4.0.txt",
+                }
+                invalid = []
+                for name, source in license_sources.items():
+                    member = members.get(name)
+                    if (member is None or not member.isfile()
+                            or archive.extractfile(member).read() != source.read_bytes()):
+                        invalid.append(name)
+                archive_ok = not missing and not invalid
+                details = []
+                if missing:
+                    details.append("missing: " + ", ".join(missing))
+                if invalid:
+                    details.append("not canonical license text: " + ", ".join(invalid))
+                report("Archive contents", archive_ok,
+                       "; ".join(details) if details else "Binaries and full canonical license texts")
                 alias = members.get("bin/zovc")
                 report("Archive aliases",
                        bool(alias and alias.issym() and alias.linkname == "zov"
@@ -191,7 +226,7 @@ def run_checks(options, report):
             try:
                 result = subprocess.run([str(prefix / "bin" / command[0]), *command[1:]],
                                         cwd=temp, capture_output=True, text=True)
-                passed = result.returncode == 0 and "0.10.0" in result.stdout
+                passed = result.returncode == 0 and version in result.stdout
                 if not passed:
                     print(result.stderr.strip() or result.stdout.strip(), file=sys.stderr)
             except OSError as error:
@@ -203,7 +238,8 @@ def run_checks(options, report):
 VERSION_COMMANDS = (("zov", "--version"), ("zovc", "--version"),
                     ("zov", "pkg", "version"), ("zovc", "pkg", "version"))
 CHECKS = (
-    "Required tools", "Git whitespace", "CES", "POSIX", "Hardcoded paths", "Workspace hygiene",
+    "Required tools", "Git whitespace", "Canonical version", "Version uniqueness",
+    "Nightly metadata", "CES", "POSIX", "Hardcoded paths", "Workspace hygiene",
     "Build", "Test suite", "ASan / UBSan", "Package", "Archive contents",
     "Archive aliases", "Local installer", "Installed aliases",
     *(" ".join(command) for command in VERSION_COMMANDS),

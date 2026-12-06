@@ -6,6 +6,7 @@
  */
 
 #include "driver.h"
+#include "zov_version.h"
 #include "cimport.h"
 #include "pkg.h"
 #include "parser.h"
@@ -232,7 +233,7 @@ static int cmd_init(const char *dir)
              "name = \"%s\"\n"
              "version = \"0.1.0\"\n"
              "edition = \"2026\"\n"
-             "zovc = \"0.10.0\"\n\n"
+             "zovc = \"" ZOV_VERSION_STRING "\"\n\n"
              "[dependencies]\n",
              name);
     snprintf(sub, sizeof(sub), "%s/zov.toml", dir);
@@ -278,10 +279,11 @@ static int cmd_project(const char *dir, int release, int test_mode,
     check_edition(ed);
 
     if (pkg.min_zovc[0]) {
-        if (!semver_ge("0.10.0", pkg.min_zovc)) {
+        if (!semver_ge(ZOV_VERSION_STRING, pkg.min_zovc)) {
             fprintf(stderr, "zovc: manifest error: package requires zovc >= %s, "
-                    "but active compiler is 0.10.0; please update zovc or "
-                    "run 'zov pkg toolchain'\n", pkg.min_zovc);
+                    "but active compiler is %s; please update zovc or "
+                    "run 'zov pkg toolchain'\n", pkg.min_zovc,
+                    ZOV_VERSION_STRING);
             pkg_free(&pkg);
             return 1;
         }
@@ -689,9 +691,10 @@ int main(int argc, char **argv)
     if (argc >= 2 && (strcmp(argv[1], "--version") == 0
                       || strcmp(argv[1], "-V") == 0)) {
 #ifndef ZOV_BOOTSTRAP
-        printf("%s 0.10.0\n", strcmp(base, "zovc") == 0 ? "zovc" : "zov");
+        printf("%s %s\n", strcmp(base, "zovc") == 0 ? "zovc" : "zov",
+               ZOV_VERSION_STRING);
 #else
-        printf("zovc 0.10.0\n");
+        printf("zovc %s\n", ZOV_VERSION_STRING);
 #endif
         return 0;
     }

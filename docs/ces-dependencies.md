@@ -1,54 +1,49 @@
 # CES dependency inventory
 
-Baseline audited at `f156e727f1628b78aca5b2d010fee9296390bf59`. Treat this as
-an inventory of existing dependencies and migration findings. Follow
-[CES-007](../CES.md#protected-baseline) when changing them.
+Audited against `a4ead68c4886c8b02de3f9acebc6091681e9907b` after the POSIX
+make/sh migration. This records current dependencies and pinning policy; it is
+not an endorsement of every CI host's rolling package versions. Changes follow
+[CES-007](../CES.md#protected-baseline). The compiler is intended to build
+without Python or network access once its source and selected backend inputs
+are present.
 
-| Scope and dependency | Pin and license | Purpose, risk and exit |
+| Scope | Current pin or version policy; license | Purpose, platform impact and exit |
 | --- | --- | --- |
-| Compiler and generated programs: ISO C99 compiler and target C runtime | System toolchain. CI covers GCC/MinGW-w64 and Apple Clang. Compiler and libc licenses vary by host. | Builds and links the bootstrap, compiler, generated code and native objects. macOS and Windows default to the system driver. Keep configurable CC and ZOV_CC and exercise system-driver builds. |
-| Compiler and generated programs: libc, libm and POSIX host services | Target SDK/OS. POSIX.1-2017 is the portable host API baseline. | Provides allocation, math, file/process I/O and hosted services. Keep source portable and isolate OS APIs. See the [stdlib C inventory](stdlib-c-dependencies.md) for per-module dependencies, platform shims and migration paths. Freestanding code provides its own panic handler. |
-| Embedded backend: TinyCC and libtcc1 | Git submodule at `e23dabed154a8495f3ac1ff3cc9d04fa1c207893`. See upstream COPYING, RELICENSING and file notices. | Default Linux/BSD backend at this baseline. Upstream build uses GNU make syntax, host C compiler and shell. Links libm and pthreads plus libdl on Linux, and ships support headers/library. Review upstream changes and preserve notices. `USE_LIBTCC=0` selects the system driver and omits TinyCC artifacts. |
-| Generated C support and Zov std | In-tree at the compiler revision, BSD-2-Clause. | Runtime and ABI support stay BSD-licensed. See the stdlib inventory for generated program dependencies. Hosted code currently emits POSIX and glibc feature macros. Confirm each use before reducing the hosted preamble. |
-| Native backend and platform tooling | In-tree GPL-3.0-only native emitters with system SDKs, linkers and test inspection tools. | ELF, Mach-O and COFF emitters rely on the target ABI and system linker. GNU/binutils or Apple developer tools are used by target-specific checks. Keep the C99 default and see the [target matrix](native-backend-targets.md). |
-| First-party build and packaging | System make, sh and utilities. Current make requires GNU extensions. Git (GPL-2.0-only) fetches submodules and creates source archives. | Shell recipes also use tar/gzip, install, readlink and mktemp, which require platform review. GNU tar, gzip, coreutils and GNU make typically use GPL-3.0-or-later. Prefer system equivalents and verify archives and modes on each target. |
-| Installer and package networking | Shell uses the host curl (curl license) or local archives. Windows installer uses host PowerShell (PowerShell 7 is MIT). Integrated package manager uses Git for Git packages. | Keep local artifact installs and pinned Git revisions usable. Test network and extraction errors. Retain existing shell and Windows paths. |
-| Test and release tooling | System Bash (GPL-3.0-or-later), compiler sanitizers and SDK inspection tools, Python 3 standard library (PSF), host utilities and GitHub CLI (MIT). | Test/release tools are separate from normal compiler builds. The existing FreeBSD job installs GNU make and coreutils. Replace accidental dependencies with portable calls or narrow platform exceptions. |
-| PR quality tooling | zovfmt at `d73670e3b36ad8e89f1bbd06ab936b40f7bd942e` (GPL-3.0-only), Ubuntu Uncrustify (GPL-2.0-or-later), Cppcheck (GPL-3.0-or-later) and Python 3 stdlib tooling. | Review updates and verify effect on the formatting commit and one PR report. These tools remain developer and CI dependencies. |
-| Hosted CI | Versions declared in [CI](../.github/workflows/ci.yml) and [release](../.github/workflows/release.yml), including checkout, artifact upload/download, github-script, MSYS2, FreeBSD VM and GitHub release actions. Check upstream notices at the selected revision. | Review action changes and permissions. Build, test and packaging commands should remain reproducible outside the hosted runner. |
-| Ecosystem adapters | Pinned separately by each repository. | The documentation site uses Astro/Starlight. Editor integrations use their host platform SDKs and language adapters. These do not participate in compiler bootstrap. |
-| Experimental C++ and GPU | No compiler dependency selected or required. | Record optional toolchain/runtime versions and licenses in the approved RFC before introducing a dependency. Preserve the C-only CPU path. |
+| First-party compiler/bootstrap | In-tree C99, GPL-3.0-only; `CC` is configurable. CI uses the runner's GCC on Linux, Apple Clang on macOS, and MinGW-w64 GCC on Windows. Exact compiler versions follow the hosted runner image and are not pinned. | Builds the C-only bootstrap, unified compiler/package manager, and generated compiler C. Keep ISO C99 diagnostics and system-driver checks. GCC or Clang plus the target SDK are alternatives by host; no compiler framework is required. |
+| Generated programs and std/runtime | In-tree generated C, runtime and standard library; BSD-2-Clause. Target libc, libm, and platform APIs are supplied by the OS/SDK. POSIX-host code targets POSIX.1-2017; Windows uses guarded CRT/Win32 adapters. | Provides standard hosted operations and ABI support. See [stdlib C dependencies](stdlib-c-dependencies.md). Keep C99 output and platform adapters; reduce host dependencies only with behavior and target tests. |
+| Optional embedded compiler | TinyCC submodule at gitlink `e23dabed154a8495f3ac1ff3cc9d04fa1c207893`; upstream per-file notices and COPYING/RELICENSING govern. Linux and BSD select it by default; macOS and Windows use system-driver profiles. | Supplies libtcc, libtcc1 and headers for the embedded backend. Upstream build rules require GNU make, a C compiler and shell; first-party make calls it in an isolated vendor step. Linux links pthread and dl; other hosts use their platform libraries. `USE_LIBTCC=0` is the removal/fallback path. Review upstream changes and preserve all vendor notices. |
+| First-party build and install | POSIX.1-2017 make and sh for first-party rules. GNU Make and BSD make are supported. Python is not needed for ordinary builds. Windows release/install retains PowerShell and MSYS2. | Source archives and packaging use Git, tar/gzip, install, mkdir, cp, ln, rm, sed and other host utilities. Review each utility against the selected platform; GNU make is only an upstream TinyCC exception. Git is used for submodules, source archives and Git package dependencies. |
+| Package manager remote dependencies | Compiler bootstrap and ordinary builds have no required Zov package dependency. CI/developer formatting declares zovfmt in `tools/pr-ready/zov.toml` at Git commit `d73670e3b36ad8e89f1bbd06ab936b40f7bd942e`; `tools/check-zov-format.py` resolves it through `zov pkg fetch` in a temporary project and writes a temporary lockfile. The package manager itself is in-tree C99 bootstrap/generated C and Zov source, GPL-3.0-only. | The pinned formatter is a quality-tool dependency only; it is not part of compiler bootstrap or ordinary builds. Git is required for package fetching, while local path and cached/offline compiler use remain available. Keep lockfile pinning, input validation and offline behavior. |
+| Compiler quality tools | Uncrustify, Cppcheck and ShellCheck are installed from the Ubuntu runner's package repository (versions roll with the image). zovfmt is fetched at the exact Git commit in `tools/pr-ready/zov.toml` (`d73670e3b36ad8e89f1bbd06ab936b40f7bd942e`). Python checker/report scripts use the standard library (PSF license). | Developer/CI-only; none is part of compiler build or runtime. Review tool and rule changes, retain fixture coverage, and keep report-only checks distinct from required build gates until their baseline is reviewed. |
+| Test, release and platform tools | C/POSIX system tools, Git, Bash where the test harness requests it, sanitizers, target SDK/linker inspection tools and Python 3 stdlib. Windows tests use MSYS2 packages; FreeBSD validation runs in a FreeBSD VM and explicitly supplies GNU make for TinyCC. These host packages are not version-pinned. | Used only for validation and release packaging. Record actual runner/job results; do not infer portability from tool names or static checks. Use system C compilers and focused platform jobs as alternatives where possible. |
+| Hosted CI actions | Current workflow references: checkout `@v4`, upload/download-artifact `@v4`, github-script `@v7`, setup-msys2 `@v2`, freebsd-vm `@v1`, softprops/action-gh-release `@v2`. These are major-version tags, not immutable commit pins; licenses and transitive action dependencies remain upstream-owned. | CI-only. Review repository ownership, upstream release/security notices, permissions, tag changes and affected workflows when updating. Consider immutable SHA pinning as a separately reviewed supply-chain improvement; it is not a bootstrap dependency. |
+| External ecosystem adapters | Astro/Starlight documentation, editor integrations and related language/platform SDKs are versioned in their own repositories. | They do not participate in compiler bootstrap, C99 code generation or generated-program runtime. Maintain and license them under each repository's own dependency policy. |
+| Deferred C++ and GPU research | No C++ implementation, GPU SDK, GPU runtime or GPU compiler is selected or required. | Any future experiment needs an approved CES RFC and a separate inventory of toolchain/runtime versions, licenses, target reach, maintenance/security ownership and removal path. The C-only CPU build remains available. |
 
-## Current portability findings
+## Maintenance and security ownership
 
-- GNU-only make conditionals, functions, assignments, pattern rules and phony
-  targets are concentrated in the root Makefile. TinyCC independently requires
-  GNU syntax. Keep separate verification for each.
-- The C host audit found existing feature macros in the driver, module and import
-  loaders, native debug/ELF/Mach-O, package code, entry point and platform adapter.
-  The diagnostic path uses `unistd.h` on POSIX. Guard Windows and target object
-  headers at their existing boundaries and verify C99 diagnostics on real hosts.
-- `include/common.h` and the BSD compatibility header use guarded compiler
-  attributes. The C import parser also recognizes compiler-extension spellings as
-  input. Those spellings do not by themselves require a compiler extension.
-- GitHub PR synchronization runs quality checks for each new commit. Formatter
-  commits from the workflow token use a manual dispatch to rerun CI. The existing
-  comment job only handles same-repository PR events, so a formatter dispatch
-  needs explicit handling before claiming a report for the new head.
+The compiler maintainer reviews first-party dependency decisions. Upstream
+maintainers own upstream releases; Zov owns the pin and integration review.
+Every add, replace, remove or pin change should identify the affected build
+profile, supported platforms, license/notices, upstream security and maintenance
+status, and a tested fallback or removal path. Vendored source keeps its own
+notices and is not subject to first-party source rules.
 
-## Ownership and security review
+Hosted runner images and package repositories are rolling inputs. CI is
+therefore evidence for the recorded run, not a reproducible image lock. The
+TinyCC gitlink and zovfmt package commit are immutable source pins; package
+manifests lock project Git dependencies. Do not claim exact OS package versions
+where the workflow installs the runner's current package.
 
-The compiler maintainer (@entropiee12) owns the dependency decisions below and
-records approval in the updating PR. Upstream ownership remains with each
-dependency's maintainers.
+## Current portability and migration notes
 
-| Dependency scope | Alternatives to evaluate | Review evidence to record |
-| --- | --- | --- |
-| System compiler, SDK, libc, libm and linker | GCC or Clang and the target's system SDK and linker | Record the supported versions, OS or toolchain advisories that affect the build, and strict C99 and ABI tests. |
-| TinyCC and its runtime | System-driver profile with USE_LIBTCC=0 | Inspect the pinned revision and upstream changes, security fixes, notices, and generated-program artifacts. |
-| Zov std and generated support | Narrower hosted shims or freestanding support where appropriate | Review public ABI and unsafe API boundaries, preserve BSD notices, and run the relevant generated-code tests. |
-| Native backend and inspection tools | C99 backend and equivalent target-specific inspection utilities | Review object-format and linker changes against the supported target matrix and run ABI fixtures. |
-| Build, package and install tools | Host make/sh and available equivalent utilities, local installer archives and system drivers | Verify error handling, archive contents and modes, downloaded-input checks, and supported hosts. |
-| Test, release and PR quality tools | Existing developer toolchain or a standard-library implementation | Verify exact pins or runner package versions, update provenance, permissions, and smoke and regression output. |
-| Hosted CI and ecosystem adapters | Local commands and existing platform adapters | Review action and package notices, provenance, token scope, and affected adapter tests. |
-| Future C++ or GPU alternatives | The C-only CPU path | Record the approved RFC, upstream support and security policy, and the removal path before adoption. |
+- First-party root rules now use POSIX make/sh; `tools/compiler.mk` invokes
+  upstream TinyCC separately, which retains GNU make requirements. See
+  [POSIX build CI](../.github/workflows/ci.yml).
+- Feature-test macros are source-level on applicable POSIX host translation
+  units. They do not prove API portability; guarded APIs and actual Linux,
+  macOS, Windows and BSD checks remain necessary.
+- CES/POSIX scans are lexical review aids, with known limitations documented in
+  [checker scope](ces-checkers.md). Findings start report-only.
+- Branch cutover status and the remaining protection/CI blockers are in
+  [branch migration](branch-migration.md).
