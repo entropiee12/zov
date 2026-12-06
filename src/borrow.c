@@ -1635,16 +1635,61 @@ static void bx_expr(Borrow *b, Expr *e)
 
 /* Reject returning borrowed data rooted in a local binding.  Parameters
  * are allowed: the caller tracks provenance through transfer_call_loans. */
+static const char *local_borrow_origin(Borrow *b, const char *root, int depth)
+{
+    if (!root || depth > (int)b->vars.len)
+        return NULL;
+    BVar *v = var_find(b, root);
+    if (!v || v->is_param)
+        return NULL;
+    if (v->ty && (v->ty->kind == TY_REF || v->ty->kind == TY_MUTREF)) {
+        for (size_t i = 0; i < b->loans.len; i++) {
+            Loan *l = &b->loans.items[i];
+            if (l->active && l->holder == root) {
+                const char *local = local_borrow_origin(b, l->root,
+                                                        depth + 1);
+                if (local)
+                    return local;
+            }
+        }
+        /* No tracked loan means the reference came through an unchecked
+         * boundary, so its pointee origin is unknown here. */
+        return NULL;
+    }
+    return root;
+}
+
+/* Return the binding whose storage is directly addressed by &place.  Unlike
+ * resolve_root, this includes reference bindings: &r addresses the local
+ * parameter slot, while &*r addresses the pointee and has no direct root. */
+static const char *borrowed_binding_root(Borrow *b, Expr *e)
+{
+    while (e && (e->kind == EX_FIELD || e->kind == EX_INDEX))
+        e = e->kind == EX_FIELD ? e->u.field.base : e->u.index.base;
+    if (e && e->kind == EX_IDENT && var_find(b, e->u.ident))
+        return e->u.ident;
+    return NULL;
+}
+
 static void check_return_escape(Borrow *b, Expr *raw)
 {
     Expr *e = peel_try_unwrap(raw);
     if (!e)
         return;
     if (e->kind == EX_UNARY && e->u.unary.op == TK_AMP) {
-        const char *root = resolve_root(b, e->u.unary.e);
-        if (root && root_is_local(b, root))
+        const char *binding = borrowed_binding_root(b, e->u.unary.e);
+        BVar *v = binding ? var_find(b, binding) : NULL;
+        if (v && !v->is_param)
             bfatal(E0512, e->span,
-                   "cannot return reference to local variable '%s'", root);
+                   "cannot return reference to local variable '%s'", binding);
+        if (v && v->is_param)
+            bfatal(E0512, e->span,
+                   "cannot return reference to parameter binding '%s'", binding);
+        const char *ref = reborrow_root(b, e->u.unary.e);
+        const char *local = local_borrow_origin(b, ref, 0);
+        if (local)
+            bfatal(E0512, e->span,
+                   "cannot return reference to local variable '%s'", local);
         return;
     }
     if (!e->type || !type_contains_view(b, e->type, 0))

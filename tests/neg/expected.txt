@@ -100,3 +100,6 @@
 97_call_return_view_multiple_fields.zov|11|11|E0508|cannot mutate 'pair': shared borrow is active
 98_call_returned_reborrow.zov|10|5|E0505|cannot write through 'r': mutably borrowed by 'q'
 99_match_returned_reborrow.zov|9|5|E0505|cannot write through 'r': mutably borrowed by 'q'
+100_return_local_reborrow.zov|5|12|E0512|cannot return reference to local variable 'x'
+101_return_param_binding.zov|3|12|E0512|cannot return reference to parameter binding 'x'
+102_return_ref_param_binding.zov|3|12|E0512|cannot return reference to parameter binding 'r'

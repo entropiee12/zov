@@ -1,0 +1,10 @@
+// MUST FAIL: returning a reference to the parameter binding, not its pointee
+fn bad(r: &mut i32) & &mut i32 = {
+    return &r;
+};
+
+export fn main() i32 = {
+    let mut x = 1;
+    let _r: & &mut i32 = bad(&mut x);
+    return 0;
+};

@@ -1,0 +1,10 @@
+// MUST FAIL: reborrowing a local reference must not hide its local owner
+fn bad() &mut i32 = {
+    let mut x = 1;
+    let mut r: &mut i32 = &mut x;
+    return &mut *r;
+};
+
+export fn main() i32 = {
+    return 0;
+};
