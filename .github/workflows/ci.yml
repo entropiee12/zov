@@ -122,8 +122,11 @@ jobs:
         continue-on-error: true
         run: |
           status=0
-          shellcheck --shell=sh install.sh tests/run.sh tools/dist-source.sh \
-            tools/check-release-install.sh > "$RUNNER_TEMP/shellcheck.log" 2>&1 || status=$?
+          set -- install.sh tests/run.sh tools/dist-source.sh tools/check-release-install.sh
+          for helper in tools/compiler-build.sh tools/compiler-package.sh tools/build-tinycc.sh; do
+            if [ -f "$helper" ]; then set -- "$@" "$helper"; fi
+          done
+          shellcheck --shell=sh "$@" > "$RUNNER_TEMP/shellcheck.log" 2>&1 || status=$?
           cat "$RUNNER_TEMP/shellcheck.log"
           echo "status=$status" >> "$GITHUB_OUTPUT"
           test "$status" -le 1
