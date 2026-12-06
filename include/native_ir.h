@@ -16,16 +16,17 @@ typedef struct {
 
 typedef enum {
     NIR_CONST_I32, NIR_ADD_I32, NIR_SUB_I32, NIR_MUL_I32,
-    NIR_LT_I32, NIR_EQ_I32, NIR_CALL
+    NIR_LT_I32, NIR_EQ_I32, NIR_CALL, NIR_LOAD_LOCAL_I32, NIR_STORE_LOCAL_I32
 } NirOpcode;
 
 enum { NIR_MAX_ARGS = 6 };
 
-/* Values are numbered from zero. Function parameters come first, followed
- * by block parameters and then results of preceding instructions in the current block. */
+/* Values are numbered from zero. Function parameters come first, local slots
+ * are not values, then block parameters and prior instruction results follow. */
 typedef struct {
     NirOpcode opcode;
     int32_t immediate;
+    size_t local_index;
     size_t callee;
     const char *external_name; /* Non-NULL for a direct C ABI call. */
     size_t args[NIR_MAX_ARGS];
@@ -59,6 +60,7 @@ typedef struct {
 
 typedef struct {
     size_t parameter_count;
+    size_t local_count;
     const NirBlock *blocks;
     size_t block_count;
     const char *name; /* Optional for synthetic IR. */

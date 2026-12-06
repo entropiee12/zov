@@ -5,7 +5,8 @@
 The native backend now passes differential checks for the hosted scalar subset
 on Linux x86-64. The suite compares the permanent C99 backend with native O0
 and O1 objects for signed `i32` addition, subtraction, and multiplication, `<` and `==`
-branches, immutable local chains, direct calls, fixed C `abs` calls, and exported functions called
+branches, immutable local chains, mutable local assignments across an `if` join,
+direct calls, fixed C `abs` calls, and exported functions called
 through the host C ABI. The six-argument fixture exercises the maximum currently
 supported integer argument count. A small score-classification program also
 builds and runs through all three paths.
@@ -16,18 +17,15 @@ instructions wrap while C99 signed overflow is undefined, so this report makes
 no parity claim for overflowing inputs.
 
 The negative fixtures confirm that the C99 frontend accepts programs using
-mutable locals or division while native lowering rejects them before an object
-is written. Straight-line functions now support immutable i32 local chains.
-This boundary prevents unsupported code from silently generating incomplete
-machine code.
+compound assignment or division while native lowering rejects them before an
+object is written. Simple assignment to mutable i32 locals is supported,
+including across basic conditional joins. This boundary prevents unsupported
+code from silently generating incomplete machine code.
 
 This is a qualification of the implemented scalar subset, not evidence that the
 native backend can compile the standard library. For example,
-`tests/01_arith.zov` builds and exits with status 42 through C99, while native
-lowering rejects its mutable local and conditional update. Immutable local
-chains and multiplication are covered in the scalar differential suite, but
-the whole fixture remains blocked by mutation and control-flow value merging.
-Loops, mutable locals, aggregates, strings, pointers, and most
+`tests/01_arith.zov` builds and exits with status 42 through C99 and native O0/O1.
+Loops, compound assignment, aggregates, strings, pointers, and most
 standard-library code remain outside the native subset. ENT-44 and ENT-45
 should stay gated until representative standard-library applications pass
 differential checks on every supported target.
@@ -40,9 +38,9 @@ time; size is the final linked executable size.
 
 | Path | Median compile time | Executable size |
 | --- | ---: | ---: |
-| C99 `-O3` | 55.72 ms | 15,864 bytes |
-| Native O0 | 20.58 ms | 15,632 bytes |
-| Native O1 | 21.66 ms | 15,632 bytes |
+| C99 `-O3` | 51.19 ms | 15,864 bytes |
+| Native O0 | 25.40 ms | 15,632 bytes |
+| Native O1 | 23.51 ms | 15,632 bytes |
 
 This small scalar program is useful for a repeatable smoke comparison, but it
 does not represent a full application or the standard library. These figures

@@ -52,17 +52,35 @@ app="$root/tests/native_qualification_app.zov"
 "$tmp/app-native-o0"
 "$tmp/app-native-o1"
 
-for name in mutable-local division; do
+arith="$root/tests/01_arith.zov"
+"$zov" --backend=c99 "$arith" -o "$tmp/arith-reference"
+"$zov" --backend=native --native-opt=0 --no-debug-info \
+    "$arith" -o "$tmp/arith-native-o0"
+"$zov" --backend=native --native-opt=1 --no-debug-info \
+    "$arith" -o "$tmp/arith-native-o1"
+for path in reference native-o0 native-o1; do
+    status=0
+    "$tmp/arith-$path" > "$tmp/arith-$path.out" 2> "$tmp/arith-$path.err" || status=$?
+    if [ "$status" -ne 42 ]; then
+        echo "error: $path arithmetic fixture exited $status, expected 42" >&2
+        cat "$tmp/arith-$path.err" >&2
+        exit 1
+    fi
+done
+cmp "$tmp/arith-reference.out" "$tmp/arith-native-o0.out"
+cmp "$tmp/arith-reference.out" "$tmp/arith-native-o1.out"
+
+for name in compound-local division; do
     case "$name" in
-        mutable-local)
+        compound-local)
             cat > "$tmp/unsupported.zov" <<'ZOV'
 export fn unsupported(value: i32) i32 = {
     let mut copy = value;
-    copy = copy + 1;
+    copy += 1;
     return copy;
 };
 ZOV
-            expected='native blocks require one return or terminal conditional'
+            expected='native locals support simple assignment only'
             ;;
         division)
             cat > "$tmp/unsupported.zov" <<'ZOV'
@@ -83,4 +101,4 @@ ZOV
     test ! -e "$tmp/unsupported.o"
 done
 
-printf 'PASS: native/C99 differential, scalar app, six-argument ABI, and rejection fixtures\n'
+printf 'PASS: native/C99 differential, apps, mutable local joins, six-argument ABI, and rejection fixtures\n'

@@ -111,7 +111,10 @@ static bool emit_function(const NirProgram *program, size_t index,
             }
         }
     }
-    size_t scratch = fn->parameter_count + locals;
+    if (fn->local_count > SIZE_MAX - fn->parameter_count)
+        return reject(error, index, SIZE_MAX, "AArch64 frame too large");
+    size_t value_base = fn->parameter_count + fn->local_count;
+    size_t scratch = value_base + locals;
     if (scratch > (UINT32_MAX / 4) - temporaries)
         return reject(error, index, SIZE_MAX, "AArch64 frame too large");
     size_t slots = scratch + temporaries;
@@ -150,6 +153,11 @@ static bool emit_function(const NirProgram *program, size_t index,
                 emit_word(&p, 0x52800000u | ((value & 0xffffu) << 5)); /* movz w0, #lo */
                 if (value >> 16)
                     emit_word(&p, 0x72a00000u | (((value >> 16) & 0xffffu) << 5)); /* movk w0, #hi, lsl #16 */
+            } else if (ins->opcode == NIR_LOAD_LOCAL_I32) {
+                load_w(&p, 0, fn->parameter_count + ins->local_index);
+            } else if (ins->opcode == NIR_STORE_LOCAL_I32) {
+                load_w(&p, 0, ins->args[0]);
+                store_w(&p, 0, fn->parameter_count + ins->local_index);
             } else if (ins->opcode == NIR_CALL) {
                 for (size_t j = 0; j < ins->arg_count; ++j)
                     load_w(&p, (unsigned)j, ins->args[j]);
@@ -172,7 +180,7 @@ static bool emit_function(const NirProgram *program, size_t index,
                     emit_word(&p, 0x1a9f07e0u | (inverse << 12)); /* cset w0, lt/eq */
                 }
             }
-            store_w(&p, 0, fn->parameter_count + block->parameter_count + i);
+            store_w(&p, 0, value_base + block->parameter_count + i);
         }
         const NirTerminator *end = &block->end;
         if (end->kind == NIR_RETURN) {
@@ -185,15 +193,15 @@ static bool emit_function(const NirProgram *program, size_t index,
             load_w(&p, 0, end->value);
             size_t conditional = (size_t)(p - code);
             emit_word(&p, 0x34000000u); /* cbz w0, false edge */
-            emit_edge(code, &p, &end->next, fn->parameter_count, scratch,
+            emit_edge(code, &p, &end->next, value_base, scratch,
                       &fixups[nfixups++]);
             size_t false_edge = (size_t)(p - code);
             if (!patch_branch(code, conditional, false_edge, true))
                 goto branch_range;
-            emit_edge(code, &p, &end->otherwise, fn->parameter_count, scratch,
+            emit_edge(code, &p, &end->otherwise, value_base, scratch,
                       &fixups[nfixups++]);
         } else {
-            emit_edge(code, &p, &end->next, fn->parameter_count, scratch,
+            emit_edge(code, &p, &end->next, value_base, scratch,
                       &fixups[nfixups++]);
         }
     }
