@@ -116,8 +116,8 @@ Zov has no scope-exit destructors. These operations release resources:
 Freeing or dropping while a borrow of the place is live is rejected
 (`E0502`), as is freeing a moved field (`E0503`). Calling `free()` on a
 field reached through a reference is rejected (`E0605`): the owner would
-not know the field was released. Free the owning binding instead. A
-Freeing a value that a deferred cleanup already frees is rejected (`E0515`,
+not know the field was released. Free the owning binding instead. Freeing
+a value that a deferred cleanup already frees is rejected (`E0515`,
 `tests/neg/96_defer_free_conflict.zov`).
 
 ## Structs
@@ -223,6 +223,20 @@ in both hosted and freestanding builds. Importers cannot call through
 `E0306`, while an unexported Zov function or type is simply absent from
 the module's public name table (`E0403` / `E0408`).
 
+## FFI boundary contract
+
+Imported C declarations are checked for arity and compatible scalar and
+pointer types. C pointer return types become nullable Zov pointers because
+the compiler cannot prove that a C function returned a non-null address.
+The checker does not infer C ownership, pointer lifetimes, aliasing, or
+whether a callee stores a pointer for later use. A pointer-bearing FFI call
+is therefore an unchecked boundary: the caller must keep passed storage
+valid for every access the C function performs, obey the C API's mutability
+and ownership rules, and ensure retained pointers outlive their use. Do not
+free Zov-owned storage while C may still use it, or free C-owned storage
+through a Zov owner. Use a Zov wrapper when a C API needs a stronger
+checked contract.
+
 ## Module visibility
 
 `export fn` and `export type` are visible to importers. A plain `fn` or
@@ -248,6 +262,8 @@ avoid giving two private helper types the same name.
 - Dropping a raw-pointer value is a no-op: the pointer carries no
   ownership information. Dropping through `*p` is not checked against
   the allocation's real lifetime, so it belongs to the unsafe subset.
+- Pointer-bearing FFI calls do not receive lifetime, retention, aliasing,
+  or ownership checks. The caller must satisfy the C API's pointer contract.
 - The borrow checker tracks bindings, first-level fields, views, and
   explicit loans. It does not track individual container elements,
   arbitrary pointer provenance, or reallocations. Treat raw pointers and
