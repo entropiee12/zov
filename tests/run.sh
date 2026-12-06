@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 20522)
-Total output lines: 2302
-
 #!/bin/sh
 # Zov test runner: compile, execute, and verify diagnostics.
 #
@@ -1175,7 +1172,78 @@ run_strict_c99() {
         if ! run_limited "$TMP/strict-fs.cc.out" "$TMP/strict-fs.cc.err" \
             cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -I"$ROOT/lib/std" \
             -Wno-switch-bool \
-            -ffreestan…522 tokens truncated…applied)"
+            -ffreestanding -c "$TMP/strict-fs.c" -o "$TMP/strict-fs.o"; then
+            fail "strict C99 compile: 16_freestanding_smoke"
+            sed 's/^/    /' "$TMP/strict-fs.cc.err"
+            strict_fail=1
+        fi
+    else
+        fail "strict C99 emit: 16_freestanding_smoke"
+        show_file "$TMP/strict-fs.emit.err"
+        strict_fail=1
+    fi
+
+    if [ "$strict_fail" -eq 0 ]; then
+        pass "strict C99 codegen ($strict_count fixtures)"
+    fi
+}
+
+run_freestanding_arch() (
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        export ZOV_CC="$(cygpath -w "$TMP/fakebin/cc.cmd")"
+    else
+        export ZOV_CC="$TMP/fakebin/cc"
+    fi
+    source=$ROOT/tests/16_freestanding_smoke.zov
+    require_file "$source" || return
+    mkdir -p "$TMP/fakebin" || {
+        fail "freestanding arch (cannot create fake cc directory)"
+        return
+    }
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        cat >"$TMP/fakebin/cc.cmd" <<'CMD'
+@echo off
+echo %* >>"%ZOV_FAKECC_LOG%"
+exit /b 0
+CMD
+    else
+        cat >"$TMP/fakebin/cc" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >>"$ZOV_FAKECC_LOG"
+out=
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        -o) out=$2; shift 2 ;;
+        *) shift ;;
+    esac
+done
+[ -n "$out" ] && : >"$out"
+cat >/dev/null
+exit 0
+SH
+        chmod +x "$TMP/fakebin/cc" || {
+            fail "freestanding arch (cannot make fake cc executable)"
+            return
+        }
+    fi
+
+    fake_log=$TMP/fs-arch-aarch64.log
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        fake_log=$(cygpath -w "$fake_log")
+    fi
+    : >"$TMP/fs-arch-aarch64.log"
+    run_limited "$TMP/fs-arch-aarch64.out" "$TMP/fs-arch-aarch64.err" \
+        env ZOV_FAKECC_LOG="$fake_log" \
+        ZOV_TARGET_ARCH=aarch64 PATH="$TMP/fakebin:$PATH" \
+        "$ZOV" --freestanding "$source" -o "$TMP/fs-aarch64.o"
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        fail "freestanding aarch64 flags (zovc exited $status)"
+        show_file "$TMP/fs-arch-aarch64.err"
+        return
+    fi
+    if grep -q -- '-mno-red-zone' "$TMP/fs-arch-aarch64.log"; then
+        fail "freestanding aarch64 flags (x86 red-zone flag applied)"
         show_file "$TMP/fs-arch-aarch64.log"
         return
     fi
