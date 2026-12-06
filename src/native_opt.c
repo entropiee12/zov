@@ -22,7 +22,7 @@ static bool optimize_block(NirFunction *function, NirBlock *block,
                            size_t block_index)
 {
     if (block->instruction_count > SIZE_MAX - function->parameter_count -
-                                    block->parameter_count)
+        block->parameter_count)
         return fail(error, "native optimizer value table overflow");
     size_t value_count = function->parameter_count + block->parameter_count +
                          block->instruction_count;
