@@ -1,0 +1,8 @@
+// MUST FAIL: range iterations cannot repeatedly free an outer String
+export fn main() i32 = {
+    let mut s = String::from("x");
+    for (let _i in 0..2) {
+        s.free();
+    }
+    return 0;
+};
