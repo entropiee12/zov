@@ -719,6 +719,24 @@ static void check_borrow(Borrow *b, Expr *e, int borrow_mut)
         bfatal(E0503, e->span, "cannot borrow '%s': value was moved", root);
     if (bv->freed)
         bfatal(E0504, e->span, "cannot borrow '%s': value was freed", root);
+    if (bv->field_tracking_overflow)
+        bfatal(E0510, e->span,
+               "cannot borrow '%s': too many partially moved or freed "
+               "fields to track safely", root);
+    if (!place && bv->maybe_fields)
+        bfatal(E0517, e->span,
+               "cannot borrow '%s': fields may be moved or freed on "
+               "another path", root);
+    if (!place && (bv->nmoved_fields > 0 || bv->nfreed_fields > 0))
+        bfatal(E0510, e->span,
+               "cannot borrow '%s': a field was already moved or freed",
+               root);
+    if (place && field_moved(bv, place))
+        bfatal(E0503, e->span, "cannot borrow moved field '%s.%s'",
+               root, place);
+    if (place && field_freed(bv, place))
+        bfatal(E0504, e->span, "cannot borrow freed field '%s.%s'",
+               root, place);
     Loan *lk = place_locked(b, root, place);
     if (borrow_mut) {
         if (!bv->mut)
