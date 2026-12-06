@@ -164,7 +164,8 @@ prefixes: OWN = ownership/borrow checking.
 - **OWN-05 — borrows may not outlive their source.** Freeing, dropping, or
   otherwise ending the source's lifetime while a view or `getref`/`findref`
   borrow is live is rejected (`E0502`; `tests/neg/21, 26-29, 36, 46-50, 54,
-  55, 56, 80, 81, 84, 90`).
+  55, 56, 80, 81, 84, 90, 109`). Nested calls preserve the source borrow
+  from `getref` results (`tests/neg/108-109`).
 - **OWN-06 — mutation through a shared view is rejected** (`E0508`;
   `tests/neg/10, 19, 66, 67`).
 - **OWN-07 — aliasing.** Passing one place as two arguments in a way that
