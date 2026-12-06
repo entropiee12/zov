@@ -42,7 +42,7 @@ static bool optimize_block(NirFunction *function, NirBlock *block,
     }
 
     for (size_t i = 0; i < function->parameter_count + function->local_count +
-                            block->parameter_count; ++i)
+         block->parameter_count; ++i)
         remap[i] = i;
     for (size_t i = 0; i < block->instruction_count; ++i) {
         NirInstruction *instruction = (NirInstruction *)&block->instructions[i];

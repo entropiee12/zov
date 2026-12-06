@@ -269,7 +269,7 @@ static bool push_binding(Lower *lower, const char *name, size_t value,
                          bool mutable, size_t slot)
 {
     LocalBinding *bindings = realloc(lower->locals,
-        (lower->local_count + 1) * sizeof(*bindings));
+                                     (lower->local_count + 1) * sizeof(*bindings));
     if (!bindings)
         return false;
     lower->locals = bindings;

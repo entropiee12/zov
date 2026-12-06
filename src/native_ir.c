@@ -131,7 +131,7 @@ bool nir_verify(const NirProgram *program, NirError *error)
             if (block->parameter_count &&
                 (b == 0 || !block->parameter_types ||
                  block->parameter_count > SIZE_MAX - function->parameter_count -
-                                          function->local_count))
+                 function->local_count))
                 return fail(error, f, b, SIZE_MAX, "invalid block parameters");
             for (size_t i = 0; i < block->parameter_count; ++i)
                 if (block->parameter_types[i] != NIR_I32 &&
