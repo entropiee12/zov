@@ -6,8 +6,8 @@ backend remains the default.
 
 | Host target | C ABI | Object format | Linker | Validation |
 | --- | --- | --- | --- | --- |
-| Linux x86-64 | System V AMD64 | ELF64 | System C driver | Verified in ENT-38 CI |
-| Linux AArch64 | AAPCS64 | ELF64 | System C driver | ENT-39 CI pending |
+| Linux x86-64 | System V AMD64 | ELF64 | System C driver | Verified in ENT-39 CI run 316 |
+| Linux AArch64 | AAPCS64 | ELF64 | System C driver | Verified in ENT-39 CI run 316 |
 | macOS Intel x86-64 | System V AMD64 | 64-bit Mach-O | Apple Clang driver | ENT-39 CI pending |
 | macOS Apple Silicon ARM64 | Apple AArch64 ABI | 64-bit Mach-O | Apple Clang driver | ENT-39 CI pending |
 
