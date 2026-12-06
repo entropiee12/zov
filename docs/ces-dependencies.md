@@ -20,6 +20,26 @@ are present.
 | External ecosystem adapters | Astro/Starlight documentation, editor integrations and related language/platform SDKs are versioned in their own repositories. | They do not participate in compiler bootstrap, C99 code generation or generated-program runtime. Maintain and license them under each repository's own dependency policy. |
 | Deferred C++ and GPU research | No C++ implementation, GPU SDK, GPU runtime or GPU compiler is selected or required. | Any future experiment needs an approved CES RFC and a separate inventory of toolchain/runtime versions, licenses, target reach, maintenance/security ownership and removal path. The C-only CPU build remains available. |
 
+## Observed hosted package snapshots (2026-12-06)
+
+These versions were reported by hosted CI package managers on the listed runs.
+The workflow installs from rolling repositories and does not pin these
+versions; this is evidence for those runs, not a reproducible dependency lock.
+Package and transitive license inventories remain owned by the distribution
+metadata and are not complete here.
+
+| Runner/job evidence | Direct package versions observed |
+| --- | --- |
+| Ubuntu 26.04 quality job, run 47715489132, image 20261129.15.1 | build-essential 12.12ubuntu2.26.04.2; clang 1:21.1.6-71; cppcheck 2.19.0-3; uncrustify 0.78.1+dfsg1-1build1; shellcheck 0.11.0-2. |
+| Ubuntu 26.04 BSD make job, run 47715489132, image 20261129.15.1 | bmake 20200710-17build1. |
+| Windows MSYS2 job, run 47715489132 | mingw-w64-x86_64-gcc 16.2.0-7; mingw-w64-x86_64-binutils 2.47-5; make 4.4.1-3. Other requested utilities were already provided by the MSYS2 image and their exact versions were not logged. |
+| FreeBSD 15.1 guest, run 47706432555 | bash 5.3.20_1; git 2.56.1_1; gmake 4.4.1_1; curl 8.23.0_1. Their package install completed, but the enclosing VM step timed out later during tests. |
+
+The workflow also uses hosted runner images, SDKs, VM tooling, and rolling
+system utilities whose exact versions vary by job. Preserve each run URL/ID
+when using a snapshot; do not infer that it describes future runs or every
+supported platform.
+
 ## Maintenance and security ownership
 
 The compiler maintainer reviews first-party dependency decisions. Upstream
