@@ -110,3 +110,6 @@
 107_call_ref_and_reborrow.zov|10|15|E0514|conflicting borrows of 'r' in call arguments
 108_nested_call_getref_reallocation.zov|12|5|E0506|cannot mutably borrow 'v': shared borrow is active
 109_nested_call_getref_free.zov|12|5|E0502|cannot move 'v': it is still borrowed by 'r'
+110_while_free_without_reinit.zov|5|5|E0513|'s' is moved or freed inside loop body without reinitialization
+111_range_free_without_reinit.zov|4|5|E0513|'s' is moved or freed inside loop body without reinitialization
+112_foreach_free_without_reinit.zov|4|5|E0513|'s' is moved or freed inside loop body without reinitialization
