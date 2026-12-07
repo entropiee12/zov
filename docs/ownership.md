@@ -78,7 +78,10 @@ destructive (the compiler does not track pointee ownership). Container
 APIs such as `Vec.set`, `Vec.replace`, and `Map.insert` perform the
 release themselves. Writes through a mutable slice binding still check for
 other tracked borrows of the backing owner; the slice's own view loan does
-not block its write.
+not block its write. A mutable reference to a slice element also checks for
+overlapping loans on the tracked backing owner. Because elements are not
+tracked individually, the checker does not use element indices to prove that
+two accesses are disjoint.
 
 ## Explicit destruction
 
