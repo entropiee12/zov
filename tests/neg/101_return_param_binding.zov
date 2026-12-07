@@ -1,0 +1,8 @@
+// MUST FAIL: returning a reference to the parameter's own stack slot
+fn bad(x: i32) &i32 = {
+    return &x;
+};
+
+export fn main() i32 = {
+    return 0;
+};

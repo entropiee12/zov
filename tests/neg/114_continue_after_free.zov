@@ -1,0 +1,10 @@
+// MUST FAIL: continue after free carries a released owner to the next pass
+export fn main() i32 = {
+    let mut s = String::from("x");
+    let mut i = 0;
+    while (i < 2) {
+        s.free();
+        continue;
+    }
+    return 0;
+};

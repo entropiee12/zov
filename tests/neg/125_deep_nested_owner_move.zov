@@ -1,0 +1,21 @@
+// MUST FAIL: copying a deeply nested owner must still move it
+use std::mem as mem;
+
+type N0 = struct { value: String };
+type N1 = struct { next: N0 };
+type N2 = struct { next: N1 };
+type N3 = struct { next: N2 };
+type N4 = struct { next: N3 };
+type N5 = struct { next: N4 };
+type N6 = struct { next: N5 };
+type N7 = struct { next: N6 };
+type N8 = struct { next: N7 };
+type N9 = struct { next: N8 };
+
+export fn main() i32 = {
+    let original: N9 = N9{ next = N8{ next = N7{ next = N6{ next = N5{ next = N4{ next = N3{ next = N2{ next = N1{ next = N0{ value = String::from("deep") } } } } } } } } } };
+    let copy: N9 = original;
+    mem::drop(original);
+    mem::drop(copy);
+    return 0;
+};

@@ -1,0 +1,8 @@
+// MUST FAIL: foreach iterations cannot repeatedly free an outer String
+export fn main() i32 = {
+    let mut s = String::from("x");
+    for (let _c in "ab") {
+        s.free();
+    }
+    return 0;
+};

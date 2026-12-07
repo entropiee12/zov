@@ -452,6 +452,14 @@ EOF
     if [ "$status" -ge 128 ]; then
         fail "$base (compiler crashed or was signaled; status $status)"
         show_file "$TMP/neg_$base.err"
+        if [ "$(uname -s)" = Darwin ] && command -v lldb >/dev/null 2>&1; then
+            printf '    LLDB backtrace for %s:\n' "$base"
+            lldb --batch -o run -o 'thread backtrace all' \
+                -o 'register read x0 x1 x2 x3 x4 x8 x9 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28' \
+                -o 'disassemble --pc --bytes --count 24' -- \
+                "$ZOV" "$source" -o "$TMP/neg_out" 2>&1 |
+                sed 's/^/    /' || :
+        fi
         return
     fi
     if [ "$status" -ne 1 ]; then
@@ -2151,6 +2159,7 @@ run_stdout 57_array_index_ownership tests/57_array_index_ownership.zov tests/57_
 run_stdout 58_map_str_lookup tests/58_map_str_lookup.zov tests/58_map_str_lookup.expected
 run_stdout 59_intrinsic_names tests/59_intrinsic_names.zov tests/59_intrinsic_names.expected
 run_exit  60_private_module_types tests/60_private_module_types.zov 0
+run_exit  66_return_field_reborrow tests/66_return_field_reborrow.zov 0
 run_exit  65_cimport_noreturn tests/65_cimport_noreturn.zov 0
 run_stdin 51_shell_workload tests/51_shell_workload.zov "echo hello world\necho again\nexit" tests/51_shell_workload.expected
 run_stdin 53_zovsh_overwrite tests/53_zovsh_overwrite.zov 'echo hello world\nexport FOO=bar\necho $FOO\necho $NOPE\ncd /tmp\npwd\necho done\nexit' tests/53_zovsh_overwrite.expected

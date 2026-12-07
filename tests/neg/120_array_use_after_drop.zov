@@ -1,0 +1,9 @@
+// MUST FAIL: mem::drop must consume an array with owned elements
+use std::mem as mem;
+
+export fn main() i32 = {
+    let arr: [2]String = [String::from("a"), String::from("b")];
+    mem::drop(arr);
+    let _view: str = arr[0].view();
+    return 0;
+};

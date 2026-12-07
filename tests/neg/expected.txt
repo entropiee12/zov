@@ -97,3 +97,39 @@
 94_missing_semicolon_line.zov|3|14|E0201|expected ';' after let
 95_missing_semicolon_expr.zov|6|13|E0201|expected ';' after expression
 96_defer_free_conflict.zov|6|5|E0515|a deferred cleanup already frees it
+97_call_return_view_multiple_fields.zov|11|11|E0508|cannot mutate 'pair': shared borrow is active
+98_call_returned_reborrow.zov|10|5|E0505|cannot write through 'r': mutably borrowed by 'q'
+99_match_returned_reborrow.zov|9|5|E0505|cannot write through 'r': mutably borrowed by 'q'
+100_return_local_reborrow.zov|5|12|E0512|cannot return reference to local variable 'x'
+101_return_param_binding.zov|3|12|E0512|cannot return reference to parameter binding 'x'
+102_return_ref_param_binding.zov|3|12|E0512|cannot return reference to parameter binding 'r'
+103_call_returned_ident_reborrow.zov|10|5|E0505|cannot write through 'r': mutably borrowed by 'q'
+104_return_str_element_param.zov|10|5|E0502|cannot free 'owner': it is still borrowed by 'byte'
+105_call_same_mutref_twice.zov|10|15|E0514|conflicting borrows of 'r' in call arguments
+106_call_same_reborrow_twice.zov|10|21|E0514|conflicting borrows of 'r' in call arguments
+107_call_ref_and_reborrow.zov|10|15|E0514|conflicting borrows of 'r' in call arguments
+108_nested_call_getref_reallocation.zov|12|5|E0506|cannot mutably borrow 'v': shared borrow is active
+109_nested_call_getref_free.zov|12|5|E0502|cannot move 'v': it is still borrowed by 'r'
+110_while_free_without_reinit.zov|5|5|E0513|'s' is moved or freed inside loop body without reinitialization
+111_range_free_without_reinit.zov|4|5|E0513|'s' is moved or freed inside loop body without reinitialization
+112_foreach_free_without_reinit.zov|4|5|E0513|'s' is moved or freed inside loop body without reinitialization
+113_break_after_free.zov|12|5|E0509|value was already freed: 's'
+114_continue_after_free.zov|7|9|E0513|'s' is moved or freed inside loop body without reinitialization
+115_drop_after_field_free.zov|8|15|E0510|cannot free 'h': a field was already moved or freed
+116_field_tracking_overflow.zov|11|21|E0510|cannot access 'x': too many partially moved or freed fields to track safely
+117_field_move_tracking_overflow.zov|11|21|E0510|cannot access 'x': too many partially moved or freed fields to track safely
+118_borrow_freed_field.zov|7|23|E0504|cannot borrow freed field 'h.name'
+119_borrow_owner_after_field_move.zov|7|23|E0510|cannot borrow 'h': a field was already moved or freed
+120_array_use_after_drop.zov|7|22|E0504|use of freed value 'arr'
+121_array_double_drop.zov|7|15|E0509|value was already freed: 'arr'
+122_mutate_under_slice_alias.zov|6|9|E0508|cannot mutate 'view': underlying data is borrowed by 'alias'
+123_deeply_nested_view_escape.zov|16|12|E0512|cannot return borrowed data from local 'x'
+124_deep_drop_array.zov|26|15|E0509|value was already freed: 'arr'
+125_deep_nested_owner_move.zov|18|15|E0503|use of moved value 'original'
+126_aggregate_copy_preserves_all_loans.zov|14|5|E0502|cannot free 'second_owner': it is still borrowed by 'copied'
+127_returned_reborrow_keeps_owner.zov|10|5|E0508|cannot assign to 'value': mutably borrowed by 'q'
+128_reference_copy_all_origins.zov|13|5|E0502|cannot free 'second_owner': it is still borrowed by 'copied'
+129_explicit_reborrow_keeps_owner.zov|6|5|E0508|cannot assign to 'value': mutably borrowed by 'q'
+130_slice_element_keeps_backing_owner.zov|9|15|E0502|cannot free 'arr': it is still borrowed by 'item'
+131_mut_slice_element_alias.zov|6|26|E0506|cannot mutably borrow 'values': shared borrow is active
+132_method_returned_view_keeps_receiver.zov|12|5|E0502|cannot free 'owner': it is still borrowed by 'view'

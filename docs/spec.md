@@ -49,6 +49,9 @@ relates to the production-ready release gate.
   (`io::println`, `Color::Red`).
 - `use <stdio.h> as c;` imports C headers as a namespaced FFI module; the
   header's declarations become `c::`-qualified calls.
+- Imported C calls are checked for arity and compatible types, but pointer
+  lifetime, retention, aliasing, and ownership remain the caller's
+  responsibility (see the ownership boundary contract in §7).
 - Only `export`-qualified declarations are visible to importers
   (`export fn`, `export type`).
 
@@ -150,31 +153,50 @@ prefixes: OWN = ownership/borrow checking.
   `&T`, `str`, and slices of copyable data copy. `&mut T` is linear: copying
   a `&mut T` binding is rejected (`E0503`; `tests/neg/31`).
 - **OWN-03 — partial moves.** A direct field of a resource container may be
-  moved out; the container then may not be moved or dropped as a whole
-  (`E0510`; `tests/neg/51, 77`) while disjoint fields stay readable. Moving
-  deeper than one field, or out of a non-resource struct, is rejected
-  (`E0511`; `tests/neg/34`).
-- **OWN-04 — branch state.** When one surviving branch moves or frees a
-  value and another leaves it live, a later assignment to it is rejected
-  (`E0517`; `tests/neg/76`); a later read after a path-dependent move is
-  rejected (`E0503`; `tests/neg/07, 16, 52`).
+  moved or freed individually; the container then may not be moved or dropped
+  as a whole (`E0510`; `tests/neg/51, 77, 115-117`) while disjoint fields stay
+  readable or borrowed individually. A whole-owner borrow after any partial
+  move/free is rejected, and borrowing a moved/freed field is rejected
+  (`tests/neg/118-119`). Moving deeper than one field, or out of a
+  non-resource struct, is rejected (`E0511`; `tests/neg/34`).
+- **OWN-04 — branch and loop state.** When one surviving branch moves or
+  frees a value and another leaves it live, a later assignment to it is
+  rejected (`E0517`; `tests/neg/76`); a later read after a path-dependent
+  move is rejected (`E0503`; `tests/neg/07, 16, 52`). An outer value consumed
+  on a loop back edge must be reinitialized (`E0513`; `tests/neg/110-112,
+  114`); break-exit states are merged with the zero-iteration path so later
+  use of a conditionally freed value is rejected (`tests/neg/113`).
 
 **Borrows.**
 
 - **OWN-05 — borrows may not outlive their source.** Freeing, dropping, or
   otherwise ending the source's lifetime while a view or `getref`/`findref`
   borrow is live is rejected (`E0502`; `tests/neg/21, 26-29, 36, 46-50, 54,
-  55, 56, 80, 81, 84, 90`).
+  55, 56, 80, 81, 84, 90, 109`). Nested calls preserve the source borrow
+  from `getref` results (`tests/neg/108-109`).
 - **OWN-06 — mutation through a shared view is rejected** (`E0508`;
-  `tests/neg/10, 19, 66, 67`).
+  `tests/neg/10, 19, 66, 67, 122`). A write through a mutable slice binding
+  checks overlapping borrows of the slice's tracked backing owner; a mutable
+  slice-element reborrow also rejects an overlapping shared backing loan
+  (`E0506`; `tests/neg/131`).
 - **OWN-07 — aliasing.** Passing one place as two arguments in a way that
   would alias (`E0514`; `tests/neg/09`), reborrowing through a conflicting
-  path (`E0505`; `tests/neg/30, 32`), appending to a container while a slice
-  borrow is live (`E0506`; `tests/neg/22`), and appending through an
-  immutable binding (`E0516`; `tests/neg/14`) are rejected.
+  path (`E0505`; `tests/neg/30, 32, 98-99`), returning a mutable reference
+  passed through an existing `&mut` binding while leaving the source usable
+  (`tests/neg/103`), passing the same `&mut` binding twice or combining it
+  with an explicit reborrow in one call (`E0514`; `tests/neg/105-107`),
+  appending to a container while a slice borrow is live
+  (`E0506`; `tests/neg/22`), and appending through an immutable binding
+  (`E0516`; `tests/neg/14`) are rejected.
 - **OWN-08 — references may not escape.** Returning a reference (or a view
-  produced by one) to a local is rejected (`E0512`; `tests/neg/11, 33, 35,
-  49`).
+  produced by one) to local storage is rejected (`E0512`; `tests/neg/11, 33,
+  35, 49, 100`). This includes directly returning a reference to a function
+  parameter's own binding (`tests/neg/101-102`). Returning through a
+  reference/view parameter may refer to its caller-owned pointee or backing
+  storage; the caller tracks that
+  provenance and rejects conflicting use while the returned borrow is live
+  (`tests/neg/98-99, 103-104`; valid field reborrow:
+  `tests/66_return_field_reborrow.zov`).
 
 **Drops, frees, and container element access.**
 
@@ -182,7 +204,9 @@ prefixes: OWN = ownership/borrow checking.
   74`); use after free is rejected (`E0504`; `tests/neg/40, 69`); dropping a
   moved value is rejected (`E0503`; `tests/neg/68, 72, 73`).
 - **OWN-10 — `mem::drop` requires a place.** Temporaries and places reached
-  through a reference are rejected (`E0605`; `tests/neg/71, 75`).
+  through a reference are rejected (`E0605`; `tests/neg/71, 75`). Dropping an
+  owned place consumes it; subsequent use or a second drop is rejected
+  (`tests/neg/120-121`).
 - **OWN-11 — container elements are not tracked individually.** Moving,
   dropping, or freeing an element through an index, and by-value iteration
   over owned elements, are rejected (`E0518`; `tests/neg/87-89, 92, 93`).
@@ -202,10 +226,21 @@ prefixes: OWN = ownership/borrow checking.
 **Invariants that are *not* checked** (documented limits, not rules the
 checker enforces):
 
-- Individual container elements, pointer provenance, and reallocation are
-  not tracked; raw pointers and element references are the unsafe subset.
+- The checker does not track individual container elements, arbitrary
+  raw-pointer provenance, or reallocation. Ordinary array/slice references
+  are checked at owner granularity rather than by element index. Raw-pointer
+  dereferences and any references or slices derived from raw pointers are outside the
+  ownership guarantees. Zov has no `unsafe`-block gate for these operations,
+  so this is a programmer contract, not a compiler-enforced restriction.
+- C FFI calls that accept or return pointers are outside ownership and
+  lifetime checking; callers must uphold the C API's validity, retention,
+  mutability, and ownership requirements.
 - There are no destructor traits and no scope-exit cleanup; `defer` only
   delays a call the program wrote.
+- No concurrency or thread-safety rules are enforced. In particular, Zov
+  references and mutable references are not proven safe across threads or
+  callbacks that execute concurrently; callers must synchronize shared state
+  when using thread APIs through C FFI.
 
 ## 8. Representation and ABI
 

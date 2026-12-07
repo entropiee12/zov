@@ -1,0 +1,28 @@
+// MUST FAIL: dropping a deeply nested owned array must consume its binding
+use std::mem as mem;
+
+type A0 = [1]String;
+type A1 = [1]A0;
+type A2 = [1]A1;
+type A3 = [1]A2;
+type A4 = [1]A3;
+type A5 = [1]A4;
+type A6 = [1]A5;
+type A7 = [1]A6;
+type A8 = [1]A7;
+type A9 = [1]A8;
+type A10 = [1]A9;
+type A11 = [1]A10;
+type A12 = [1]A11;
+type A13 = [1]A12;
+type A14 = [1]A13;
+type A15 = [1]A14;
+type A16 = [1]A15;
+type A17 = [1]A16;
+
+export fn main() i32 = {
+    let arr: A17 = [[[[[[[[[[[[[[[[[[String::from("deep")]]]]]]]]]]]]]]]]]];
+    mem::drop(arr);
+    mem::drop(arr);
+    return 0;
+};

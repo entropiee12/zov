@@ -1,0 +1,12 @@
+// MUST FAIL: borrowing an element through a slice keeps its backing array alive
+use std::io;
+use std::mem as mem;
+
+export fn main() i32 = {
+    let mut arr: [1]String = [String::from("alive")];
+    let slice: []String = arr[0..1];
+    let item: &String = &slice[0];
+    mem::drop(arr);
+    io::println(item.view());
+    return 0;
+};

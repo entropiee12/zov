@@ -1,0 +1,8 @@
+// MUST FAIL: mutation through a slice must respect aliases of its owner
+export fn main() i32 = {
+    let mut values: [2]i32 = [1, 2];
+    let alias: &i32 = &values[0];
+    let mut view: []i32 = values[0..2];
+    view[0] = 9;
+    return *alias;
+};

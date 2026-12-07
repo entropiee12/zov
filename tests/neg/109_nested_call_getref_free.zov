@@ -1,0 +1,14 @@
+// MUST FAIL: a wrapper call must keep the source Vec alive
+use std::vec;
+
+fn id(r: &i32) &i32 = {
+    return r;
+};
+
+export fn main() i32 = {
+    let mut v = vec::new[i32]();
+    v.push(1);
+    let r: &i32 = id(v.getref(0));
+    v.free();
+    return *r;
+};

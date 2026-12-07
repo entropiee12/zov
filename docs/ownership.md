@@ -32,6 +32,8 @@ destroying an owned element through an index is rejected (`E0518`) so a
 later element overwrite cannot double-free an already-moved value.
 Borrowing (`&arr[i]`) and overwriting (`arr[i] = value`) remain
 available, and `mem::drop(arr)` destroys the whole array exactly once.
+Dropping the array consumes its binding; later reads and a second drop are
+rejected (`E0504` / `E0509`).
 Use `Vec.replace`, `Vec.remove`, or `Vec.pop` when ownership must leave a
 container element. Iterating owned elements by value (`for (x in arr)`) is
 also rejected (`E0518`); iterate indices and borrow each element.
@@ -65,10 +67,24 @@ fallthrough. Only genuinely mixed state -- one surviving branch moves or
 frees, another leaves the value live -- is rejected with `E0517`, because
 the compiler cannot choose between destroying and reinitializing.
 
+Loops check each back edge: an outer value moved, freed, or partially released
+in the body must be reinitialized before another iteration (`E0513`). A
+`continue` is a back edge. `break` exits carry their ownership state into the
+post-loop join, where a later invalid use is rejected. This applies to
+`while`, range, and foreach loops.
+
 Assignment through a raw-pointer index or a slice is not automatically
 destructive (the compiler does not track pointee ownership). Container
 APIs such as `Vec.set`, `Vec.replace`, and `Map.insert` perform the
-release themselves.
+release themselves. Writes through a mutable slice binding still check for
+other tracked borrows of the backing owner; the slice's own view loan does
+not block its write. A mutable reference to a slice element also checks for
+overlapping loans on the tracked backing owner. Because elements are not
+tracked individually, the checker does not use element indices to prove that
+two accesses are disjoint. A mutable reference to a slice element also checks for
+overlapping loans on the tracked backing owner. Because elements are not
+tracked individually, the checker does not use element indices to prove that
+two accesses are disjoint.
 
 ## Explicit destruction
 
@@ -110,8 +126,8 @@ Zov has no scope-exit destructors. These operations release resources:
 Freeing or dropping while a borrow of the place is live is rejected
 (`E0502`), as is freeing a moved field (`E0503`). Calling `free()` on a
 field reached through a reference is rejected (`E0605`): the owner would
-not know the field was released. Free the owning binding instead. A
-Freeing a value that a deferred cleanup already frees is rejected (`E0515`,
+not know the field was released. Free the owning binding instead. Freeing
+a value that a deferred cleanup already frees is rejected (`E0515`,
 `tests/neg/96_defer_free_conflict.zov`).
 
 ## Structs
@@ -123,9 +139,10 @@ type Holder = resource struct {
 };
 ```
 
-Moving a `Holder` transfers the owned label. Moving `h.label` out leaves
-`h` partially moved: `h.id` stays readable, `h` cannot be moved or
-dropped. `mem::drop(h)` frees the label exactly once.
+Moving a `Holder` transfers the owned label. Moving `h.label` out or freeing
+it directly leaves `h` partially consumed: `h.id` stays readable, but `h`
+cannot be moved or dropped. `mem::drop(h)` frees the label exactly once
+when the whole owner remains intact.
 
 A struct that contains a container but is itself not declared `resource`
 is still linear, because a `Vec`/`Map` field is linear.
@@ -232,6 +249,20 @@ in both hosted and freestanding builds. Importers cannot call through
 `E0306`, while an unexported Zov function or type is simply absent from
 the module's public name table (`E0403` / `E0408`).
 
+## FFI boundary contract
+
+Imported C declarations are checked for arity and compatible scalar and
+pointer types. C pointer return types become nullable Zov pointers because
+the compiler cannot prove that a C function returned a non-null address.
+The checker does not infer C ownership, pointer lifetimes, aliasing, or
+whether a callee stores a pointer for later use. A pointer-bearing FFI call
+is therefore an unchecked boundary: the caller must keep passed storage
+valid for every access the C function performs, obey the C API's mutability
+and ownership rules, and ensure retained pointers outlive their use. Do not
+free Zov-owned storage while C may still use it, or free C-owned storage
+through a Zov owner. Use a Zov wrapper when a C API needs a stronger
+checked contract.
+
 ## Module visibility
 
 `export fn` and `export type` are visible to importers. A plain `fn` or
@@ -254,12 +285,29 @@ avoid giving two private helper types the same name.
   is still initialized; use `Vec.replace`/`Vec.remove` for owned elements
   when ownership must move out. Assigning through a slice still does not
   destroy the previous element; use `Vec.set` for owned values.
+- Up to eight moved fields and eight freed fields are tracked per binding.
+  If either list overflows, further partial-field accesses fail closed with
+  `E0510` rather than permitting an untracked use or double release.
+- A moved or freed field cannot be borrowed, and the partially changed owner
+  cannot be borrowed as a whole. Known disjoint fields remain independently
+  accessible.
 - Dropping a raw-pointer value is a no-op: the pointer carries no
   ownership information. Dropping through `*p` is not checked against
   the allocation's real lifetime, so it belongs to the unsafe subset.
+- Pointer-bearing FFI calls do not receive lifetime, retention, aliasing,
+  or ownership checks. The caller must satisfy the C API's pointer contract.
 - The borrow checker tracks bindings, first-level fields, views, and
-  explicit loans. It does not track individual container elements,
-  arbitrary pointer provenance, or reallocations. Treat raw pointers and
-  element references as unsafe.
+  explicit loans. Ordinary array/slice references are checked at the owner
+  level, not by element index. It does not track individual container
+  elements, arbitrary raw-pointer provenance, or reallocation. Raw-pointer
+  dereferences and any references or slices derived from raw pointers are outside the
+  ownership guarantees. Zov currently has no `unsafe`-block gate for these
+  operations, so this is a programmer contract rather than a compiler-enforced
+  restriction.
 - No destructor traits, scope-exit cleanup, or `defer`-based resource
   drop exists. `defer` only delays a call the program wrote.
+- No concurrency model or thread-safety checks are implemented. The borrow
+  checker does not prove that references remain valid across threads or
+  synchronized foreign callbacks; pointer-bearing FFI is outside these checks.
+  Programs that create threads through C must provide their own synchronization
+  and ensure shared storage outlives every concurrent access.

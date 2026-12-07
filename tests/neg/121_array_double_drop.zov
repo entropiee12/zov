@@ -1,0 +1,9 @@
+// MUST FAIL: a dropped array must not be released twice
+use std::mem as mem;
+
+export fn main() i32 = {
+    let arr: [2]String = [String::from("a"), String::from("b")];
+    mem::drop(arr);
+    mem::drop(arr);
+    return 0;
+};
