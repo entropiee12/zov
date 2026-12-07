@@ -176,7 +176,9 @@ prefixes: OWN = ownership/borrow checking.
   from `getref` results (`tests/neg/108-109`).
 - **OWN-06 — mutation through a shared view is rejected** (`E0508`;
   `tests/neg/10, 19, 66, 67, 122`). A write through a mutable slice binding
-  also checks overlapping borrows of the slice's tracked backing owner.
+  checks overlapping borrows of the slice's tracked backing owner; a mutable
+  slice-element reborrow also rejects an overlapping shared backing loan
+  (`E0506`; `tests/neg/131`).
 - **OWN-07 — aliasing.** Passing one place as two arguments in a way that
   would alias (`E0514`; `tests/neg/09`), reborrowing through a conflicting
   path (`E0505`; `tests/neg/30, 32, 98-99`), returning a mutable reference
