@@ -17,8 +17,11 @@ def main():
         status = statuses.get(result, "Skipped")
         if name in classified and result in {"success", "failure"}:
             code = os.environ.get(f"{name.upper()}_STATUS")
-            status = {"0": "Passed", "1": "Blocking violations", "2": "Checker execution failure"}.get(
-                code, "Checker execution failure")
+            if name == "shellcheck" and code == "1":
+                status = "Manual review findings"
+            else:
+                status = {"0": "Passed", "1": "Blocking violations",
+                          "2": "Checker execution failure"}.get(code, "Checker execution failure")
         print(f"**{label}** — {status}\n")
         if name not in classified | {"cppcheck"} and result != "failure":
             continue
