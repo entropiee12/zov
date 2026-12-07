@@ -1,8 +1,8 @@
-ZOV Brand Usage License 1.0 (ZBUL-1.0)
+Zov Brand Usage License 1.0 (ZBUL-1.0)
 
 1. Covered assets
 
-ZOV™ and Zovi™ are claimed trademarks of The Zov Programming Language. The ™
+Zov™ and Zovi™ are claimed trademarks of The Zov Programming Language. The ™
 symbol indicates a trademark claim and does not indicate registration.
 
 This license applies only to visual branding assets of The Zov Programming
