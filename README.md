@@ -16,13 +16,6 @@
   <a href="https://zov-lang.pages.dev/"><img src="https://img.shields.io/badge/docs-Starlight-845EF7" alt="Documentation" /></a>
 </p>
 
-[![CI](https://github.com/entropiee12/zov/actions/workflows/ci.yml/badge.svg)](https://github.com/entropiee12/zov/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/entropiee12/zov)](https://github.com/entropiee12/zov/releases)
-[![Compiler and package manager: GPLv3 only](https://img.shields.io/badge/compiler%20%26%20package%20manager-GPLv3%20only-blue)](LICENSE_GPLv3)
-[![Standard library and runtime headers: BSD-2-Clause](https://img.shields.io/badge/std%20%26%20runtime%20headers-BSD--2--Clause-blue)](LICENSE_BSD-2)
-[![Documentation prose: CC-BY-4.0](https://img.shields.io/badge/documentation%20prose-CC--BY--4.0-blue)](LICENSE_CC-BY-4.0)
-[![Documentation](https://img.shields.io/badge/docs-Starlight-845EF7)](https://zov-lang.pages.dev/)
-
 Zov is an experimental systems programming language that compiles to ISO C99. Its toolchain includes ownership and borrow checks, project builds, and package management.
 
 ## Install
