@@ -536,8 +536,11 @@ static int type_contains_view(Borrow *b, Type *t, int depth)
  * receiver's existing view loans. */
 static int type_contains_ref(Type *t, int depth)
 {
-    if (!t || depth > 8)
+    if (!t)
         return 0;
+    /* A depth limit is uncertainty, not proof that no reference exists. */
+    if (depth > 8)
+        return 1;
     switch (t->kind) {
     case TY_REF:
     case TY_MUTREF:
