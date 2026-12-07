@@ -542,6 +542,60 @@ run_frontend_api() {
     fi
 }
 
+run_syntax_view() {
+    syntax_valid_input="$TMP/syntax view input.zov"
+    syntax_v1_report="$TMP/syntax view v1.txt"
+    syntax_v2_report="$TMP/syntax view v2.txt"
+    syntax_invalid_input="$TMP/syntax view invalid.zov"
+    syntax_invalid_report="$TMP/syntax view invalid.txt"
+    syntax_nul_input="$TMP/syntax view nul.zov"
+    syntax_nul_report="$TMP/syntax view nul.txt"
+
+    printf '/* \316\200 */\nexport fn main() void = {};\n' >"$syntax_valid_input"
+    if "$ZOV" syntax --view-v1 --input "$syntax_valid_input" \
+        --output "$syntax_v1_report" >"$TMP/syntax-v1.stdout" 2>"$TMP/syntax-v1.stderr" &&
+        grep -Fxq 'ZOV-SYNTAX 1' "$syntax_v1_report" &&
+        ! grep -q '^D ' "$syntax_v1_report" &&
+        "$ZOV" syntax --view-v2 --input "$syntax_valid_input" \
+            --output "$syntax_v2_report" >"$TMP/syntax-v2.stdout" 2>"$TMP/syntax-v2.stderr" &&
+        grep -Fxq 'ZOV-SYNTAX 2' "$syntax_v2_report" &&
+        grep -Fxq 'T 9 15' "$syntax_v2_report" &&
+        grep -q '^D fn 1 9 ' "$syntax_v2_report" &&
+        grep -Fxq 'OK' "$syntax_v2_report"; then
+        pass "syntax view v1/v2 file transport, Unicode byte offsets, and declaration record"
+    else
+        fail "syntax view v1/v2 file transport, Unicode byte offsets, and declaration record"
+        show_file "$TMP/syntax-v1.stderr"
+        show_file "$TMP/syntax-v2.stderr"
+    fi
+
+    printf 'fn broken() void = { let value = ; };\n' >"$syntax_invalid_input"
+    if "$ZOV" syntax --view-v2 --input "$syntax_invalid_input" \
+        --output "$syntax_invalid_report" >"$TMP/syntax-invalid.stdout" 2>"$TMP/syntax-invalid.stderr" &&
+        grep -q '^E ' "$syntax_invalid_report" &&
+        ! grep -Fxq 'OK' "$syntax_invalid_report" &&
+        "$ZOV" syntax --view-v1 --input "$syntax_valid_input" \
+            --output "$syntax_v1_report" >"$TMP/syntax-after-error.stdout" 2>"$TMP/syntax-after-error.stderr"; then
+        pass "syntax view reports malformed input without terminating the compiler"
+    else
+        fail "syntax view reports malformed input without terminating the compiler"
+        show_file "$TMP/syntax-invalid.stderr"
+        show_file "$syntax_invalid_report"
+    fi
+
+    printf 'fn main\000() void = {};\n' >"$syntax_nul_input"
+    if "$ZOV" syntax --view-v2 --input "$syntax_nul_input" \
+        --output "$syntax_nul_report" >"$TMP/syntax-nul.stdout" 2>"$TMP/syntax-nul.stderr" &&
+        grep -q '^E .* E0101 ' "$syntax_nul_report" &&
+        ! grep -Fxq 'OK' "$syntax_nul_report"; then
+        pass "syntax view reports embedded NUL bytes"
+    else
+        fail "syntax view reports embedded NUL bytes"
+        show_file "$TMP/syntax-nul.stderr"
+        show_file "$syntax_nul_report"
+    fi
+}
+
 run_native_ir() {
     if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
         -I"$ROOT/include" "$ROOT/tests/native_ir.c" "$ROOT/src/native_ir.c" \
@@ -2251,6 +2305,7 @@ done
 # ---------------------------------------------------------------------------
 
 run_frontend_api
+run_syntax_view
 run_native_ir
 run_native_opt
 if sh "$ROOT/tests/native_x86.sh" "$ROOT" "$TMP"; then
