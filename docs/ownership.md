@@ -282,9 +282,13 @@ avoid giving two private helper types the same name.
 - Pointer-bearing FFI calls do not receive lifetime, retention, aliasing,
   or ownership checks. The caller must satisfy the C API's pointer contract.
 - The borrow checker tracks bindings, first-level fields, views, and
-  explicit loans. It does not track individual container elements,
-  arbitrary pointer provenance, or reallocations. Treat raw pointers and
-  element references as unsafe.
+  explicit loans. Ordinary array/slice references are checked at the owner
+  level, not by element index. It does not track individual container
+  elements, arbitrary raw-pointer provenance, or reallocation. Raw-pointer
+  dereferences and references derived from raw pointers are outside the
+  ownership guarantees. Zov currently has no `unsafe`-block gate for these
+  operations, so this is a programmer contract rather than a compiler-enforced
+  restriction.
 - No destructor traits, scope-exit cleanup, or `defer`-based resource
   drop exists. `defer` only delays a call the program wrote.
 - No concurrency model or thread-safety checks are implemented. The borrow
