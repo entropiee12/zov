@@ -2533,6 +2533,7 @@ static int b_stmt(Borrow *b, Stmt *s)
             if (root && s->u.let.ty
                 && (s->u.let.ty->kind == TY_REF
                     || s->u.let.ty->kind == TY_MUTREF)) {
+                size_t source_loan_count = b->loans.len;
                 Loan l;
                 memset(&l, 0, sizeof(l));
                 l.holder = s->u.let.name;
@@ -2542,6 +2543,19 @@ static int b_stmt(Borrow *b, Stmt *s)
                 l.active = 1;
                 l.last_use = recorded_last_use(b, s->u.let.name);
                 da_push(&b->loans, l);
+
+                /* If the place is itself a view/reference holder, the
+                 * element/field reference also depends on its backing roots. */
+                for (size_t i = 0; i < source_loan_count; i++) {
+                    Loan inherited = b->loans.items[i];
+                    if (!inherited.active || inherited.holder != root)
+                        continue;
+                    inherited.holder = s->u.let.name;
+                    inherited.last_use = recorded_last_use(b, s->u.let.name);
+                    if (init->borrow_mut)
+                        inherited.exclusive = 1;
+                    da_push(&b->loans, inherited);
+                }
             }
             return 0;
         }
