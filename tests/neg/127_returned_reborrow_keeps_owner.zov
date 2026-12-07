@@ -1,0 +1,12 @@
+// MUST FAIL: a returned reborrow must keep the original owner exclusively borrowed
+fn pass(r: &mut i32) &mut i32 = {
+    return r;
+};
+
+export fn main() i32 = {
+    let mut value: i32 = 1;
+    let mut r: &mut i32 = &mut value;
+    let q: &mut i32 = pass(r);
+    value = 2;
+    return *q;
+};
