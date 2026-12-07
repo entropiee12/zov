@@ -7,6 +7,7 @@
     "Makefile",
     "tools/compiler*.sh",
     "tools/compiler.mk",
+    "tools/portability.json",
     "src/main.c",
     "src/driver.c",
     "src/codegen.c",
@@ -49,18 +50,6 @@
       "spdx": "BSD-2-Clause"
     }
   ],
-  "posix_units": [
-    "src/cimport.c",
-    "src/diag.c",
-    "src/driver.c",
-    "src/main.c",
-    "src/modules.c",
-    "src/native_debug.c",
-    "src/native_elf.c",
-    "src/native_macho.c",
-    "src/pkg.c",
-    "src/platform.c"
-  ],
   "make_files": [
     "Makefile",
     "tools/compiler.mk"
@@ -69,7 +58,7 @@
   "exceptions": [
     {
       "path": "tests/run.sh",
-      "line": 1905,
+      "line": 1909,
       "rule": "CES-013",
       "rationale": "The fixture verifies a SHA-256 package digest; sha256sum is the GNU/Linux host implementation and POSIX defines no SHA-256 utility.",
       "approval": "ENT-111 maintainer approval",
@@ -77,7 +66,7 @@
     },
     {
       "path": "tests/run.sh",
-      "line": 1908,
+      "line": 1912,
       "rule": "CES-013",
       "rationale": "The fixture verifies a SHA-256 package digest; sha256 is the BSD/macOS host implementation and POSIX defines no SHA-256 utility.",
       "approval": "ENT-111 maintainer approval",
@@ -85,7 +74,7 @@
     },
     {
       "path": "tests/run.sh",
-      "line": 1910,
+      "line": 1914,
       "rule": "CES-013",
       "rationale": "The fixture verifies a SHA-256 package digest; shasum is the macOS fallback and POSIX defines no SHA-256 utility.",
       "approval": "ENT-111 maintainer approval",

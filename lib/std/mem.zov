@@ -22,6 +22,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 use <stdlib.h> as c;
+use <zov_alloc.h> as runtime;
 
 // Explicit destruction: releases the resources `value` owns (owned
 // strings, nested resource fields, the active payload of a tagged
@@ -42,9 +43,16 @@ export fn alloc[T](count: usize)*T = {
     if (n == 0usize) {
         n = 1usize;
     };
-    let raw: nullable * void = c::calloc(n, elem);
+    let bytes: usize = n * elem;
+    let raw: nullable * void = runtime::zov_rt_alloc(bytes);
     if (raw == null) {
         c::abort();
+    };
+    let data: *u8 = (raw !) as *u8;
+    let mut i: usize = 0usize;
+    while (i < bytes) {
+        data[i] = 0u8;
+        i += 1usize;
     };
     return (raw !) as *T;
 };
@@ -56,7 +64,7 @@ export fn reallocbuf[T](ptr: *T, new_count: usize)*T = {
     if (n == 0usize) {
         n = 1usize;
     };
-    let raw: nullable * void = c::realloc(ptr as *void, n * elem);
+    let raw: nullable * void = runtime::zov_rt_realloc(ptr as *void, n * elem);
     if (raw == null) {
         c::abort();
     };
@@ -64,5 +72,5 @@ export fn reallocbuf[T](ptr: *T, new_count: usize)*T = {
 };
 
 export fn freeptr[T](ptr: *T) void = {
-    c::free(ptr as *void);
+    runtime::zov_rt_free(ptr as *void);
 };
