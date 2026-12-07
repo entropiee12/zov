@@ -286,8 +286,9 @@ static int type_is_resource(Borrow *b, Type *t)
 
 static int struct_is_move(Borrow *b, const char *name, int depth)
 {
+    /* Unknown depth cannot prove a composite is copyable. */
     if (depth > 8)
-        return 0;
+        return 1;
     for (size_t i = 0; i < b->prog->decls.len; i++) {
         Decl *d = b->prog->decls.items[i];
         if (d->kind != DL_TYPE || d->u.type.alias_ty
@@ -329,8 +330,11 @@ static int ty_is_move(Borrow *b, Type *t, int depth)
  * code generator so the borrow checker also consumes the dropped place. */
 static int type_needs_drop(Borrow *b, Type *t, int depth)
 {
-    if (!t || depth > 16)
+    if (!t)
         return 0;
+    /* Unknown depth cannot prove a composite has no owned resources. */
+    if (depth > 16)
+        return 1;
     switch (t->kind) {
     case TY_STRUCT: {
         if (t->name && zstr_eq(t->name, "String"))
