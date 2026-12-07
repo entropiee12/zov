@@ -1,0 +1,66 @@
+ZOV Brand Usage License 1.0 (ZBUL-1.0)
+
+1. Covered assets
+
+This license applies only to visual branding assets of The Zov Programming Language or Zovi that are
+identified as covered by ZBUL-1.0 and that the relevant rights holder is
+authorized to license ("Covered Assets"). It does not apply to software,
+documentation text, third-party material, or assets whose rights are not held
+or controlled by that rights holder.
+
+2. Permission for community use
+
+Subject to this license, the rights holder grants you a worldwide, royalty-free
+permission to copy, display, perform, adapt, and share Covered Assets for:
+
+* community content, including monetized videos and livestreams;
+* tutorials, educational materials, articles, and presentations;
+* fan art, memes, wallpapers, and profile pictures;
+* personal, noncommercial merchandise;
+* community projects and unofficial integrations with The Zov Programming Language, when their unofficial
+  status is clear; and
+* redistribution of Covered Assets, if you preserve the applicable license
+  notice, attribution, and any existing rights notices.
+
+No separate permission is needed for ordinary community content. Attribution
+is optional for section 2 uses that do not redistribute a standalone Covered
+Asset. For standalone redistribution, include this license or a durable link
+to its canonical text, preserve any supplied attribution and rights notices,
+and if none is supplied, include the credit "Zovi is the official mascot of The Zov Programming Language". Identify material changes.
+
+3. Uses requiring written permission
+
+Obtain separate written permission from the relevant rights holder before:
+
+* making or selling commercial merchandise featuring Zovi or official branding of The Zov Programming Language;
+* adopting branding of The Zov Programming Language as the primary identity of another project; or
+* commercially licensing or reselling Covered Assets as standalone assets.
+
+These limits do not prevent monetized community content or the other uses
+expressly permitted in section 2.
+
+4. Accurate representation and legal exceptions
+
+Do not falsely claim ownership of Covered Assets, or claim that The Zov Programming Language or its
+maintainers endorse, sponsor, or are officially affiliated with you, your
+product, or your project. Clearly identify unofficial projects and
+integrations as unofficial.
+
+Nothing in this license restricts fair use or other exceptions and limitations
+provided by applicable law, including criticism, commentary, and parody. No
+rights are granted beyond rights the relevant rights holder is legally able to
+grant. This license does not grant general rights to use any name or mark
+outside the uses stated here.
+
+5. Other licenses and disclaimer
+
+ZBUL-1.0 is separate from GPL-3.0-only, BSD-2-Clause, and CC-BY-4.0. Those
+licenses continue to apply to their own covered software and documentation;
+they do not extend to Covered Assets unless their own notices expressly say
+so. ZBUL-1.0 is a custom project license. It is not represented as an
+SPDX-listed or OSI-approved license. Its custom machine-readable identifier is
+LicenseRef-ZOV-Brand-Usage-1.0.
+
+Covered Assets are provided without warranty, to the extent permitted by law.
+Nothing here limits rights or remedies that applicable law does not allow to
+be limited.
