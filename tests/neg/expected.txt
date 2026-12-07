@@ -123,7 +123,7 @@
 120_array_use_after_drop.zov|7|22|E0504|use of freed value 'arr'
 121_array_double_drop.zov|7|15|E0509|value was already freed: 'arr'
 122_mutate_under_slice_alias.zov|6|9|E0508|cannot mutate 'view': underlying data is borrowed by 'alias'
-123_deeply_nested_view_escape.zov|15|12|E0512|cannot return borrowed data from local 'x'
+123_deeply_nested_view_escape.zov|16|12|E0512|cannot return borrowed data from local 'x'
 124_deep_drop_array.zov|26|15|E0509|value was already freed: 'arr'
 125_deep_nested_owner_move.zov|18|15|E0503|use of moved value 'original'
 126_aggregate_copy_preserves_all_loans.zov|14|5|E0502|cannot free 'second_owner': it is still borrowed by 'copied'
