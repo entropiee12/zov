@@ -5,7 +5,7 @@
 [![Compiler and package manager: GPLv3 only](https://img.shields.io/badge/compiler%20%26%20package%20manager-GPLv3%20only-blue)](LICENSE_GPLv3)
 [![Standard library and runtime headers: BSD-2-Clause](https://img.shields.io/badge/std%20%26%20runtime%20headers-BSD--2--Clause-blue)](LICENSE_BSD-2)
 [![Documentation prose: CC-BY-4.0](https://img.shields.io/badge/documentation%20prose-CC--BY--4.0-blue)](LICENSE_CC-BY-4.0)
-[![Documentation](https://img.shields.io/badge/docs-Starlight-845EF7)](https://entropiee12.github.io/zov-docs/)
+[![Documentation](https://img.shields.io/badge/docs-Starlight-845EF7)](https://zov-lang.pages.dev/)
 
 Zov is an experimental systems programming language that compiles to ISO C99. Its toolchain includes ownership and borrow checks, project builds, and package management.
 
@@ -30,7 +30,7 @@ Invoke-WebRequest https://raw.githubusercontent.com/entropiee12/zov/HEAD/install
 
 It installs to your user profile by default. Use `-Version TAG`, `-Prefix DIR`, or `-FromDir DIR` to customize the install. Windows releases currently target x86-64.
 
-Or [build from source](https://entropiee12.github.io/zov-docs/getting-started/).
+Or [build from source](https://zov-lang.pages.dev/getting-started/).
 
 ## Try Zov
 
@@ -49,14 +49,14 @@ zov hello.zov -o hello
 
 ## Resources
 
-- [Documentation](https://entropiee12.github.io/zov-docs/) — installation, language guide, toolchain, packages, and production-readiness status
+- [Documentation](https://zov-lang.pages.dev/) — installation, language guide, toolchain, packages, and production-readiness status
 - [Language server](https://github.com/entropiee12/zov-lsp)
 - [Editor extensions](https://github.com/entropiee12/zov-extensions) — VS Code, Zed, and IntelliJ
 - [Releases](https://github.com/entropiee12/zov/releases)
 - [Issues](https://github.com/entropiee12/zov/issues)
 
 - **Status** — Experimental. CI and review do not establish production readiness.
-- **Authorship** — [AI usage and authorship](https://entropiee12.github.io/zov-docs/about/ai-usage/)
+- **Authorship** — [AI usage and authorship](https://zov-lang.pages.dev/about/ai-usage/)
 ## Licensing by component
 
 - **Compiler and embedded package manager** are licensed under [GPLv3 only](LICENSE_GPLv3).
