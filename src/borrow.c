@@ -1345,11 +1345,11 @@ static int expr_mentions_ident(Expr *e, const char *name)
         return expr_mentions_ident(e->u.field.base, name);
     case EX_INDEX:
         return expr_mentions_ident(e->u.index.base, name)
-               || expr_mentions_ident(e->u.index.index, name);
+            || expr_mentions_ident(e->u.index.index, name);
     case EX_SLICE:
         return expr_mentions_ident(e->u.slice.base, name)
-               || expr_mentions_ident(e->u.slice.start, name)
-               || expr_mentions_ident(e->u.slice.end, name);
+            || expr_mentions_ident(e->u.slice.start, name)
+            || expr_mentions_ident(e->u.slice.end, name);
     case EX_CALL:
         if (expr_mentions_ident(e->u.call.callee, name)
             || expr_mentions_ident(e->str_recv, name))
@@ -1360,10 +1360,10 @@ static int expr_mentions_ident(Expr *e, const char *name)
         return 0;
     case EX_BINARY:
         return expr_mentions_ident(e->u.binary.lhs, name)
-               || expr_mentions_ident(e->u.binary.rhs, name);
+            || expr_mentions_ident(e->u.binary.rhs, name);
     case EX_ASSIGN:
         return expr_mentions_ident(e->u.assign.lhs, name)
-               || expr_mentions_ident(e->u.assign.rhs, name);
+            || expr_mentions_ident(e->u.assign.rhs, name);
     case EX_CAST:
         return expr_mentions_ident(e->u.cast.e, name);
     case EX_COERCE:
@@ -1388,7 +1388,7 @@ static int expr_mentions_ident(Expr *e, const char *name)
         return 0;
     case EX_ORELSE:
         return expr_mentions_ident(e->u.orelse.lhs, name)
-               || expr_mentions_ident(e->u.orelse.val, name);
+            || expr_mentions_ident(e->u.orelse.val, name);
     case EX_TRY:
         return expr_mentions_ident(e->u.tryy, name);
     case EX_UNWRAP:
@@ -1409,6 +1409,100 @@ static int expr_mentions_view_origin(Expr *e, const char *param,
     return 0;
 }
 
+static void add_view_origin(StrList *derived, const char *name)
+{
+    if (!name)
+        return;
+    for (size_t i = 0; i < derived->len; i++)
+        if (derived->items[i] == name)
+            return;
+    da_push(derived, name);
+}
+
+static void expr_collect_view_assignments(Borrow *b, Expr *e,
+                                          const char *param,
+                                          StrList *derived)
+{
+    if (!e)
+        return;
+    switch (e->kind) {
+    case EX_ASSIGN:
+        if (e->u.assign.lhs && e->u.assign.lhs->kind == EX_IDENT
+            && e->u.assign.rhs
+            && type_contains_view(b, e->u.assign.rhs->type, 0)
+            && !place_through_raw_pointer(e->u.assign.rhs)
+            && expr_mentions_view_origin(e->u.assign.rhs, param, derived))
+            add_view_origin(derived, e->u.assign.lhs->u.ident);
+        expr_collect_view_assignments(b, e->u.assign.lhs, param, derived);
+        expr_collect_view_assignments(b, e->u.assign.rhs, param, derived);
+        break;
+    case EX_UNARY:
+        expr_collect_view_assignments(b, e->u.unary.e, param, derived);
+        break;
+    case EX_DEREF:
+        expr_collect_view_assignments(b, e->u.deref, param, derived);
+        break;
+    case EX_FIELD:
+        expr_collect_view_assignments(b, e->u.field.base, param, derived);
+        break;
+    case EX_INDEX:
+        expr_collect_view_assignments(b, e->u.index.base, param, derived);
+        expr_collect_view_assignments(b, e->u.index.index, param, derived);
+        break;
+    case EX_SLICE:
+        expr_collect_view_assignments(b, e->u.slice.base, param, derived);
+        expr_collect_view_assignments(b, e->u.slice.start, param, derived);
+        expr_collect_view_assignments(b, e->u.slice.end, param, derived);
+        break;
+    case EX_CALL:
+        expr_collect_view_assignments(b, e->u.call.callee, param, derived);
+        expr_collect_view_assignments(b, e->str_recv, param, derived);
+        for (size_t i = 0; i < e->u.call.args.len; i++)
+            expr_collect_view_assignments(b, e->u.call.args.items[i], param,
+                                          derived);
+        break;
+    case EX_BINARY:
+        expr_collect_view_assignments(b, e->u.binary.lhs, param, derived);
+        expr_collect_view_assignments(b, e->u.binary.rhs, param, derived);
+        break;
+    case EX_CAST:
+        expr_collect_view_assignments(b, e->u.cast.e, param, derived);
+        break;
+    case EX_COERCE:
+        expr_collect_view_assignments(b, e->u.coerce.e, param, derived);
+        break;
+    case EX_STRUCT_LIT:
+        for (size_t i = 0; i < e->u.stlit.fields.len; i++)
+            expr_collect_view_assignments(b, e->u.stlit.fields.items[i].val,
+                                          param, derived);
+        break;
+    case EX_ARR_LIT:
+        for (size_t i = 0; i < e->u.elems.len; i++)
+            expr_collect_view_assignments(b, e->u.elems.items[i], param,
+                                          derived);
+        break;
+    case EX_MATCH:
+        expr_collect_view_assignments(b, e->u.match.scrutinee, param,
+                                      derived);
+        for (size_t i = 0; i < e->u.match.arms.len; i++)
+            expr_collect_view_assignments(b, e->u.match.arms.items[i].val,
+                                          param, derived);
+        break;
+    case EX_ORELSE:
+        expr_collect_view_assignments(b, e->u.orelse.lhs, param, derived);
+        expr_collect_view_assignments(b, e->u.orelse.val, param, derived);
+        break;
+    case EX_TRY:
+        expr_collect_view_assignments(b, e->u.tryy, param, derived);
+        break;
+    case EX_UNWRAP:
+        expr_collect_view_assignments(b, e->u.unwrap, param, derived);
+        break;
+    default:
+        break;
+    }
+}
+
 static void block_collect_view_origins(Borrow *b, Block *block,
                                        const char *param, StrList *derived);
 
@@ -1423,13 +1517,12 @@ static void stmt_collect_view_origins(Borrow *b, Stmt *s,
             && type_contains_view(b, s->u.let.init->type, 0)
             && !place_through_raw_pointer(s->u.let.init)
             && expr_mentions_view_origin(s->u.let.init, param, derived)) {
-            int found = 0;
-            for (size_t i = 0; i < derived->len; i++)
-                if (derived->items[i] == s->u.let.name)
-                    found = 1;
-            if (!found)
-                da_push(derived, s->u.let.name);
+            add_view_origin(derived, s->u.let.name);
         }
+        expr_collect_view_assignments(b, s->u.let.init, param, derived);
+        break;
+    case ST_EXPR:
+        expr_collect_view_assignments(b, s->u.expr, param, derived);
         break;
     case ST_IF:
         block_collect_view_origins(b, s->u.iff.then_blk, param, derived);
@@ -1476,8 +1569,8 @@ static int stmt_returns_view_from_param(Borrow *b, Stmt *s,
     switch (s->kind) {
     case ST_RETURN:
         return s->u.ret && type_contains_view(b, s->u.ret->type, 0)
-               && expr_mentions_view_origin(s->u.ret, param, derived)
-               && !place_through_raw_pointer(s->u.ret);
+            && expr_mentions_view_origin(s->u.ret, param, derived)
+            && !place_through_raw_pointer(s->u.ret);
     case ST_IF:
         if (block_returns_view_from_param(b, s->u.iff.then_blk, param,
                                           derived))

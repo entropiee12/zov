@@ -1,7 +1,8 @@
 export type Owner = resource struct { data: String };
 
 fn (self: &Owner) view() str = {
-    let contents: str = self.data.view();
+    let mut contents: str = "";
+    contents = self.data.view();
     return contents;
 };
 
