@@ -1,12 +1,15 @@
-ZOV Brand Usage License 1.0 (ZBUL-1.0)
+Zov Brand Usage License 1.0 (ZBUL-1.0)
 
 1. Covered assets
 
-This license applies only to visual branding assets of The Zov Programming Language or Zovi that are
-identified as covered by ZBUL-1.0 and that the relevant rights holder is
-authorized to license ("Covered Assets"). It does not apply to software,
-documentation text, third-party material, or assets whose rights are not held
-or controlled by that rights holder.
+Zov™ and Zovi™ are claimed trademarks of The Zov Programming Language. The ™
+symbol indicates a trademark claim and does not indicate registration.
+
+This license applies only to visual branding assets of The Zov Programming
+Language or Zovi that are identified as covered by ZBUL-1.0 and that the
+relevant rights holder is authorized to license ("Covered Assets"). It does
+not apply to software, documentation text, third-party material, or assets
+whose rights are not held or controlled by that rights holder.
 
 2. Permission for community use
 
@@ -52,13 +55,10 @@ rights are granted beyond rights the relevant rights holder is legally able to
 grant. This license does not grant general rights to use any name or mark
 outside the uses stated here.
 
-5. Other licenses and disclaimer
+5. License identifier and disclaimer
 
-ZBUL-1.0 is separate from GPL-3.0-only, BSD-2-Clause, and CC-BY-4.0. Those
-licenses continue to apply to their own covered software and documentation;
-they do not extend to Covered Assets unless their own notices expressly say
-so. ZBUL-1.0 is a custom project license. It is not represented as an
-SPDX-listed or OSI-approved license. Its custom machine-readable identifier is
+ZBUL-1.0 is a custom project license. It is not represented as an SPDX-listed
+or OSI-approved license. Its custom machine-readable identifier is
 LicenseRef-ZOV-Brand-Usage-1.0.
 
 Covered Assets are provided without warranty, to the extent permitted by law.
