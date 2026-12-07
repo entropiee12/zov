@@ -80,5 +80,3 @@ See [CES.md](CES.md) for compiler engineering standards and
 ## Contributors
 
 [![Contributors](https://contrib.rocks/image?repo=entropiee12/zov)](https://github.com/entropiee12/zov/graphs/contributors)
-
-GitHub maintains the [contributor list and activity graph](https://github.com/entropiee12/zov/graphs/contributors).
