@@ -1345,11 +1345,11 @@ static int expr_mentions_ident(Expr *e, const char *name)
         return expr_mentions_ident(e->u.field.base, name);
     case EX_INDEX:
         return expr_mentions_ident(e->u.index.base, name)
-            || expr_mentions_ident(e->u.index.index, name);
+               || expr_mentions_ident(e->u.index.index, name);
     case EX_SLICE:
         return expr_mentions_ident(e->u.slice.base, name)
-            || expr_mentions_ident(e->u.slice.start, name)
-            || expr_mentions_ident(e->u.slice.end, name);
+               || expr_mentions_ident(e->u.slice.start, name)
+               || expr_mentions_ident(e->u.slice.end, name);
     case EX_CALL:
         if (expr_mentions_ident(e->u.call.callee, name)
             || expr_mentions_ident(e->str_recv, name))
@@ -1360,10 +1360,10 @@ static int expr_mentions_ident(Expr *e, const char *name)
         return 0;
     case EX_BINARY:
         return expr_mentions_ident(e->u.binary.lhs, name)
-            || expr_mentions_ident(e->u.binary.rhs, name);
+               || expr_mentions_ident(e->u.binary.rhs, name);
     case EX_ASSIGN:
         return expr_mentions_ident(e->u.assign.lhs, name)
-            || expr_mentions_ident(e->u.assign.rhs, name);
+               || expr_mentions_ident(e->u.assign.rhs, name);
     case EX_CAST:
         return expr_mentions_ident(e->u.cast.e, name);
     case EX_COERCE:
@@ -1388,7 +1388,7 @@ static int expr_mentions_ident(Expr *e, const char *name)
         return 0;
     case EX_ORELSE:
         return expr_mentions_ident(e->u.orelse.lhs, name)
-            || expr_mentions_ident(e->u.orelse.val, name);
+               || expr_mentions_ident(e->u.orelse.val, name);
     case EX_TRY:
         return expr_mentions_ident(e->u.tryy, name);
     case EX_UNWRAP:
@@ -1476,8 +1476,8 @@ static int stmt_returns_view_from_param(Borrow *b, Stmt *s,
     switch (s->kind) {
     case ST_RETURN:
         return s->u.ret && type_contains_view(b, s->u.ret->type, 0)
-            && expr_mentions_view_origin(s->u.ret, param, derived)
-            && !place_through_raw_pointer(s->u.ret);
+               && expr_mentions_view_origin(s->u.ret, param, derived)
+               && !place_through_raw_pointer(s->u.ret);
     case ST_IF:
         if (block_returns_view_from_param(b, s->u.iff.then_blk, param,
                                           derived))
