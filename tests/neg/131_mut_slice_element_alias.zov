@@ -1,0 +1,9 @@
+// MUST FAIL: mutable element reborrow must respect aliases of the backing array
+export fn main() i32 = {
+    let mut values: [1]i32 = [1];
+    let alias: &i32 = &values[0];
+    let mut view: []i32 = values[0..1];
+    let item: &mut i32 = &mut view[0];
+    *item = 2;
+    return *alias;
+};
