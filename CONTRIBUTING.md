@@ -37,3 +37,6 @@ compatibility, verification and assistance. Link any dependency review, RFC or
 maintainer approval required by [CES](CES.md#review-and-approval).
 
 Report vulnerabilities privately using the [security policy](SECURITY.md).
+## GitHub releases
+
+Use this order for each GitHub release description: link to the full version changelog in `entropiee12/zov-docs` first; list the included commits next, each as a shortened linked hash and commit subject only; finish with a `Thanks` list of contributor GitHub usernames only. Do not describe individual contributions or repeat the changelog. Keep the full release breakdown in the documentation changelog.
