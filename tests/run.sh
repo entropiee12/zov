@@ -452,6 +452,12 @@ EOF
     if [ "$status" -ge 128 ]; then
         fail "$base (compiler crashed or was signaled; status $status)"
         show_file "$TMP/neg_$base.err"
+        if [ "$(uname -s)" = Darwin ] && command -v lldb >/dev/null 2>&1; then
+            printf '    LLDB backtrace for %s:\n' "$base"
+            lldb --batch -o run -o 'thread backtrace all' -- \
+                "$ZOV" "$source" -o "$TMP/neg_out" 2>&1 |
+                sed 's/^/    /' || :
+        fi
         return
     fi
     if [ "$status" -ne 1 ]; then
