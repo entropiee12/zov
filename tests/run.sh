@@ -454,7 +454,9 @@ EOF
         show_file "$TMP/neg_$base.err"
         if [ "$(uname -s)" = Darwin ] && command -v lldb >/dev/null 2>&1; then
             printf '    LLDB backtrace for %s:\n' "$base"
-            lldb --batch -o run -o 'thread backtrace all' -- \
+            lldb --batch -o run -o 'thread backtrace all' \
+                -o 'register read x0 x1 x2 x3 x4 x8 x9 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28' \
+                -o 'disassemble --pc --bytes --count 24' -- \
                 "$ZOV" "$source" -o "$TMP/neg_out" 2>&1 |
                 sed 's/^/    /' || :
         fi
