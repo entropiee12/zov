@@ -42,6 +42,13 @@ a supported PE/COFF target validated separately in CI, but Windows is not yet
 part of this differential suite. FreeBSD remains unsupported as a native
 target.
 
+ENT-44's allocator and container paths remain outside this qualified subset:
+allocation, pointer, slice, and aggregate module calls must fail native
+lowering until the backend supports them. `tests/native_qualification.sh`
+keeps a C99-accepted allocator call as an explicit native-rejection fixture;
+the scalar `std::math::min` program remains the current supported std-module
+differential case.
+
 ## Performance sample
 
 `bench/native_compile.py` was run for seven iterations on Linux x86-64 using

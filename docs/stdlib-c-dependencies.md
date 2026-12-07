@@ -2,11 +2,11 @@
 
 Tracking: ENT-43 — Inventory std C dependencies and design full-Zov migration.
 
-This is a source inventory of the compiler tree at `5c70793` (the tree used
-for this branch). It describes current dependencies; it does not claim that
-all target combinations have equivalent behavior. The proposed sequence is
-planning only. A wholesale standard-library rewrite stays gated on native
-backend qualification and explicit API/ownership decisions.
+This is a source inventory of the standard-library and generated-support
+surfaces at the current repository tree. It describes current dependencies;
+it does not claim that all target combinations have equivalent behavior. The
+proposed sequence is planning only. A wholesale standard-library rewrite stays
+gated on native backend qualification and explicit API/ownership decisions.
 
 ## Current layers
 
@@ -39,10 +39,10 @@ explicit user/platform FFI responsibility.
 |---|---|---|---|
 | `std::str` | `eq`, `startswith`, `endswith`, `findbyte`, `trim`; zero-copy views | No module C imports. Generated string comparisons may call `memcmp`. | Pure queries are available in both modes. |
 | `std::math` | Integer helpers, `sqrt`, random and floating-point helpers | `<math.h>` (`fmin`, `fmax`, `fabs`, `pow`, rounding and trig); `<stdlib.h>` (`rand`). Pure integer helpers and Newton `sqrt` are Zov. | Pure helpers are available freestanding; random/libm-backed functions are rejected. |
-| `std::mem` | `drop`, typed `alloc`, `reallocbuf`, `freeptr` | `<stdlib.h>`: `calloc`, `realloc`, `free`, `abort`. | Hosted only. Allocation failure aborts; it is not yet an injectable hosted allocator. |
-| `std::vec` | Generic growable vector, slices, insertion/removal and destruction | Depends on `std::mem`; owns a resizable buffer and destroys owned elements. | Hosted only through allocator dependency. |
-| `std::map` | Generic open-addressed map, owned String keys, borrowed `str` lookups | Depends on `std::mem`; hashing and table logic are Zov/compiler-generated. | Hosted only through allocator dependency. |
-| `std::arena` | Bump allocator, reset and free | Backing storage uses `std::mem`; the module also has an unused `<stdlib.h>` import. | Hosted only. Reset does not destroy values placed in the arena. |
+| `std::mem` | `drop`, typed `alloc`, `reallocbuf`, `freeptr` | Private `zov_alloc.h` adapter for allocation and release. Hosted implementation uses the C allocator; freestanding targets provide runtime hooks. Allocation failure uses the language assertion panic. | Hosted by default; freestanding allocation requires platform hooks. Hosted hooks are injectable in tests. |
+| `std::vec` | Generic growable vector, slices, insertion/removal and destruction | Depends on `std::mem`; owns a resizable buffer and destroys owned elements. Bounds failures use the language assertion panic. Algorithms are in Zov. | Hosted only through allocator dependency. |
+| `std::map` | Generic open-addressed map, owned String keys, borrowed `str` lookups | Depends on `std::mem`; hashing, probing and table logic are Zov/compiler-generated. Invalid required lookups and invariant failures use the language assertion panic. | Hosted only through allocator dependency. |
+| `std::arena` | Bump allocator, reset and free | Backing storage uses `std::mem`; bump allocation and alignment logic are Zov. | Hosted only through allocator dependency. Reset does not destroy values placed in the arena. |
 | `std::io` | `readline`, `print`, `println`, `flush` | `<stdio.h>` for streaming and output; `zov_compat.h` for descriptor read. `codegen.c` specializes ordinary print calls into generated `stdio` code. | Hosted only today; input/output need a platform capability in a freestanding port. |
 | `std::fs` | Whole-file read/write, existence/type checks, create/remove/rename | `<stdio.h>`, `<dirent.h>`, and `zov_compat.h`; uses file streams, access, directory open, unlink, mkdir/rmdir and rename wrappers. | Hosted only. The compatibility header maps some operations to POSIX or Windows CRT APIs. |
 | `std::env` | Arguments, environment lookup/mutation, cwd and chdir | `<stdlib.h>` and `zov_compat.h`; `argscount`/`argat`/`get` also use compiler-generated startup/environment helpers. | Hosted only. `get` borrows environment storage; `getstr` copies it. |
@@ -86,8 +86,8 @@ must be captured before implementation changes:
   payload `2` in the Zov wrapper.
 - `time` exposes relative sleeps only. Resolution, interruption, overflow,
   and whether sleep is allowed in a freestanding target need a contract.
-- `mem::alloc` zero-initializes and aborts on allocation failure;
-  `reallocbuf` preserves contents and also aborts on failure. The global
+- `mem::alloc` zero-initializes and panics on allocation failure;
+  `reallocbuf` preserves contents and follows the same failure path. The global
   hosted allocator cannot currently be selected or scoped.
 - `io::readline` reads one byte at a time, strips LF and one trailing CR,
   distinguishes empty lines from EOF, and returns numeric error payloads.

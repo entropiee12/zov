@@ -36,7 +36,14 @@ A custom destructor receives the intact value exactly once. Its receiver is exem
 
 ## Raw allocation, C interop, and termination
 
-- Raw allocators manage storage, not the lifetime of a typed value stored there. Zeroed bytes do not establish that a resource value is initialized. The caller must initialize before use, destroy live contents before releasing storage, and use the matching allocator family. The existing hosted allocators preserve their checked size calculation, zero-count policy, and abort on allocation failure.
+- Raw allocators manage storage, not the lifetime of a typed value stored
+  there. Zeroed bytes do not establish that a resource value is initialized.
+  The caller must initialize before use, destroy live contents before
+  releasing storage, and use the matching allocator family. `std::mem`
+  checks size arithmetic, maps zero-count requests to one element, and uses
+  the standard assertion panic if its hosted allocation hook returns null.
+  This terminates the process; it does not return a recoverable allocation
+  error or unwind Zov scopes.
 - A pointer passed to or returned from C carries no ownership information. Borrowed pointers must stay valid for the agreed call or retention period. An owning wrapper must record the matching release operation. To transfer ownership out, consume the wrapper and disarm Zov cleanup as part of the transfer. A failed transfer retains the original owner unless the foreign API explicitly says otherwise.
 - Zov error and null propagation follow ordinary scope cleanup. Abort, traps, and foreign nonlocal exits do not unwind Zov scopes. Crossing a live owning Zov frame with C longjmp is unsupported.
 - Freestanding automatic cleanup may reuse drop helpers only when every reachable operation is supported by the target. Reject heap-backed owners with no available allocator and release hooks before emitting code. Pure value types and resource wrappers with supported release operations need no hosted allocator.

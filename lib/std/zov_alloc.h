@@ -35,7 +35,8 @@
  * Successful results have malloc alignment. Reallocation follows C realloc
  * ownership rules: failure returns null and leaves the old block live;
  * success transfers the old block into the returned allocation. Free accepts
- * null. std::mem currently aborts on a null result; String uses its OOM panic.
+ * null. std::mem routes a null result through the standard assertion panic;
+ * generated String code uses its OOM panic.
  *
  * Hosted tests may override these two hooks to exercise failure behavior.
  */

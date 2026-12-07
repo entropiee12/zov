@@ -23,8 +23,6 @@
 // POSSIBILITY OF SUCH DAMAGE.
 use std::mem as mem;
 
-use <stdlib.h> as c;
-
 export type MapNotFound = !void;
 
 // resource: the borrow checker rejects use-after-free and double-frees
@@ -121,15 +119,16 @@ export fn (self: &mut Map[K, V]) insert(key: K, val: V) void = {
         i += 1usize;
     };
     if (!inserted) {
-        c::abort();
+        assert(false);
     };
 };
 
-// Borrowed value access.  Missing keys abort, matching Vec.getref;
+// Borrowed value access.  Missing keys panic through the standard assertion
+// path, matching Vec.getref;
 // use get() for the fallible copy form (trivial values only).
 export fn (self: &Map[K, V]) getref(key: K)&V = {
     if (self.cap == 0usize) {
-        c::abort();
+        assert(self.cap != 0usize);
     };
     let h: u64 = hashval[K](key);
     let mut idx: usize = (h % (self.cap as u64)) as usize;
@@ -137,7 +136,7 @@ export fn (self: &Map[K, V]) getref(key: K)&V = {
     while (i < self.cap) {
         let st: u8 = (self.states !)[idx];
         if (st == 0u8) {
-            c::abort();
+            assert(false);
         };
         if (st == 1u8) {
             let k: K = (self.keys !)[idx];
@@ -149,7 +148,7 @@ export fn (self: &Map[K, V]) getref(key: K)&V = {
         idx = (idx + 1usize) % self.cap;
         i += 1usize;
     };
-    c::abort();
+    assert(false);
     return &((self.vals !)[0usize]);
 };
 
@@ -210,7 +209,7 @@ export fn (self: &Map[String, V]) getstrref(key: str)&V = {
     let v: &V = match (r) {
         case let p: &V => p,
         case MapNotFound => {
-            c::abort();
+            assert(false);
             return &((self.vals !)[0usize]);
         },
     };

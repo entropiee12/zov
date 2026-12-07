@@ -135,4 +135,19 @@ grep -F 'native Zov module call targets a function outside the supported subset'
     "$tmp/unsupported-std.err" >/dev/null
 test ! -e "$tmp/unsupported-std.o"
 
-printf 'PASS: native/C99 differential, std::math, apps, mutable local joins, six-argument ABI, and rejection fixtures\n'
+cat > "$tmp/unsupported-allocator.zov" <<'ZOV'
+use std::mem as mem;
+fn unsupported() *i32 = { return mem::alloc[i32](1usize); };
+fn main() i32 = { return 0; };
+ZOV
+"$zov" --backend=c99 --check "$tmp/unsupported-allocator.zov"
+rm -f "$tmp/unsupported-allocator.o"
+if "$zov" --backend=native --emit-obj "$tmp/unsupported-allocator.zov" \
+    -o "$tmp/unsupported-allocator.o" 2> "$tmp/unsupported-allocator.err"; then
+    echo "error: native backend accepted an unsupported allocator fixture" >&2
+    exit 1
+fi
+grep -F 'native backend:' "$tmp/unsupported-allocator.err" >/dev/null
+test ! -e "$tmp/unsupported-allocator.o"
+
+printf 'PASS: native/C99 differential, std::math, apps, mutable local joins, six-argument ABI, allocator rejection, and other unsupported fixtures\n'
