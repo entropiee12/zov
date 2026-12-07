@@ -10,6 +10,7 @@ typedef struct Parser {
     Token prev;
     const char *source;
     FILE *view;
+    int view_version;
     size_t depth;
     int bounded;
     size_t tokens;
@@ -28,6 +29,41 @@ static TokenKind kind(Parser *p)
 static size_t offset(Parser *p, const char *at)
 {
     return (size_t)(at - p->source);
+}
+
+static void emit_decl_view(Parser *p, const Decl *decl)
+{
+    if (!p->view || p->view_version < 2)
+        return;
+
+    const char *kind = "unknown";
+    const char *name = "";
+    switch (decl->kind) {
+    case DL_USE:
+        kind = "use";
+        name = decl->u.use.path ? decl->u.use.path : "";
+        break;
+    case DL_TYPE:
+        kind = "type";
+        name = decl->u.type.name ? decl->u.type.name : "";
+        break;
+    case DL_FN:
+        kind = "fn";
+        name = decl->u.fn.sname && decl->u.fn.mname
+            ? decl->u.fn.mname
+            : (decl->u.fn.name ? decl->u.fn.name : "");
+        break;
+    case DL_TEST:
+        kind = "test";
+        name = decl->u.test.desc ? decl->u.test.desc : "";
+        break;
+    }
+
+    fprintf(p->view, "D %s %d %zu %zu ", kind, decl->exported,
+            offset(p, decl->span.start), offset(p, p->prev.end));
+    for (const unsigned char *s = (const unsigned char *)name; *s; ++s)
+        fprintf(p->view, "%02x", (unsigned)*s);
+    fputc('\n', p->view);
 }
 
 static void enter_view(Parser *p)
@@ -1442,11 +1478,13 @@ static Decl *parse_fn_decl(Parser *p, Span sp, int exported)
     return d;
 }
 
-static void parse_program_impl(const char *src, const char *file, Program *prog, FILE *view)
+static void parse_program_impl(const char *src, const char *file, Program *prog,
+                               FILE *view, int view_version)
 {
     Parser *p = zalloc(sizeof(Parser));
     p->source = src;
     p->view = view;
+    p->view_version = view_version;
     p->bounded = view != NULL;
     lex_init(&p->lx, src, file);
     advance(p);
@@ -1458,15 +1496,24 @@ static void parse_program_impl(const char *src, const char *file, Program *prog,
             advance(p);
         }
         switch (kind(p)) {
-        case TK_USE:
-            da_push(&prog->decls, parse_use(p, sp, exported));
+        case TK_USE: {
+            Decl *decl = parse_use(p, sp, exported);
+            da_push(&prog->decls, decl);
+            emit_decl_view(p, decl);
             break;
-        case TK_TYPE:
-            da_push(&prog->decls, parse_type_decl(p, sp, exported));
+        }
+        case TK_TYPE: {
+            Decl *decl = parse_type_decl(p, sp, exported);
+            da_push(&prog->decls, decl);
+            emit_decl_view(p, decl);
             break;
-        case TK_FN:
-            da_push(&prog->decls, parse_fn_decl(p, sp, exported));
+        }
+        case TK_FN: {
+            Decl *decl = parse_fn_decl(p, sp, exported);
+            da_push(&prog->decls, decl);
+            emit_decl_view(p, decl);
             break;
+        }
         case TK_TEST: {
             // test "desc" { ... }: checked always, run only in --test mode
             advance(p);
@@ -1479,6 +1526,7 @@ static void parse_program_impl(const char *src, const char *file, Program *prog,
             d->u.test.body = parse_block(p);
             eat_semi(p);
             da_push(&prog->decls, d);
+            emit_decl_view(p, d);
             break;
         }
         default:
@@ -1491,10 +1539,16 @@ static void parse_program_impl(const char *src, const char *file, Program *prog,
 
 void parse_program(const char *src, const char *file, Program *prog)
 {
-    parse_program_impl(src, file, prog, NULL);
+    parse_program_impl(src, file, prog, NULL, 0);
 }
 
 void parse_program_view(const char *src, const char *file, Program *prog, FILE *view)
 {
-    parse_program_impl(src, file, prog, view);
+    parse_program_impl(src, file, prog, view, 1);
+}
+
+void parse_program_view_v2(const char *src, const char *file, Program *prog,
+                           FILE *view)
+{
+    parse_program_impl(src, file, prog, view, 2);
 }

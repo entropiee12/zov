@@ -25,3 +25,21 @@ provisional until the `OK` record. A consumer must discard them on `E`, on
 an incomplete or incompatible report, or when the compiler process fails.
 Syntax errors and analysis limits produce structured reports with exit 0.
 A nonzero exit means the report could not be produced reliably.
+
+## Version 2 declaration traversal
+
+`zov syntax --view-v2` retains every version 1 record and adds a `D` record
+after each successfully parsed top-level declaration:
+
+| Record | Fields |
+| --- | --- |
+| `D` | Declaration kind (`use`, `type`, `fn`, or `test`), exported flag (`0` or `1`), declaration start and end byte offsets, and the lowercase hex-encoded UTF-8 declaration name. |
+
+The declaration span is half-open and includes an optional leading `export`
+and optional trailing semicolon. Method names use their source spelling rather
+than the compiler's internal receiver-qualified name. Import declarations use
+their source module/header path; test declarations use their description.
+Consumers should rely on the kind, visibility, offsets, and source slice; names
+are display metadata. As with version 1, all records before `OK` are
+provisional and must be discarded if an `E` record or incomplete report is
+received.

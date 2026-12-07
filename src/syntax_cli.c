@@ -12,9 +12,9 @@ static void emit_error(const char *code, size_t start, size_t end, const char *m
     putchar('\n');
 }
 
-int zov_syntax_view(void)
+int zov_syntax_view(int version)
 {
-    puts("ZOV-SYNTAX 1");
+    puts(version == 2 ? "ZOV-SYNTAX 2" : "ZOV-SYNTAX 1");
     char *source = malloc(SOURCE_LIMIT + 2);
     if (!source)
         return 2;
@@ -43,7 +43,10 @@ int zov_syntax_view(void)
     diag_trap_push(&trap);
     if (setjmp(trap.env) == 0) {
         Program program = {0};
-        parse_program_view(source, "<stdin>", &program, stdout);
+        if (version == 2)
+            parse_program_view_v2(source, "<stdin>", &program, stdout);
+        else
+            parse_program_view(source, "<stdin>", &program, stdout);
         puts("OK");
     } else {
         const Diagnostic *error = &trap.diagnostic;

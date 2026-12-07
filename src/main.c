@@ -421,13 +421,16 @@ static void usage(const char *prog)
             prog);
 }
 
-int zov_syntax_view(void);
+int zov_syntax_view(int version);
 
 int main(int argc, char **argv)
 {
     if (argc == 3 && strcmp(argv[1], "syntax") == 0 &&
         strcmp(argv[2], "--view-v1") == 0)
-        return zov_syntax_view();
+        return zov_syntax_view(1);
+    if (argc == 3 && strcmp(argv[1], "syntax") == 0 &&
+        strcmp(argv[2], "--view-v2") == 0)
+        return zov_syntax_view(2);
 #ifndef ZOV_BOOTSTRAP
     const char *base = strrchr(argv[0], '/');
 #ifdef _WIN32
