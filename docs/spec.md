@@ -229,7 +229,7 @@ checker enforces):
 - The checker does not track individual container elements, arbitrary
   raw-pointer provenance, or reallocation. Ordinary array/slice references
   are checked at owner granularity rather than by element index. Raw-pointer
-  dereferences and references derived from raw pointers are outside the
+  dereferences and any references or slices derived from raw pointers are outside the
   ownership guarantees. Zov has no `unsafe`-block gate for these operations,
   so this is a programmer contract, not a compiler-enforced restriction.
 - C FFI calls that accept or return pointers are outside ownership and
