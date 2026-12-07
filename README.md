@@ -1,10 +1,19 @@
-# Zov
-
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://zov-lang.pages.dev/assets/zovi/white-transparent/zovi-white-transparent-512.png">
     <img src="https://zov-lang.pages.dev/assets/zovi/black-transparent/zovi-black-transparent-512.png" alt="Zovi, the Zov mascot" width="160" />
   </picture>
+</p>
+
+<h1 align="center">Zov</h1>
+
+<p align="center">
+  <a href="https://github.com/entropiee12/zov/actions/workflows/ci.yml"><img src="https://github.com/entropiee12/zov/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/entropiee12/zov/releases"><img src="https://img.shields.io/github/v/release/entropiee12/zov" alt="Latest release" /></a>
+  <a href="LICENSE_GPLv3"><img src="https://img.shields.io/badge/compiler%20%26%20package%20manager-GPLv3%20only-blue" alt="Compiler and package manager: GPLv3 only" /></a>
+  <a href="LICENSE_BSD-2"><img src="https://img.shields.io/badge/std%20%26%20runtime%20headers-BSD--2--Clause-blue" alt="Standard library and runtime headers: BSD-2-Clause" /></a>
+  <a href="LICENSE_CC-BY-4.0"><img src="https://img.shields.io/badge/documentation%20prose-CC--BY--4.0-blue" alt="Documentation prose: CC-BY-4.0" /></a>
+  <a href="https://zov-lang.pages.dev/"><img src="https://img.shields.io/badge/docs-Starlight-845EF7" alt="Documentation" /></a>
 </p>
 
 [![CI](https://github.com/entropiee12/zov/actions/workflows/ci.yml/badge.svg)](https://github.com/entropiee12/zov/actions/workflows/ci.yml)
