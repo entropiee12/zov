@@ -120,11 +120,11 @@ def check_ces(name, filename, report, *arguments):
     print("\n+", " ".join(command), flush=True)
     result = subprocess.run(command, cwd=ROOT, stdout=sys.stdout, check=False)
     if result.returncode == 0:
-        report(name, True)
+        return report(name, True)
     elif result.returncode == 1:
-        report(name, None, "Findings reported in log")
+        return report(name, False, "Blocking violations; see checker output")
     else:
-        report(name, False, f"Checker error (exit {result.returncode})")
+        return report(name, False, f"Checker execution failure (exit {result.returncode})")
 
 
 def run_checks(options, report):
@@ -149,8 +149,18 @@ def run_checks(options, report):
             report("Canonical version", False, "See log.")
             return
         base = ["--base", options.ces_base] if options.ces_base else []
-        check_ces("CES", "ces_check.py", report, *base)
-        check_ces("POSIX", "posix_check.py", report)
+        for name, checker, arguments in (
+            ("CES", "ces_check.py", [*base, *(["--metadata", options.ces_metadata] if options.ces_metadata else [])]),
+            ("Portability tiers", "portability_check.py", []),
+            ("POSIX", "posix_check.py", []),
+        ):
+            try:
+                if not check_ces(name, checker, report, *arguments):
+                    return
+            except OSError as error:
+                print(f"FAIL: {error}", file=sys.stderr)
+                report(name, False, "Checker execution failure")
+                return
         for name, check in (("Hardcoded paths", check_local_paths),
                             ("Workspace hygiene", check_workspace_hygiene)):
             try:
@@ -239,7 +249,8 @@ VERSION_COMMANDS = (("zov", "--version"), ("zovc", "--version"),
                     ("zov", "pkg", "version"), ("zovc", "pkg", "version"))
 CHECKS = (
     "Required tools", "Git whitespace", "Canonical version", "Version uniqueness",
-    "Nightly metadata", "CES", "POSIX", "Hardcoded paths", "Workspace hygiene",
+    "Nightly metadata", "CES", "Portability tiers", "POSIX", "Hardcoded paths",
+    "Workspace hygiene",
     "Build", "Test suite", "ASan / UBSan", "Package", "Archive contents",
     "Archive aliases", "Local installer", "Installed aliases",
     *(" ".join(command) for command in VERSION_COMMANDS),
@@ -249,6 +260,7 @@ CHECKS = (
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ces-base", help="compare committed changes against the merge base of this ref")
+    parser.add_argument("--ces-metadata", help="review metadata from the PR description")
     parser.add_argument("--sanitize", action="store_true", help="also run tests under ASan/UBSan")
     parser.add_argument("--use-system-cc", action="store_true", help="build with USE_LIBTCC=0")
     parser.add_argument("--markdown", action="store_true",

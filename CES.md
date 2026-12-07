@@ -1,6 +1,6 @@
 # Zov Compiler Engineering Standards
 
-**Revision 1.0** | **Owner: @entropiee12** | **Tracking: ENT-111**
+**Revision 1.1** | **Owner: @entropiee12** | **Tracking: ENT-111**
 
 These rules govern the first-party compiler, integrated package manager, native
 backend, bootstrap, build and release infrastructure. They also protect the
@@ -13,7 +13,7 @@ The implementation status and current portability gaps are recorded in the
 
 | Rule | Requirement |
 | --- | --- |
-| CES-001 | Preserve the strict ISO C99 compiler core, C-only bootstrap, C99 backend, and unified compiler/package-manager binary. The regular build and compiler operation MUST work on the CPU alone. Preserve supported targets and documented CLI, output, and compatibility contracts. |
+| CES-001 | Preserve the ISO C99 portable compiler core, C-only bootstrap, C99 backend, and unified compiler/package-manager binary. The regular build and compiler operation MUST work on the CPU alone. Preserve supported targets and documented CLI, output, and compatibility contracts. |
 | CES-002 | First-party general-purpose compiler implementation MUST use C99 or an explicitly approved ISO C++ component. Zov is permitted for first-party tooling, standard library and self-hosting. Rust, Cargo, Rust-to-C translation, and new general-purpose implementation languages require a CES amendment. |
 | CES-003 | Assembly MUST address a specific ISA, ABI, entry point, hardware interface, or measured performance need. Keep it behind a narrow interface, document its target and provide a portable alternative where feasible. |
 | CES-004 | GLSL, HLSL, Metal Shading Language, CUDA C++, OpenCL C and SPIR-V may be used for optional GPU compute after RFC approval. Vulkan is the initial research direction. CPU-only builds and operation MUST remain available with zero GPU dependencies. |
@@ -31,19 +31,42 @@ promotion procedure that will govern the experiments.
 
 ## Portability
 
+Portability is an architectural property, not a ban on platform capabilities.
+Prefer ISO C99 for portable compiler components and standardized interfaces
+when they provide equivalent functionality. Use POSIX where it fits the host
+adapter, and use native APIs when they provide justified functionality or
+performance. Keep platform details behind documented interfaces. Do not add
+dependencies or complexity solely to satisfy a portability label, or give up
+meaningful functionality solely to avoid a native interface.
+
+The version-controlled [portability classification](tools/portability.json)
+maps first-party compiler and build components to one tier. It classifies
+existing responsibilities; it does not require a directory reorganization.
+Each in-scope component MUST have exactly one classification. Changes to the
+map are CES amendments and require a maintainer-reviewed decision recorded in
+the PR. Classification changes cannot waive a tier's requirements.
+
+| Tier | Scope and requirements |
+| --- | --- |
+| 1 — Portable ISO C99 | Lexer, parser, semantic analysis, IR, portable optimizations, diagnostics, data structures and portable compiler logic. MUST remain strict ISO C99, avoid direct OS dependencies, and use documented host interfaces. Pure ISO C99 translation units MUST NOT require POSIX feature-test macros. Checks MUST be deterministic. |
+| 2 — POSIX portability | Portable Unix host adapters, portable shell, build rules and POSIX filesystem/process implementations. SHOULD target POSIX.1-2017 for broad compatibility. Portable make and sh SHOULD be used where practical. Applicable C translation units MUST use the appropriate feature-test macros before headers. Newer standardized interfaces are allowed with suitable compatibility support. POSIX checks apply only to components assigned this tier. |
+| 3 — Platform-native | Windows, Linux, macOS and BSD APIs; architecture-specific assembly; native code generation; executable-memory management; and native security/performance mechanisms. These are legitimate implementations, not violations or temporary waivers. The implementation MUST stay behind a documented boundary, use appropriate compile-time/runtime capability checks, and be validated on its supported target. Provide fallbacks when required by supported-platform guarantees. |
+| 4 — Experimental | GPU compilation (including Vulkan, Metal and CUDA), experimental architectures, optimization systems and compilation mechanisms. Keep these implementations identifiable and isolated, opt-in when appropriate, and free of mandatory dependencies in the standard bootstrap. Stable behavior MUST remain intact when disabled. Define independent validation requirements. |
+
 | Rule | Requirement |
 | --- | --- |
-| CES-012 | First-party portable build rules MUST use POSIX.1-2017 make syntax and run with GNU and BSD make. Isolate upstream build requirements and preserve supported Windows tooling. |
-| CES-013 | First-party portable recipes and shell scripts MUST use POSIX.1-2017 sh syntax and utilities. Document platform-specific test, release and installer utilities. Keep Windows PowerShell and MSYS2 workflows supported. |
-| CES-014 | Applicable POSIX host translation units MUST define `_POSIX_C_SOURCE` as `200809L` before the first header, including project headers. Guard platform-specific APIs and feature macros appropriately. An approved build-flag equivalent must be documented and checked. Keep feature macros out of public headers. Pure ISO C99, freestanding and vendor paths keep their own declared environments. Use strict C99 diagnostics and actual platform builds to validate portability. |
-| CES-015 | Keep waivers narrow and versioned. Each entry MUST identify the rule, exact scope, rationale, approval reference and review or removal condition. Report-only migration findings are work items. The maintainer approves enforceable checks after the baseline and fixtures pass. |
+| CES-011 | Use the four portability tiers as scope boundaries. Platform APIs, dependencies and language/toolchain extensions require a concrete capability, compatibility, maintainability or performance rationale; a documented interface and detection/fallback plan; and validation appropriate to the supported platforms. Avoid unnecessary abstraction layers and dependencies. |
+| CES-012 | Tier 2 portable build rules SHOULD use POSIX.1-2017 make syntax and run with supported GNU and BSD make implementations. Preserve the portable bootstrap and isolate upstream build requirements. Native build paths may use host-specific mechanisms behind the Tier 3 boundary. |
+| CES-013 | Tier 2 portable recipes and shell scripts MUST use POSIX.1-2017 sh syntax and utilities. Platform-specific test, release and installer tools are allowed in their declared native scope. Preserve supported Windows PowerShell and MSYS2 workflows. |
+| CES-014 | Apply POSIX API and feature-test macro requirements only to classified Tier 2 C translation units. Define the needed feature macros before all headers, including project headers; do not put them in public headers. A verified build-flag equivalent is permitted. Tier 1 follows strict ISO C99 without requiring POSIX macros. Tier 3 follows its target API requirements and MUST NOT fail merely for using a non-POSIX API. |
+| CES-015 | A waiver is a temporary, narrow exception to an applicable tier requirement, not a component classification. Each waiver MUST identify the rule, exact path, rationale, maintainer approval reference and review or removal condition. Native and experimental classifications are not waivers. Only the maintainer may approve waivers and CES amendments. |
+| CES-016 | The classification checker MUST reject unclassified or multiply classified in-scope components, validate Tier 1 ISO C99 boundaries and prevent direct native dependencies from leaking into portable components. The POSIX checker MUST inspect Tier 2 only. Deterministic applicable violations and checker execution failures block readiness and CI; architectural questions remain manual review findings. Classification changes require an amendment record and maintainer review. |
+| CES-017 | Tier 4 work MUST be explicitly identifiable, independently validated and unable to add mandatory dependencies or change stable behavior when disabled. Promotion to a stable tier requires an architecture review, supported-target evidence and required CES amendments. |
 
-During the migration tracked in ENT-111, the pre-existing GNU-specific first-party
-rules in the root Makefile and the FreeBSD CI invocation are the CES-012
-transition scope. New and modified portable build rules must follow CES-012.
-This transition ends when the portable Makefile passes GNU and BSD make builds
-and the FreeBSD job uses its base make for first-party rules. Upstream TinyCC is
-tracked separately in the inventory.
+Upstream TinyCC and generated code are classified separately from first-party
+components and retain their own build, licensing and source-language boundaries.
+The standard bootstrap MUST NOT acquire a mandatory GPU, C++ or other new
+language toolchain as a side effect of optional Tier 3 or Tier 4 work.
 
 ## Review and approval
 
@@ -82,3 +105,4 @@ and supported-target evidence before promotion.
 | Revision | Change |
 | --- | --- |
 | 1.0 | Initial compiler policy and standards proposed in ENT-111. |
+| 1.1 | Establish portability-first policy, four scoped tiers and blocking classified checks. |

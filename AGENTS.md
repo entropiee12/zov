@@ -11,8 +11,10 @@ compiler checkout for the shared check and report both revisions.
 ## Repository guidance
 
 - Treat the compiler and its tests as the source of truth for accepted syntax and semantics. Keep language design changes explicit. Preserve the C99 backend, ownership checks, diagnostics, and documented CLI behavior.
+- Before changing compiler or host code, identify its tier in `tools/portability.json` and the applicable CES rules. Preserve its current boundary. Resolve unwaived blocking findings; do not reclassify code to avoid a check or force POSIX APIs into portable or native components where they do not belong.
 - Check the affected compiler, runtime, standard library, package tooling, and downstream consumers before changing a shared interface. Keep compiler regression fixtures with the behavior they exercise.
 - Use `make test` for a focused test run. Consult the CI workflow for sanitizer and packaging coverage.
+- Review the CI quality report, correct applicable blocking findings, and rerun validation after corrections. Document justified native APIs and target validation. Report manual review findings, execution failures and unresolved blockers accurately; do not mark work complete while applicable blocking violations remain.
 - Target `master` through a pull request and follow branch protections.
 
 ## Official GitHub releases (maintainer @entropiee12 only)

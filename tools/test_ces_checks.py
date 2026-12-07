@@ -90,6 +90,18 @@ class CheckoutCases(unittest.TestCase):
                                        ("CES.md", "CES-008")})
         self.assertEqual(self.cli("ces_check.py", "--base", "unknown-ref").returncode, 2)
 
+    def test_policy_change_requires_amendment_record(self):
+        from ces_check import check
+        from types import SimpleNamespace
+
+        self.file("tools/portability.json", '{"version":1}')
+        config = json.loads((TOOLS / "ces-rules.json").read_text(encoding="utf-8"))
+        missing = list(check(SimpleNamespace(root=self.root, base=None, metadata=""), config))
+        self.assertTrue(any(item.rule == "CES-016" and item.severity == "error" for item in missing))
+        approved_record = "CES-Review: amendment https://example.com/decision"
+        present = list(check(SimpleNamespace(root=self.root, base=None, metadata=approved_record), config))
+        self.assertFalse(any(item.rule == "CES-016" and item.severity == "error" for item in present))
+
     def test_posix_excludes_vendor_and_honors_exact_waiver(self):
         import ces_common
         from posix_check import check
@@ -103,6 +115,9 @@ class CheckoutCases(unittest.TestCase):
                 "path": "tools/old.sh", "rule": "CES-013", "rationale": "fixture",
                 "approval": "fixture decision", "review_condition": "after migration",
             }],
+        }))
+        self.file("tools/portability.json", json.dumps({
+            "version": 1, "components": [{"tier": 2, "paths": ["tools/*.sh"]}],
         }))
         from unittest.mock import patch
         output = io.StringIO()

@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "first_party_scopes": [
+    "src/*.c", "include/*.h", "runtime/*.c", "runtime/*.h", "experimental/*.c", "experiments/*.c",
+    "tools/*.sh", "tools/*.c", "tools/*.h", "tools/*.ps1", "tools/compiler.mk",
+    "Makefile", "install.sh", "install.ps1", "tests/*.sh"
+  ],
+  "components": [
+    {"tier": 1, "paths": [
+      "src/ast.c", "src/borrow.c", "src/codegen.c", "src/frontend.c",
+      "src/lexer.c", "src/native_ir.c", "src/native_lower.c", "src/native_opt.c",
+      "src/parser.c", "src/sema.c", "src/syntax_cli.c",
+      "include/ast.h", "include/borrow.h", "include/cimport.h", "include/codegen.h",
+      "include/common.h", "include/diag.h", "include/frontend.h", "include/modules.h",
+      "include/native_ir.h", "include/native_lower.h", "include/parser.h",
+      "include/sema.h", "include/token.h", "include/pkg.h", "include/driver.h",
+      "include/zov_version.h",
+      "runtime/zov_rt.h", "runtime/example/*.c"
+    ], "boundary": "ISO C99 compiler logic and public portable interfaces"},
+    {"tier": 2, "paths": [
+      "src/cimport.c", "src/diag.c", "src/modules.c", "src/pkg.c",
+      "src/driver.c", "src/main.c",
+      "tools/*.sh", "tools/compiler.mk", "Makefile", "install.sh",
+      "tests/*.sh"
+    ], "boundary": "POSIX host, process, filesystem, shell and build adapters"},
+    {"tier": 3, "paths": [
+      "src/native_aarch64.c", "src/native_coff.c", "src/native_debug.c",
+      "src/native_elf.c", "src/native_macho.c", "src/native_x86.c",
+      "include/native_aarch64.h", "include/native_coff.h", "include/native_debug.h",
+      "include/native_elf.h", "include/native_macho.h", "include/native_x86.h",
+      "src/platform.c", "include/platform.h",
+      "tools/*.ps1", "install.ps1"
+    ], "boundary": "Platform and architecture implementations behind compiler or host interfaces"},
+    {"tier": 4, "paths": [], "boundary": "Opt-in experimental implementations; none are in the stable checkout"}
+  ],
+  "tier1_forbidden_headers": [
+    "unistd.h", "sys/types.h", "sys/stat.h", "sys/wait.h", "dirent.h",
+    "windows.h", "io.h", "process.h", "direct.h", "mach-o/dyld.h",
+    "sys/sysctl.h", "elf.h", "native_aarch64.h", "native_coff.h",
+    "native_debug.h", "native_elf.h", "native_macho.h", "native_x86.h"
+  ],
+  "tier1_forbidden_apis": [
+    "access", "chdir", "execvp", "fork", "getenv", "getpid", "gettimeofday",
+    "mkdir", "opendir", "popen", "readlink", "realpath", "setenv", "stat",
+    "system", "waitpid", "_spawnvp", "CreateProcessA", "GetModuleFileNameA"
+  ],
+  "tier3_boundaries": [
+    "src/platform.c", "include/platform.h", "src/native_aarch64.c", "src/native_coff.c",
+    "src/native_debug.c", "src/native_elf.c", "src/native_macho.c", "src/native_x86.c",
+    "include/native_aarch64.h", "include/native_coff.h", "include/native_debug.h",
+    "include/native_elf.h", "include/native_macho.h", "include/native_x86.h"
+  ],
+  "experimental_markers": ["experimental/*", "experiments/*"]
+}
