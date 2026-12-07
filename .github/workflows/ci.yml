@@ -539,7 +539,6 @@ jobs:
     # runner's aarch64 guest proved unstable (SSH dropped during both rsync
     # and sshfs workspace sync).
     runs-on: macos-15-intel
-    continue-on-error: true
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
