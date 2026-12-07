@@ -1466,8 +1466,12 @@ static void collect_view_roots(Borrow *b, Expr *e, CallRootList *roots)
                 push_call_root(roots, ref, e->borrow_mut);
                 push_holder_roots(b, ref, roots, 0);
             } else {
-                push_place_root(roots, borrowed_place_root(b, e->u.unary.e),
+                const char *root = borrowed_place_root(b, e->u.unary.e);
+                push_place_root(roots, root,
                                 place_field_name(e->u.unary.e), e->borrow_mut);
+                /* Borrowing through a local slice/view must keep its backing
+                 * owners alive along with the local holder itself. */
+                push_holder_roots(b, root, roots, 0);
             }
             return;
         }
