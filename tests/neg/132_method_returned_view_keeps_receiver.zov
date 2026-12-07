@@ -1,0 +1,12 @@
+export type Owner = resource struct { data: String };
+
+fn (self: &Owner) view() str = {
+    return self.data.view();
+};
+
+export fn main() i32 = {
+    let mut owner = Owner{ data = String::from("hello") };
+    let view: str = owner.view();
+    owner.data.free();
+    return view[0] as i32;
+};

@@ -1328,6 +1328,132 @@ static Decl *find_fn_decl(Borrow *b, const char *name)
     return NULL;
 }
 
+static int place_through_raw_pointer(Expr *e);
+
+static int expr_mentions_ident(Expr *e, const char *name)
+{
+    if (!e)
+        return 0;
+    switch (e->kind) {
+    case EX_IDENT:
+        return e->u.ident == name;
+    case EX_UNARY:
+        return expr_mentions_ident(e->u.unary.e, name);
+    case EX_DEREF:
+        return expr_mentions_ident(e->u.deref, name);
+    case EX_FIELD:
+        return expr_mentions_ident(e->u.field.base, name);
+    case EX_INDEX:
+        return expr_mentions_ident(e->u.index.base, name)
+            || expr_mentions_ident(e->u.index.index, name);
+    case EX_SLICE:
+        return expr_mentions_ident(e->u.slice.base, name)
+            || expr_mentions_ident(e->u.slice.start, name)
+            || expr_mentions_ident(e->u.slice.end, name);
+    case EX_CALL:
+        if (expr_mentions_ident(e->u.call.callee, name)
+            || expr_mentions_ident(e->str_recv, name))
+            return 1;
+        for (size_t i = 0; i < e->u.call.args.len; i++)
+            if (expr_mentions_ident(e->u.call.args.items[i], name))
+                return 1;
+        return 0;
+    case EX_BINARY:
+        return expr_mentions_ident(e->u.binary.lhs, name)
+            || expr_mentions_ident(e->u.binary.rhs, name);
+    case EX_ASSIGN:
+        return expr_mentions_ident(e->u.assign.lhs, name)
+            || expr_mentions_ident(e->u.assign.rhs, name);
+    case EX_CAST:
+        return expr_mentions_ident(e->u.cast.e, name);
+    case EX_COERCE:
+        return expr_mentions_ident(e->u.coerce.e, name);
+    case EX_STRUCT_LIT:
+        for (size_t i = 0; i < e->u.stlit.fields.len; i++)
+            if (expr_mentions_ident(e->u.stlit.fields.items[i].val, name))
+                return 1;
+        return 0;
+    case EX_ARR_LIT:
+        for (size_t i = 0; i < e->u.elems.len; i++)
+            if (expr_mentions_ident(e->u.elems.items[i], name))
+                return 1;
+        return 0;
+    case EX_MATCH:
+        if (expr_mentions_ident(e->u.match.scrutinee, name))
+            return 1;
+        for (size_t i = 0; i < e->u.match.arms.len; i++)
+            if (!e->u.match.arms.items[i].jump
+                && expr_mentions_ident(e->u.match.arms.items[i].val, name))
+                return 1;
+        return 0;
+    case EX_ORELSE:
+        return expr_mentions_ident(e->u.orelse.lhs, name)
+            || expr_mentions_ident(e->u.orelse.val, name);
+    case EX_TRY:
+        return expr_mentions_ident(e->u.tryy, name);
+    case EX_UNWRAP:
+        return expr_mentions_ident(e->u.unwrap, name);
+    default:
+        return 0;
+    }
+}
+
+static int block_returns_view_from_param(Borrow *b, Block *block,
+                                         const char *param);
+
+static int stmt_returns_view_from_param(Borrow *b, Stmt *s,
+                                        const char *param)
+{
+    if (!s)
+        return 0;
+    switch (s->kind) {
+    case ST_RETURN:
+        return s->u.ret && type_contains_view(b, s->u.ret->type, 0)
+            && expr_mentions_ident(s->u.ret, param)
+            && !place_through_raw_pointer(s->u.ret);
+    case ST_IF:
+        if (block_returns_view_from_param(b, s->u.iff.then_blk, param))
+            return 1;
+        return stmt_returns_view_from_param(b, s->u.iff.else_stmt, param);
+    case ST_WHILE:
+        return block_returns_view_from_param(b, s->u.whilee.body, param);
+    case ST_FOR_RANGE:
+        return block_returns_view_from_param(b, s->u.forr.body, param);
+    case ST_FOR_EACH:
+        return block_returns_view_from_param(b, s->u.foreach.body, param);
+    case ST_BLOCK:
+        return block_returns_view_from_param(b, s->u.block, param);
+    case ST_DEFER:
+        return stmt_returns_view_from_param(b, s->u.defer, param);
+    default:
+        return 0;
+    }
+}
+
+static int block_returns_view_from_param(Borrow *b, Block *block,
+                                         const char *param)
+{
+    if (!block)
+        return 0;
+    for (size_t i = 0; i < block->stmts.len; i++) {
+        if (stmt_returns_view_from_param(b, block->stmts.items[i], param))
+            return 1;
+    }
+    return 0;
+}
+
+static int method_returns_view_from_receiver(Borrow *b, Expr *call)
+{
+    Expr *callee = call->u.call.callee;
+    if (!callee || callee->kind != EX_IDENT)
+        return 0;
+    Decl *decl = find_fn_decl(b, callee->u.ident);
+    if (!decl || decl->u.fn.params.len == 0 || !decl->u.fn.body)
+        return 0;
+    return block_returns_view_from_param(b, decl->u.fn.body,
+                                         decl->u.fn.params.items[0].name);
+}
+
 /* Roots a callee may have captured into its returned view: borrowed
  * receiver (&v / &mut v), slice arguments, and reference/slice locals
  * chained through their own holder loans. */
@@ -1346,9 +1472,18 @@ static void extract_call_roots(Borrow *b, Expr *call, CallRootList *roots)
             && !type_contains_ref(call->type, 0)) {
             /* method returning an element copy (Vec[str].get): the copy
             * inherits loans held by the receiver, not a borrow of it */
-            const char *recv = resolve_root(b, arg->u.unary.e);
-            if (recv)
+            const char *recv = borrowed_place_root(b, arg->u.unary.e);
+            if (recv) {
                 push_holder_roots(b, recv, roots, 0);
+                /* A by-value result can still contain a view into the
+                 * receiver. Keep that place borrowed while the result lives;
+                 * inherited holder loans alone miss methods returning views
+                 * into their own receiver. */
+                if (type_contains_view(b, call->type, 0)
+                    && method_returns_view_from_receiver(b, call))
+                    push_place_root(roots, recv,
+                                    place_field_name(arg->u.unary.e), 0);
+            }
             continue;
         }
         if (arg->kind == EX_UNARY && arg->u.unary.op == TK_AMP) {
