@@ -253,14 +253,6 @@ static Loan *root_locked(Borrow *b, const char *root)
     return place_locked(b, root, NULL);
 }
 
-static Loan *holder_loan(Borrow *b, const char *holder)
-{
-    for (size_t i = 0; i < b->loans.len; i++)
-        if (b->loans.items[i].active && b->loans.items[i].holder == holder)
-            return &b->loans.items[i];
-    return NULL;
-}
-
 static Loan *root_loan(Borrow *b, const char *root)
 {
     return place_loan(b, root, NULL);
@@ -1268,6 +1260,22 @@ static void push_call_root(CallRootList *roots, const char *root,
     push_place_root(roots, root, NULL, exclusive);
 }
 
+/* Preserve every possible source root carried by a view/reference holder.
+ * Branches and aggregate values can legitimately have multiple loans. */
+static void push_holder_roots(Borrow *b, const char *holder,
+                              CallRootList *roots, int through_binding)
+{
+    for (size_t i = 0; i < b->loans.len; i++) {
+        Loan *l = &b->loans.items[i];
+        if (!l->active || l->holder != holder)
+            continue;
+        if (through_binding)
+            push_call_root(roots, holder, l->exclusive);
+        else
+            push_place_root(roots, l->root, l->place, l->exclusive);
+    }
+}
+
 /* Find the callee declaration for call-site formal parameter types. */
 static Decl *find_fn_decl(Borrow *b, const char *name)
 {
@@ -1302,12 +1310,8 @@ static void extract_call_roots(Borrow *b, Expr *call, CallRootList *roots)
             /* method returning an element copy (Vec[str].get): the copy
             * inherits loans held by the receiver, not a borrow of it */
             const char *recv = resolve_root(b, arg->u.unary.e);
-            for (size_t k = 0; recv && k < b->loans.len; k++)
-                if (b->loans.items[k].active
-                    && b->loans.items[k].holder == recv)
-                    push_place_root(roots, b->loans.items[k].root,
-                                    b->loans.items[k].place,
-                                    b->loans.items[k].exclusive);
+            if (recv)
+                push_holder_roots(b, recv, roots, 0);
             continue;
         }
         if (arg->kind == EX_UNARY && arg->u.unary.op == TK_AMP) {
@@ -1326,9 +1330,7 @@ static void extract_call_roots(Borrow *b, Expr *call, CallRootList *roots)
             /* free functions returning str may return a view of this arg;
              * method receivers are excluded because Vec.get returns a
              * value that does not borrow the vector itself. */
-            Loan *l = holder_loan(b, arg->u.ident);
-            if (l)
-                push_place_root(roots, l->root, l->place, l->exclusive);
+            push_holder_roots(b, arg->u.ident, roots, 0);
             continue;
         }
         if (!method && arg->kind == EX_CALL && arg->builtin_str_method == 2) {
@@ -1344,19 +1346,14 @@ static void extract_call_roots(Borrow *b, Expr *call, CallRootList *roots)
         }
         if (arg->kind == EX_IDENT) {
             BVar *bv = var_find(b, arg->u.ident);
-            if (!bv || (bv->ty->kind != TY_REF
-                        && bv->ty->kind != TY_MUTREF
-                        && bv->ty->kind != TY_SLICE))
+            if (!bv)
                 continue;
-            Loan *l = holder_loan(b, arg->u.ident);
-            if (l && (bv->ty->kind == TY_REF || bv->ty->kind == TY_MUTREF))
-                /* A returned alias passed through an existing reference
-                 * must remain rooted at that binding. Rooting it directly
-                 * at the underlying owner lets `pass(r)` leave `r` usable
-                 * beside the returned mutable reference. */
-                push_call_root(roots, arg->u.ident, l->exclusive);
-            else if (l)
-                push_place_root(roots, l->root, l->place, l->exclusive);
+            if (bv->ty->kind == TY_REF || bv->ty->kind == TY_MUTREF)
+                /* Keep returned aliases rooted at the reference binding;
+                 * copy every possible source loan carried by the binding. */
+                push_holder_roots(b, arg->u.ident, roots, 1);
+            else if (type_contains_view(b, bv->ty, 0))
+                push_holder_roots(b, arg->u.ident, roots, 0);
         }
     }
 }
@@ -1394,12 +1391,9 @@ static void collect_view_roots(Borrow *b, Expr *e, CallRootList *roots)
     if (!e)
         return;
     switch (e->kind) {
-    case EX_IDENT: {
-        Loan *l = holder_loan(b, e->u.ident);
-        if (l)
-            push_place_root(roots, l->root, l->place, l->exclusive);
+    case EX_IDENT:
+        push_holder_roots(b, e->u.ident, roots, 0);
         return;
-    }
     case EX_FIELD:
     case EX_INDEX: {
         if (place_through_raw_pointer(e))
@@ -1411,9 +1405,7 @@ static void collect_view_roots(Borrow *b, Expr *e, CallRootList *roots)
         }
         const char *ref = place_ref_root(b, e);
         if (ref) {
-            Loan *l = holder_loan(b, ref);
-            if (l)
-                push_place_root(roots, l->root, l->place, l->exclusive);
+            push_holder_roots(b, ref, roots, 0);
             return;
         }
         Expr *base = e->kind == EX_FIELD ? e->u.field.base
@@ -1426,9 +1418,7 @@ static void collect_view_roots(Borrow *b, Expr *e, CallRootList *roots)
             return;
         const char *ref = place_ref_root(b, e);
         if (ref) {
-            Loan *l = holder_loan(b, ref);
-            if (l)
-                push_place_root(roots, l->root, l->place, l->exclusive);
+            push_holder_roots(b, ref, roots, 0);
             return;
         }
         collect_view_roots(b, e->u.deref, roots);
@@ -2554,21 +2544,28 @@ static int b_stmt(Borrow *b, Stmt *s)
                     if (src->moved)
                         bfatal(E0503, init->span, "use of moved value '%s'",
                                src->name);
-                    Loan *l = holder_loan(b, src->name);
-                    if (l) {
-                        l->holder = s->u.let.name;
-                        l->last_use = recorded_last_use(b, s->u.let.name);
+                    size_t nloans = b->loans.len;
+                    for (size_t i = 0; i < nloans; i++) {
+                        Loan *l = &b->loans.items[i];
+                        if (l->active && l->holder == src->name) {
+                            l->holder = s->u.let.name;
+                            l->last_use = recorded_last_use(b,
+                                                            s->u.let.name);
+                        }
                     }
                     src->moved = 1;
                 }
                 var_add(b, s->u.let.name, lt, s->u.let.mut);
                 if (sk == TY_REF) {
                     /* shared references are Copy: copy the loan too */
-                    Loan *l = holder_loan(b, src->name);
-                    if (l) {
-                        Loan copy = *l;
+                    size_t nloans = b->loans.len;
+                    for (size_t i = 0; i < nloans; i++) {
+                        Loan copy = b->loans.items[i];
+                        if (!copy.active || copy.holder != src->name)
+                            continue;
                         copy.holder = s->u.let.name;
-                        copy.last_use = recorded_last_use(b, s->u.let.name);
+                        copy.last_use = recorded_last_use(b,
+                                                          s->u.let.name);
                         da_push(&b->loans, copy);
                     }
                 }
