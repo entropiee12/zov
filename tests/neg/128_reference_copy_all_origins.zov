@@ -3,6 +3,8 @@ fn choose(flag: bool, a: &String, b: &String) &String = {
     if (flag) { return a; } else { return b; };
 };
 
+use std::io;
+
 export fn main() i32 = {
     let mut first_owner = String::from("first");
     let mut second_owner = String::from("second");
