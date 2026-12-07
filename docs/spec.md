@@ -226,8 +226,12 @@ prefixes: OWN = ownership/borrow checking.
 **Invariants that are *not* checked** (documented limits, not rules the
 checker enforces):
 
-- Individual container elements, pointer provenance, and reallocation are
-  not tracked; raw pointers and element references are the unsafe subset.
+- The checker does not track individual container elements, arbitrary
+  raw-pointer provenance, or reallocation. Ordinary array/slice references
+  are checked at owner granularity rather than by element index. Raw-pointer
+  dereferences and references derived from raw pointers are outside the
+  ownership guarantees. Zov has no `unsafe`-block gate for these operations,
+  so this is a programmer contract, not a compiler-enforced restriction.
 - C FFI calls that accept or return pointers are outside ownership and
   lifetime checking; callers must uphold the C API's validity, retention,
   mutability, and ownership requirements.
