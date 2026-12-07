@@ -739,6 +739,14 @@ static void bx_borrow_operand(Borrow *b, Expr *e)
 static void check_holder_backing_borrow(Borrow *b, Expr *e,
                                         const char *holder, int borrow_mut)
 {
+    BVar *view = var_find(b, holder);
+    /* Backing-owner conflicts apply when the borrowed place itself is a
+     * reference or slice. An aggregate may contain view fields while its
+     * own fields are being updated; that does not mutate the view targets. */
+    if (!view || !view->ty
+        || (view->ty->kind != TY_REF && view->ty->kind != TY_MUTREF
+            && view->ty->kind != TY_SLICE))
+        return;
     for (size_t i = 0; i < b->loans.len; i++) {
         Loan *source = &b->loans.items[i];
         if (!source->active || source->holder != holder)
