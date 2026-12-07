@@ -1,5 +1,12 @@
 # Zov
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://zov-lang.pages.dev/assets/zovi/white-transparent/zovi-white-transparent-512.png">
+    <img src="https://zov-lang.pages.dev/assets/zovi/black-transparent/zovi-black-transparent-512.png" alt="Zovi, the Zov mascot" width="160" />
+  </picture>
+</p>
+
 [![CI](https://github.com/entropiee12/zov/actions/workflows/ci.yml/badge.svg)](https://github.com/entropiee12/zov/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/entropiee12/zov)](https://github.com/entropiee12/zov/releases)
 [![Compiler and package manager: GPLv3 only](https://img.shields.io/badge/compiler%20%26%20package%20manager-GPLv3%20only-blue)](LICENSE_GPLv3)
