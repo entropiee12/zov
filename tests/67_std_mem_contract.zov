@@ -1,0 +1,22 @@
+// ENT-44: lock down the allocator behavior before changing its backend.
+use std::mem as mem;
+
+export fn main() i32 = {
+    let values: *u32 = mem::alloc[u32](3usize);
+    assert(values[0usize] == 0u32);
+    assert(values[1usize] == 0u32);
+    assert(values[2usize] == 0u32);
+
+    values[0usize] = 17u32;
+    values[1usize] = 23u32;
+    let grown: *u32 = mem::reallocbuf[u32](values, 8usize);
+    assert(grown[0usize] == 17u32);
+    assert(grown[1usize] == 23u32);
+    mem::freeptr[u32](grown);
+
+    let empty: *u64 = mem::alloc[u64](0usize);
+    empty[0usize] = 42u64;
+    assert(empty[0usize] == 42u64);
+    mem::freeptr[u64](empty);
+    return 0;
+};

@@ -597,6 +597,7 @@ run_optional_cleanup() {
         return
     fi
     if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -I"$TMP" \
+        -I"$ROOT/lib/std" \
         "$ROOT/tests/optional_cleanup_counts.c" -o "$TMP/optional-cleanup-test" \
         >"$TMP/optional-cleanup-build.out" 2>"$TMP/optional-cleanup-build.err"; then
         fail "optional cleanup (build failed)"
@@ -1046,7 +1047,7 @@ EOF
         return
     fi
     if ! cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -ffreestanding \
-        -I"$ROOT/runtime" "$TMP/hook.c" "$TMP/rt_hook.c" \
+        -I"$ROOT/lib/std" -I"$ROOT/runtime" "$TMP/hook.c" "$TMP/rt_hook.c" \
         -o "$TMP/hook.bin" >"$TMP/hook.cc.out" 2>"$TMP/hook.cc.err"; then
         fail "freestanding alloc hook (build failed)"
         show_file "$TMP/hook.cc.err"
@@ -2117,6 +2118,22 @@ run_exit  06_borrow tests/06_borrow_and_moves.zov 0
 run_exit  07_generics tests/07_generics.zov 0
 run_stdout 08_println tests/08_println_chain.zov tests/08_println_chain.expected
 run_exit  09_std_vec tests/09_std_vec_and_methods.zov 0
+run_exit  67_std_mem_contract tests/67_std_mem_contract.zov 0
+if cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+    -I"$ROOT/lib/std" "$ROOT/tests/allocator_adapter.c" \
+    -o "$TMP/allocator-adapter" >"$TMP/allocator-adapter.build.out" \
+    2>"$TMP/allocator-adapter.build.err"; then
+    if run_limited "$TMP/allocator-adapter.out" "$TMP/allocator-adapter.err" \
+        "$TMP/allocator-adapter"; then
+        pass "allocator adapter injectable failure semantics"
+    else
+        fail "allocator adapter injectable failure semantics (test failed)"
+        show_file "$TMP/allocator-adapter.err"
+    fi
+else
+    fail "allocator adapter injectable failure semantics (build failed)"
+    show_file "$TMP/allocator-adapter.build.err"
+fi
 run_exit  10_std_fs tests/10_std_fs.zov 0
 run_stdout 12_enums tests/12_enums_and_slices.zov tests/12_enums_and_slices.expected
 run_stdout 13_std_arena tests/13_std_arena_and_str.zov tests/13_std_arena_and_str.expected
