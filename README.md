@@ -71,7 +71,7 @@ zov hello.zov -o hello
 - **Compiler and embedded package manager** are licensed under [GPLv3 only](LICENSE_GPLv3).
 - **Standard library and runtime headers** are licensed under [BSD-2-Clause](LICENSE_BSD-2).
 - **Documentation prose** is licensed under [CC-BY-4.0](LICENSE_CC-BY-4.0).
-- **ZOV™ visual branding assets** are covered by [ZOV Brand Usage License 1.0](LICENSE_BRAND). The project claims ZOV™ and Zovi™ as trademarks; ™ indicates a trademark claim and does not indicate registration. The license identifier is `LicenseRef-ZOV-Brand-Usage-1.0`; it is not SPDX-listed or OSI-approved.
+- **Zov™ visual branding assets** are covered by [Zov Brand Usage License 1.0](LICENSE_BRAND). The project claims Zov™ and Zovi™ as trademarks; ™ indicates a trademark claim and does not indicate registration. The license identifier is `LicenseRef-ZOV-Brand-Usage-1.0`; it is not SPDX-listed or OSI-approved.
 
 See the [licensing guide](docs/licensing.md) for TinyCC notices and terms that apply to compiled programs.
 
