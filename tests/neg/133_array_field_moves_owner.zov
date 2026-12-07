@@ -1,0 +1,13 @@
+// MUST FAIL: a struct containing an array of owned values is linear
+use std::mem as mem;
+
+export type ArrayOwner = struct { values: [2]String, tag: i32 };
+
+export fn main() i32 = {
+    let mut owner: ArrayOwner;
+    owner.values[0] = String::from("a");
+    owner.values[1] = String::from("b");
+    let copy = owner;
+    mem::drop(owner);
+    return copy.tag;
+};

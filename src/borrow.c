@@ -261,6 +261,24 @@ static Loan *root_loan(Borrow *b, const char *root)
 /* Linear types: resource structs, composites over resource fields, unions
  * carrying them, and &mut T bindings. Depth cap guards cyclic placeholders. */
 static int ty_is_move(Borrow *b, Type *t, int depth);
+static int ty_has_move_component(Borrow *b, Type *t, int depth);
+
+/* Arrays cannot be moved as standalone C values, but an array nested in an
+ * aggregate still makes that aggregate linear when its elements are owned. */
+static int ty_has_move_component(Borrow *b, Type *t, int depth)
+{
+    if (!t)
+        return 0;
+    if (t->kind == TY_ARRAY)
+        return ty_has_move_component(b, t->base, depth + 1);
+    if (t->kind == TY_UNION) {
+        for (size_t i = 0; i < t->members.len; i++)
+            if (ty_has_move_component(b, t->members.items[i], depth + 1))
+                return 1;
+        return 0;
+    }
+    return ty_is_move(b, t, depth);
+}
 
 /* Field-level ownership transfer is opt-in through a `resource` declaration. */
 static int type_is_resource(Borrow *b, Type *t)
@@ -289,7 +307,8 @@ static int struct_is_move(Borrow *b, const char *name, int depth)
         if (d->u.type.is_resource)
             return 1;
         for (size_t j = 0; j < d->u.type.fields.len; j++)
-            if (ty_is_move(b, d->u.type.fields.items[j].ty, depth + 1))
+            if (ty_has_move_component(b, d->u.type.fields.items[j].ty,
+                                      depth + 1))
                 return 1;
         return 0;
     }
@@ -309,7 +328,7 @@ static int ty_is_move(Borrow *b, Type *t, int depth)
         return t->name ? struct_is_move(b, t->name, depth) : 0;
     case TY_UNION:
         for (size_t i = 0; i < t->members.len; i++)
-            if (ty_is_move(b, t->members.items[i], depth + 1))
+            if (ty_has_move_component(b, t->members.items[i], depth + 1))
                 return 1;
         return 0;
     default:
