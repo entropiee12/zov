@@ -130,3 +130,4 @@
 127_returned_reborrow_keeps_owner.zov|10|5|E0508|cannot mutate 'value': mutably borrowed by 'q'
 128_reference_copy_all_origins.zov|11|5|E0502|cannot free 'second_owner': it is still borrowed by 'copied'
 129_explicit_reborrow_keeps_owner.zov|6|5|E0508|cannot mutate 'value': mutably borrowed by 'q'
+130_slice_element_keeps_backing_owner.zov|9|15|E0502|cannot free 'arr': it is still borrowed by 'item'
