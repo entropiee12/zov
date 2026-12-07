@@ -1,6 +1,4 @@
 ZOV Brand Usage License 1.0 (ZBUL-1.0)
-Draft for maintainer and legal review. This draft is not an effective license.
-
 1. Covered assets
 
 This license applies only to visual branding assets of The Zov Programming Language or Zovi that are
