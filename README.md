@@ -71,12 +71,17 @@ zov hello.zov -o hello
 - **Compiler and embedded package manager** are licensed under [GPLv3 only](LICENSE_GPLv3).
 - **Standard library and runtime headers** are licensed under [BSD-2-Clause](LICENSE_BSD-2).
 - **Documentation prose** is licensed under [CC-BY-4.0](LICENSE_CC-BY-4.0).
+- **Official ZOV branding assets** have a separate proposed license in [LICENSE_BRAND](LICENSE_BRAND), pending maintainer and legal review; it does not change the software or documentation licenses above.
 
 See the [licensing guide](docs/licensing.md) for TinyCC notices and terms that apply to compiled programs.
 
 See [CES.md](CES.md) for compiler engineering standards and
 [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and pull request procedures.
 
-## Contributors
+## Thanks
 
-GitHub maintains the [contributor list and activity graph](https://github.com/entropiee12/zov/graphs/contributors).
+Thanks to everyone contributing to the project.
+
+<p>
+  <a href="https://github.com/entropiee12" title="entropiee12"><img src="docs/assets/contributors/entropiee12.png" alt="entropiee12" width="40" height="40" align="middle" /></a>
+</p>
