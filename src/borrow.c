@@ -1345,11 +1345,11 @@ static int expr_mentions_ident(Expr *e, const char *name)
         return expr_mentions_ident(e->u.field.base, name);
     case EX_INDEX:
         return expr_mentions_ident(e->u.index.base, name)
-               || expr_mentions_ident(e->u.index.index, name);
+            || expr_mentions_ident(e->u.index.index, name);
     case EX_SLICE:
         return expr_mentions_ident(e->u.slice.base, name)
-               || expr_mentions_ident(e->u.slice.start, name)
-               || expr_mentions_ident(e->u.slice.end, name);
+            || expr_mentions_ident(e->u.slice.start, name)
+            || expr_mentions_ident(e->u.slice.end, name);
     case EX_CALL:
         if (expr_mentions_ident(e->u.call.callee, name)
             || expr_mentions_ident(e->str_recv, name))
@@ -1360,10 +1360,10 @@ static int expr_mentions_ident(Expr *e, const char *name)
         return 0;
     case EX_BINARY:
         return expr_mentions_ident(e->u.binary.lhs, name)
-               || expr_mentions_ident(e->u.binary.rhs, name);
+            || expr_mentions_ident(e->u.binary.rhs, name);
     case EX_ASSIGN:
         return expr_mentions_ident(e->u.assign.lhs, name)
-               || expr_mentions_ident(e->u.assign.rhs, name);
+            || expr_mentions_ident(e->u.assign.rhs, name);
     case EX_CAST:
         return expr_mentions_ident(e->u.cast.e, name);
     case EX_COERCE:
@@ -1388,7 +1388,7 @@ static int expr_mentions_ident(Expr *e, const char *name)
         return 0;
     case EX_ORELSE:
         return expr_mentions_ident(e->u.orelse.lhs, name)
-               || expr_mentions_ident(e->u.orelse.val, name);
+            || expr_mentions_ident(e->u.orelse.val, name);
     case EX_TRY:
         return expr_mentions_ident(e->u.tryy, name);
     case EX_UNWRAP:
@@ -1398,45 +1398,118 @@ static int expr_mentions_ident(Expr *e, const char *name)
     }
 }
 
+static int expr_mentions_view_origin(Expr *e, const char *param,
+                                     StrList *derived)
+{
+    if (expr_mentions_ident(e, param))
+        return 1;
+    for (size_t i = 0; i < derived->len; i++)
+        if (expr_mentions_ident(e, derived->items[i]))
+            return 1;
+    return 0;
+}
+
+static void block_collect_view_origins(Borrow *b, Block *block,
+                                       const char *param, StrList *derived);
+
+static void stmt_collect_view_origins(Borrow *b, Stmt *s,
+                                      const char *param, StrList *derived)
+{
+    if (!s)
+        return;
+    switch (s->kind) {
+    case ST_LET:
+        if (s->u.let.init
+            && type_contains_view(b, s->u.let.init->type, 0)
+            && !place_through_raw_pointer(s->u.let.init)
+            && expr_mentions_view_origin(s->u.let.init, param, derived)) {
+            int found = 0;
+            for (size_t i = 0; i < derived->len; i++)
+                if (derived->items[i] == s->u.let.name)
+                    found = 1;
+            if (!found)
+                da_push(derived, s->u.let.name);
+        }
+        break;
+    case ST_IF:
+        block_collect_view_origins(b, s->u.iff.then_blk, param, derived);
+        stmt_collect_view_origins(b, s->u.iff.else_stmt, param, derived);
+        break;
+    case ST_WHILE:
+        block_collect_view_origins(b, s->u.whilee.body, param, derived);
+        break;
+    case ST_FOR_RANGE:
+        block_collect_view_origins(b, s->u.forr.body, param, derived);
+        break;
+    case ST_FOR_EACH:
+        block_collect_view_origins(b, s->u.foreach.body, param, derived);
+        break;
+    case ST_BLOCK:
+        block_collect_view_origins(b, s->u.block, param, derived);
+        break;
+    case ST_DEFER:
+        stmt_collect_view_origins(b, s->u.defer, param, derived);
+        break;
+    default:
+        break;
+    }
+}
+
+static void block_collect_view_origins(Borrow *b, Block *block,
+                                       const char *param, StrList *derived)
+{
+    if (!block)
+        return;
+    for (size_t i = 0; i < block->stmts.len; i++)
+        stmt_collect_view_origins(b, block->stmts.items[i], param, derived);
+}
+
 static int block_returns_view_from_param(Borrow *b, Block *block,
-                                         const char *param);
+                                         const char *param,
+                                         StrList *derived);
 
 static int stmt_returns_view_from_param(Borrow *b, Stmt *s,
-                                        const char *param)
+                                        const char *param, StrList *derived)
 {
     if (!s)
         return 0;
     switch (s->kind) {
     case ST_RETURN:
         return s->u.ret && type_contains_view(b, s->u.ret->type, 0)
-               && expr_mentions_ident(s->u.ret, param)
-               && !place_through_raw_pointer(s->u.ret);
+            && expr_mentions_view_origin(s->u.ret, param, derived)
+            && !place_through_raw_pointer(s->u.ret);
     case ST_IF:
-        if (block_returns_view_from_param(b, s->u.iff.then_blk, param))
+        if (block_returns_view_from_param(b, s->u.iff.then_blk, param,
+                                          derived))
             return 1;
-        return stmt_returns_view_from_param(b, s->u.iff.else_stmt, param);
+        return stmt_returns_view_from_param(b, s->u.iff.else_stmt, param,
+                                            derived);
     case ST_WHILE:
-        return block_returns_view_from_param(b, s->u.whilee.body, param);
+        return block_returns_view_from_param(b, s->u.whilee.body, param,
+                                             derived);
     case ST_FOR_RANGE:
-        return block_returns_view_from_param(b, s->u.forr.body, param);
+        return block_returns_view_from_param(b, s->u.forr.body, param,
+                                             derived);
     case ST_FOR_EACH:
-        return block_returns_view_from_param(b, s->u.foreach.body, param);
+        return block_returns_view_from_param(b, s->u.foreach.body, param,
+                                             derived);
     case ST_BLOCK:
-        return block_returns_view_from_param(b, s->u.block, param);
+        return block_returns_view_from_param(b, s->u.block, param, derived);
     case ST_DEFER:
-        return stmt_returns_view_from_param(b, s->u.defer, param);
+        return stmt_returns_view_from_param(b, s->u.defer, param, derived);
     default:
         return 0;
     }
 }
 
 static int block_returns_view_from_param(Borrow *b, Block *block,
-                                         const char *param)
+                                         const char *param, StrList *derived)
 {
     if (!block)
         return 0;
     for (size_t i = 0; i < block->stmts.len; i++) {
-        if (stmt_returns_view_from_param(b, block->stmts.items[i], param))
+        if (stmt_returns_view_from_param(b, block->stmts.items[i], param,
+                                         derived))
             return 1;
     }
     return 0;
@@ -1450,8 +1523,13 @@ static int method_returns_view_from_receiver(Borrow *b, Expr *call)
     Decl *decl = find_fn_decl(b, callee->u.ident);
     if (!decl || decl->u.fn.params.len == 0 || !decl->u.fn.body)
         return 0;
-    return block_returns_view_from_param(b, decl->u.fn.body,
-                                         decl->u.fn.params.items[0].name);
+    StrList derived = {0};
+    const char *receiver = decl->u.fn.params.items[0].name;
+    block_collect_view_origins(b, decl->u.fn.body, receiver, &derived);
+    int found = block_returns_view_from_param(b, decl->u.fn.body, receiver,
+                                              &derived);
+    free(derived.items);
+    return found;
 }
 
 /* Roots a callee may have captured into its returned view: borrowed
