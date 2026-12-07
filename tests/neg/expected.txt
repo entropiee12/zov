@@ -131,3 +131,4 @@
 128_reference_copy_all_origins.zov|13|5|E0502|cannot free 'second_owner': it is still borrowed by 'copied'
 129_explicit_reborrow_keeps_owner.zov|6|5|E0508|cannot mutate 'value': mutably borrowed by 'q'
 130_slice_element_keeps_backing_owner.zov|9|15|E0502|cannot free 'arr': it is still borrowed by 'item'
+131_mut_slice_element_alias.zov|6|26|E0506|cannot mutably borrow 'values': shared borrow is active
