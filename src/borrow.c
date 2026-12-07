@@ -1348,12 +1348,14 @@ static void extract_call_roots(Borrow *b, Expr *call, CallRootList *roots)
             BVar *bv = var_find(b, arg->u.ident);
             if (!bv)
                 continue;
-            if (bv->ty->kind == TY_REF || bv->ty->kind == TY_MUTREF)
-                /* Keep returned aliases rooted at the reference binding;
-                 * copy every possible source loan carried by the binding. */
+            if (bv->ty->kind == TY_REF || bv->ty->kind == TY_MUTREF) {
+                /* Keep returned aliases rooted at the reference binding and
+                 * at every original owner carried by that binding. */
                 push_holder_roots(b, arg->u.ident, roots, 1);
-            else if (type_contains_view(b, bv->ty, 0))
                 push_holder_roots(b, arg->u.ident, roots, 0);
+            } else if (type_contains_view(b, bv->ty, 0)) {
+                push_holder_roots(b, arg->u.ident, roots, 0);
+            }
         }
     }
 }
