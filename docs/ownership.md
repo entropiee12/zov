@@ -285,7 +285,7 @@ avoid giving two private helper types the same name.
   explicit loans. Ordinary array/slice references are checked at the owner
   level, not by element index. It does not track individual container
   elements, arbitrary raw-pointer provenance, or reallocation. Raw-pointer
-  dereferences and references derived from raw pointers are outside the
+  dereferences and any references or slices derived from raw pointers are outside the
   ownership guarantees. Zov currently has no `unsafe`-block gate for these
   operations, so this is a programmer contract rather than a compiler-enforced
   restriction.
