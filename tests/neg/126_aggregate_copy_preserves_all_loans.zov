@@ -1,0 +1,17 @@
+// MUST FAIL: copying a view-bearing aggregate must preserve every source loan
+use std::io;
+
+type TextViews = struct {
+    first: str,
+    second: str,
+};
+
+export fn main() i32 = {
+    let first_owner = String::from("first");
+    let second_owner = String::from("second");
+    let views: TextViews = TextViews{ first = first_owner.view(), second = second_owner.view() };
+    let copied: TextViews = views;
+    second_owner.free();
+    io::println(copied.second);
+    return 0;
+};
