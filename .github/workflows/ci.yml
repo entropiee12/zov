@@ -98,6 +98,9 @@ jobs:
           python3 tools/zov_version.py --check-duplicates
           python3 tools/zov_version.py --check-nightly
 
+      - name: Test portability tier fixtures
+        run: python3 tools/test_portability_checks.py
+
       - name: Report CES review findings
         id: ces
         if: ${{ !cancelled() }}
@@ -123,7 +126,18 @@ jobs:
           python3 tools/posix_check.py > "$RUNNER_TEMP/posix.log" 2>&1 || status=$?
           cat "$RUNNER_TEMP/posix.log"
           echo "status=$status" >> "$GITHUB_OUTPUT"
-          test "$status" -le 1
+          test "$status" -le 2
+
+      - name: Report portability tier findings
+        id: portability
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          status=0
+          python3 tools/portability_check.py > "$RUNNER_TEMP/portability.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/portability.log"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          test "$status" -le 2
 
       - name: Report ShellCheck findings
         id: shellcheck
@@ -153,6 +167,8 @@ jobs:
           CES_STATUS: ${{ steps.ces.outputs.status }}
           POSIX_RESULT: ${{ steps.posix.outcome }}
           POSIX_STATUS: ${{ steps.posix.outputs.status }}
+          PORTABILITY_RESULT: ${{ steps.portability.outcome }}
+          PORTABILITY_STATUS: ${{ steps.portability.outputs.status }}
           SHELLCHECK_RESULT: ${{ steps.shellcheck.outcome }}
           SHELLCHECK_STATUS: ${{ steps.shellcheck.outputs.status }}
         run: python3 tools/ci-quality-report.py > "$RUNNER_TEMP/quality-report.md"
@@ -171,6 +187,15 @@ jobs:
         if: ${{ !cancelled() && (steps.uncrustify.outcome == 'failure' ||
           steps.zovfmt.outcome == 'failure' || steps.cppcheck.outcome == 'failure') }}
         run: exit 1
+
+      - name: Require compliant portability checks
+        if: ${{ !cancelled() && (steps.ces.outputs.status != '0' ||
+          steps.posix.outputs.status != '0' || steps.portability.outputs.status != '0' ||
+          steps.ces.outcome == 'failure' || steps.posix.outcome == 'failure' ||
+          steps.portability.outcome == 'failure') }}
+        run: |
+          echo "::error::CES, portability-tier, and applicable POSIX checks must pass. Review the quality report for findings and execution failures."
+          exit 1
 
       - name: Require clean formatting on branches CI cannot update
         if: ${{ !cancelled() && env.AUTO_FORMAT != 'true' && steps.patch.outputs.changed == 'true' }}
@@ -514,7 +539,6 @@ jobs:
     # runner's aarch64 guest proved unstable (SSH dropped during both rsync
     # and sshfs workspace sync).
     runs-on: macos-15-intel
-    continue-on-error: true
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||

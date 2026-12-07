@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  checks: read
 
 concurrency:
   group: zov-release-${{ github.event.inputs.tag || github.ref_name }}
@@ -32,9 +33,39 @@ jobs:
           RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: python3 tools/zov_version.py --check-tag "$RELEASE_TAG"
 
+  policy-validation:
+    name: Portability and policy validation
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - name: Checkout tagged source and integration history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+          submodules: recursive
+      - name: Require tag commit on the protected integration branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          default_branch=$(gh repo view "$GITHUB_REPOSITORY" --json defaultBranchRef --jq '.defaultBranchRef.name')
+          git fetch origin "refs/heads/$default_branch:refs/remotes/origin/$default_branch"
+          git merge-base --is-ancestor "$GITHUB_SHA" "origin/$default_branch"
+      - name: Run regression fixtures and portability checks
+        run: |
+          python3 tools/test_ces_checks.py
+          python3 tools/test_portability_checks.py
+          python3 tools/ces_check.py
+          python3 tools/portability_check.py
+          python3 tools/posix_check.py
+      - name: Build and run compiler tests
+        run: make test
+
   build-release:
     name: Build (${{ matrix.target }})
-    needs: validate-version
+    needs: [validate-version, policy-validation]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

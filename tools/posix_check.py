@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Scan configured first-party make, shell and C files for CES portability issues."""
 
+import json
 import re
 
 from ces_common import Finding, matches, paths, run, text_at
@@ -133,15 +134,26 @@ def make_findings(path, source):
 
 
 def check(args, config):
+    portability = json.loads(
+        (args.root / "tools/portability.json").read_text(encoding="utf-8")
+    )
+    if portability.get("version") != 1:
+        raise ValueError("unsupported portability classification version")
+    tier2_patterns = [
+        pattern for component in portability["components"] if component["tier"] == 2
+        for pattern in component["paths"]
+    ]
     for path in sorted(paths(args.root, "ls-files") |
                        paths(args.root, "ls-files", "--others", "--exclude-standard")):
+        if not matches(path, tier2_patterns):
+            continue
         if matches(path, config["vendor"]):
             continue
         source = text_at(args.root, path)
         if path in config["make_files"]:
             yield from make_findings(path, source)
         elif path.endswith((".c", ".h")):
-            yield from c_findings(path, source, path in config["posix_units"])
+            yield from c_findings(path, source, path.endswith(".c"))
         elif path.endswith(".sh") and not matches(path, config["non_posix_shell"]):
             if re.match(r"^#![^\n]*\bbash\b", source):
                 yield Finding(path, 1, "CES-013", "review", "Bash interpreter declared.",

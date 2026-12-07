@@ -7,6 +7,7 @@
     "Makefile",
     "tools/compiler*.sh",
     "tools/compiler.mk",
+    "tools/portability.json",
     "src/main.c",
     "src/driver.c",
     "src/codegen.c",
@@ -44,18 +45,6 @@
       ],
       "spdx": "BSD-2-Clause"
     }
-  ],
-  "posix_units": [
-    "src/cimport.c",
-    "src/diag.c",
-    "src/driver.c",
-    "src/main.c",
-    "src/modules.c",
-    "src/native_debug.c",
-    "src/native_elf.c",
-    "src/native_macho.c",
-    "src/pkg.c",
-    "src/platform.c"
   ],
   "make_files": [
     "Makefile",
