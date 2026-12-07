@@ -7,7 +7,7 @@ This repository contains components with separate licenses. The license for a co
 | Compiler, integrated package manager, and native backend | GPL-3.0-only | First-party compiler and integrated package-manager files identified by GPL-3.0-only SPDX headers |
 | Standard library, runtime, ABI support, generated support code, and examples | BSD-2-Clause | `lib/std/`, `runtime/`, and explicitly marked support-code/example files |
 | Documentation prose | CC-BY-4.0 | Documentation content in `docs/` |
-| Official ZOV branding assets | Proposed ZBUL-1.0 | Only assets identified as covered by the brand license; draft pending maintainer and legal review |
+| Official branding assets for The Zov Programming Language | Proposed ZBUL-1.0 | Only assets identified as covered by the brand license; draft pending maintainer and legal review |
 | TinyCC | Upstream terms | The `vendor/tinycc` submodule, including its COPYING, RELICENSING, and individual source notices |
 
 The GPL-3.0-only terms apply to the compiler implementation. Zov-generated applications do not inherit the compiler's GPL license. When an output includes first-party runtime or standard-library code, that code retains its BSD-2-Clause terms. Embedded third-party code keeps its own license and attribution.

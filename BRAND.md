@@ -1,4 +1,4 @@
-# ZOV Brand Guidelines
+# Brand Guidelines for The Zov Programming Language
 
 > **Draft:** These guidelines and the proposed ZOV Brand Usage License 1.0
 > (ZBUL-1.0) are awaiting maintainer and appropriate legal review. The draft
@@ -7,11 +7,11 @@
 
 ## Zovi
 
-Zovi is the official mascot of the ZOV programming language and project. The
+Zovi is the official mascot of The Zov Programming Language and its project. The
 name Zov means a call or summons. Zovi represents summoning and transformation,
 along with curiosity and ingenuity: the work of turning source code into an
 executable program. The character should feel approachable, mysterious,
-clever, and a little mischievous while reflecting ZOV's engineering values of
+clever, and a little mischievous while reflecting the engineering values of The Zov Programming Language of
 simplicity, precision, and portability.
 
 Keep Zovi's visual identity distinct from the software's identity and license.
@@ -60,7 +60,7 @@ status clear.
 
 Fan art and parody may transform the character. Identify substantial edits as
 fan-made; do not describe a modified design as an official variant. Do not
-claim ownership of the official art or imply ZOV endorsement, sponsorship, or
+claim ownership of the official art or imply endorsement by The Zov Programming Language, sponsorship, or
 affiliation. Commercial merchandise, use as another project's primary
 identity, and commercial resale or licensing of standalone assets require
 separate written permission under the proposed terms.
@@ -70,7 +70,7 @@ separate written permission under the proposed terms.
 Credit is optional for community content that does not redistribute a
 standalone asset. For standalone redistribution, preserve any supplied
 attribution and rights notices; if none is supplied, include **"Zovi is the
-official mascot of ZOV"** and a durable link to the license. Mark material
+official mascot of The Zov Programming Language"** and a durable link to the license. Mark material
 changes. See the [official asset guide](https://zov-lang.pages.dev/about/assets/).
 
 The proposed **ZOV Brand Usage License 1.0 (ZBUL-1.0)** applies only to
