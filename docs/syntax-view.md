@@ -1,6 +1,9 @@
 # Compiler syntax view v1
 
 `zov syntax --view-v1` reads one UTF-8 Zov source buffer from stdin.
+Pass `--input PATH` to read it from a file and `--output PATH` to write the
+report to a file. These options can be combined; omitted paths keep stdin and
+stdout behavior.
 It tokenizes and parses the buffer with the compiler's normal frontend.
 The command does not resolve imports, type-check, borrow-check, or generate
 code. The linter runs it in a child process so compiler memory is reclaimed
@@ -29,7 +32,8 @@ A nonzero exit means the report could not be produced reliably.
 ## Version 2 declaration traversal
 
 `zov syntax --view-v2` retains every version 1 record and adds a `D` record
-after each successfully parsed top-level declaration:
+after each successfully parsed top-level declaration. It accepts the same
+`--input` and `--output` options:
 
 | Record | Fields |
 | --- | --- |

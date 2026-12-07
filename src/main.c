@@ -421,16 +421,40 @@ static void usage(const char *prog)
             prog);
 }
 
-int zov_syntax_view(int version);
+int zov_syntax_view(int version, const char *input_path,
+                    const char *output_path);
 
 int main(int argc, char **argv)
 {
-    if (argc == 3 && strcmp(argv[1], "syntax") == 0 &&
-        strcmp(argv[2], "--view-v1") == 0)
-        return zov_syntax_view(1);
-    if (argc == 3 && strcmp(argv[1], "syntax") == 0 &&
-        strcmp(argv[2], "--view-v2") == 0)
-        return zov_syntax_view(2);
+    if (argc >= 3 && strcmp(argv[1], "syntax") == 0) {
+        int version = strcmp(argv[2], "--view-v1") == 0 ? 1
+            : strcmp(argv[2], "--view-v2") == 0 ? 2 : 0;
+        const char *input_path = NULL;
+        const char *output_path = NULL;
+        if (!version) {
+            fprintf(stderr, "usage: %s syntax --view-v1|--view-v2 "
+                    "[--input PATH] [--output PATH]\n", argv[0]);
+            return 2;
+        }
+        for (int i = 3; i < argc; i++) {
+            if (strcmp(argv[i], "--input") == 0 && i + 1 < argc
+                && !input_path) {
+                input_path = argv[++i];
+            } else if (strcmp(argv[i], "--output") == 0 && i + 1 < argc
+                       && !output_path) {
+                output_path = argv[++i];
+            } else {
+                fprintf(stderr, "usage: %s syntax --view-v1|--view-v2 "
+                        "[--input PATH] [--output PATH]\n", argv[0]);
+                return 2;
+            }
+        }
+        if (input_path && output_path && strcmp(input_path, output_path) == 0) {
+            fprintf(stderr, "zov syntax: input and output paths must differ\n");
+            return 2;
+        }
+        return zov_syntax_view(version, input_path, output_path);
+    }
 #ifndef ZOV_BOOTSTRAP
     const char *base = strrchr(argv[0], '/');
 #ifdef _WIN32
