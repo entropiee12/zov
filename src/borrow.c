@@ -1461,8 +1461,14 @@ static void collect_view_roots(Borrow *b, Expr *e, CallRootList *roots)
         return;
     case EX_UNARY:
         if (e->u.unary.op == TK_AMP) {
-            push_place_root(roots, borrowed_place_root(b, e->u.unary.e),
-                            place_field_name(e->u.unary.e), e->borrow_mut);
+            const char *ref = reborrow_root(b, e->u.unary.e);
+            if (ref) {
+                push_call_root(roots, ref, e->borrow_mut);
+                push_holder_roots(b, ref, roots, 0);
+            } else {
+                push_place_root(roots, borrowed_place_root(b, e->u.unary.e),
+                                place_field_name(e->u.unary.e), e->borrow_mut);
+            }
             return;
         }
         collect_view_roots(b, e->u.unary.e, roots);
@@ -1521,7 +1527,7 @@ static void rebind_view_loans(Borrow *b, const char *holder, Expr *rhs)
                     b->loans.items[i].active = 0;
     }
     for (size_t i = 0; i < roots.len; i++) {
-        if (!roots.items[i].root || root_locked(b, roots.items[i].root))
+        if (!roots.items[i].root)
             continue;
         Loan l;
         memset(&l, 0, sizeof(l));
