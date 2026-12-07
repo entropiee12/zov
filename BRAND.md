@@ -48,9 +48,8 @@ changes its identity.
 
 Ordinary community content, including monetized videos and livestreams,
 tutorials, educational materials, articles, presentations, fan art, memes,
-wallpapers, profile pictures, and personal noncommercial merchandise, is
-intended to be usable without individual permission under ZBUL-1.0. Community projects and integrations must make their unofficial
-status clear.
+wallpapers, profile pictures, and personal noncommercial merchandise, is permitted without individual permission under ZBUL-1.0. Community
+projects and integrations must make their unofficial status clear.
 
 Fan art and parody may transform the character. Identify substantial edits as
 fan-made; do not describe a modified design as an official variant. Do not
