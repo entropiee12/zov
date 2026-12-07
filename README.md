@@ -78,10 +78,6 @@ See the [licensing guide](docs/licensing.md) for TinyCC notices and terms that a
 See [CES.md](CES.md) for compiler engineering standards and
 [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and pull request procedures.
 
-## Thanks
+## Contributors
 
-Thanks to everyone contributing to the project.
-
-<p>
-  <a href="https://github.com/entropiee12" title="entropiee12"><img src="docs/assets/contributors/entropiee12.png" alt="entropiee12" width="40" height="40" align="middle" /></a>
-</p>
+GitHub maintains the [contributor list and activity graph](https://github.com/entropiee12/zov/graphs/contributors).
