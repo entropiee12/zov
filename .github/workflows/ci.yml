@@ -565,7 +565,8 @@ jobs:
           # host FUSE helper that the runner does not guarantee).
           sync: scp
           prepare: |
-            pkg install -y bash git gmake curl
+            pkg update -r FreeBSD-ports
+            pkg install -U -r FreeBSD-ports -y bash git gmake curl
           run: |
             set -e
             make CC=cc TCC_MAKE=gmake
