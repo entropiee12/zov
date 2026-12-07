@@ -133,3 +133,4 @@
 130_slice_element_keeps_backing_owner.zov|9|15|E0502|cannot free 'arr': it is still borrowed by 'item'
 131_mut_slice_element_alias.zov|6|26|E0506|cannot mutably borrow 'values': shared borrow is active
 132_method_returned_view_keeps_receiver.zov|12|5|E0502|cannot free 'owner': it is still borrowed by 'view'
+133_array_field_moves_owner.zov|11|15|E0503|use of moved value 'owner'
