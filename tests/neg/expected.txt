@@ -124,3 +124,5 @@
 121_array_double_drop.zov|7|15|E0509|value was already freed: 'arr'
 122_mutate_under_slice_alias.zov|6|9|E0508|cannot mutate 'view': underlying data is borrowed by 'alias'
 123_deeply_nested_view_escape.zov|15|12|E0512|cannot return borrowed data from local 'x'
+124_deep_drop_array.zov|26|15|E0509|value was already freed: 'arr'
+125_deep_nested_owner_move.zov|18|15|E0503|use of moved value 'original'
