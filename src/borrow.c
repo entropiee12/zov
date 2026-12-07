@@ -734,6 +734,34 @@ static void bx_borrow_operand(Borrow *b, Expr *e)
     bx_expr(b, e);
 }
 
+/* A view holder may point into another tracked owner. Validate a new
+ * borrow against loans on those backing owners as well as the holder itself. */
+static void check_holder_backing_borrow(Borrow *b, Expr *e,
+                                        const char *holder, int borrow_mut)
+{
+    for (size_t i = 0; i < b->loans.len; i++) {
+        Loan *source = &b->loans.items[i];
+        if (!source->active || source->holder != holder)
+            continue;
+        for (size_t j = 0; j < b->loans.len; j++) {
+            Loan *other = &b->loans.items[j];
+            if (!other->active || other->holder == holder
+                || other->root != source->root
+                || !place_overlaps(other->place, source->place))
+                continue;
+            if (borrow_mut || other->exclusive) {
+                if (other->exclusive)
+                    bfatal(E0506, e->span,
+                           "'%s' is already mutably borrowed by '%s'",
+                           source->root, other->holder);
+                bfatal(E0506, e->span,
+                       "cannot mutably borrow '%s': shared borrow is active",
+                       source->root);
+            }
+        }
+    }
+}
+
 static void check_borrow(Borrow *b, Expr *e, int borrow_mut)
 {
     /* reborrowing through a reference binding roots the loan at the
@@ -766,6 +794,7 @@ static void check_borrow(Borrow *b, Expr *e, int borrow_mut)
     BVar *bv = var_find(b, root);
     if (!bv)
         return;
+    check_holder_backing_borrow(b, e, root, borrow_mut);
     /* Conservatively exclude even checked borrows, since derived
      * references can become raw addresses. Keep this on the declaration
      * so restoring a branch snapshot cannot erase the fact. */
