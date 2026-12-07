@@ -21,7 +21,6 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-use <stdlib.h> as c;
 use <zov_alloc.h> as runtime;
 
 // Explicit destruction: releases the resources `value` owns (owned
@@ -33,8 +32,8 @@ export fn drop[T](_value: T) void = {};
 
 // Zeroed allocation.  The element count is checked against SIZE_MAX and
 // zero requests still return a unique, non-null pointer so callers never
-// have to special-case an empty buffer.  Allocation failure aborts; the
-// original pointer is never lost because callers replace it only after a
+// have to special-case an empty buffer.  Allocation failure panics through
+// the standard assertion path; callers replace a pointer only after a
 // successful return.
 export fn alloc[T](count: usize)*T = {
     let elem: usize = sizeof[T]();
@@ -45,9 +44,7 @@ export fn alloc[T](count: usize)*T = {
     };
     let bytes: usize = n * elem;
     let raw: nullable * void = runtime::zov_rt_alloc(bytes);
-    if (raw == null) {
-        c::abort();
-    };
+    assert(raw != null);
     let data: *u8 = (raw !) as *u8;
     let mut i: usize = 0usize;
     while (i < bytes) {
@@ -65,9 +62,7 @@ export fn reallocbuf[T](ptr: *T, new_count: usize)*T = {
         n = 1usize;
     };
     let raw: nullable * void = runtime::zov_rt_realloc(ptr as *void, n * elem);
-    if (raw == null) {
-        c::abort();
-    };
+    assert(raw != null);
     return (raw !) as *T;
 };
 

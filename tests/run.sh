@@ -2119,6 +2119,7 @@ run_exit  07_generics tests/07_generics.zov 0
 run_stdout 08_println tests/08_println_chain.zov tests/08_println_chain.expected
 run_exit  09_std_vec tests/09_std_vec_and_methods.zov 0
 run_exit  67_std_mem_contract tests/67_std_mem_contract.zov 0
+run_exit  68_std_collections_contract tests/68_std_collections_contract.zov 0
 if cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
     -I"$ROOT/lib/std" "$ROOT/tests/allocator_adapter.c" \
     -o "$TMP/allocator-adapter" >"$TMP/allocator-adapter.build.out" \
