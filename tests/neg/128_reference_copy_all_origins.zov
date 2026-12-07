@@ -1,0 +1,14 @@
+// MUST FAIL: copying a reference with alternative origins must copy every loan
+fn choose(flag: bool, a: &String, b: &String) &String = {
+    if (flag) { return a; } else { return b; };
+};
+
+export fn main() i32 = {
+    let mut first_owner = String::from("first");
+    let mut second_owner = String::from("second");
+    let selected: &String = choose(true, &first_owner, &second_owner);
+    let copied: &String = selected;
+    second_owner.free();
+    io::println(copied.view());
+    return 0;
+};
