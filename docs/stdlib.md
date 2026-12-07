@@ -7,7 +7,7 @@ in each environment and what they depend on.
 | Module | Hosted | Freestanding | Depends on |
 |---|---|---|---|
 | core language (`str` values, slices, `String::fromowned`) | yes | yes | nothing / platform buffer |
-| `std::mem` | yes | no (`E0306`) | C allocator (`calloc`/`realloc`/`free`) |
+| `std::mem` | yes | no (`E0306`) | private `zov_alloc.h` capability; hosted C allocator adapter |
 | `std::vec` | yes | no (`E0306`) | `std::mem` |
 | `std::map` | yes | no (`E0306`) | `std::mem` |
 | `std::arena` | yes | no (`E0306`) | `std::mem` |
@@ -63,13 +63,14 @@ in each environment and what they depend on.
   reports `E0306` in freestanding builds.
 - `Map[K, V]` supports owned `String` keys: keys hash and compare by
   bytes, insertion/replacement/removal/clear/free destroy owned keys and
-  values, and the fallible `findref`/aborting `getref` lookups borrow the
+  values, and the fallible `findref`/assertion-panic `getref` lookups borrow the
   map for the lifetime of the returned reference.
 - `Map[String, V]` adds zero-allocation `str` probes: `findstr`,
   `getstrref`, `containsstr`, `removestr`, and `takestr`. They hash and
   compare the borrowed bytes directly, so `$PATH`-style lookups never
   allocate a temporary `String`. `findstr` and `containsstr` are
-  fallible/boolean; `getstrref` aborts on a missing key like `getref`.
+  fallible/boolean; `getstrref` raises the standard assertion panic on a
+  missing key like `getref`.
 - Canonical intrinsic spellings are smooshed lowercase:
   `String::fromowned` and `hashval`. `String::from_owned` and `hash_val`
   remain accepted as compatibility aliases.

@@ -16,6 +16,7 @@ cd "$(dirname "$0")/.." || {
 }
 
 ROOT=$(pwd)
+ZOV_TEST_MAKE=${ZOV_TEST_MAKE:-make}
 case "${OS:-}" in
     Windows_NT)
         ZOV=$ROOT/zovc.exe
@@ -27,6 +28,7 @@ ZOV_STD_PATH=${ZOV_STD_PATH:-$ROOT/lib/std}
 export ZOV_STD_PATH
 ZOVC=$ZOV
 export ZOVC
+ZOV_VERSION=$("$ZOV" --version | sed 's/^[^ ]* //')
 PATH="$ROOT:$PATH"
 export PATH
 
@@ -595,6 +597,7 @@ run_optional_cleanup() {
         return
     fi
     if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -I"$TMP" \
+        -I"$ROOT/lib/std" \
         "$ROOT/tests/optional_cleanup_counts.c" -o "$TMP/optional-cleanup-test" \
         >"$TMP/optional-cleanup-build.out" 2>"$TMP/optional-cleanup-build.err"; then
         fail "optional cleanup (build failed)"
@@ -1044,7 +1047,7 @@ EOF
         return
     fi
     if ! cc -std=c99 -pedantic-errors -Wall -Wextra -Werror -ffreestanding \
-        -I"$ROOT/runtime" "$TMP/hook.c" "$TMP/rt_hook.c" \
+        -I"$ROOT/lib/std" -I"$ROOT/runtime" "$TMP/hook.c" "$TMP/rt_hook.c" \
         -o "$TMP/hook.bin" >"$TMP/hook.cc.out" 2>"$TMP/hook.cc.err"; then
         fail "freestanding alloc hook (build failed)"
         show_file "$TMP/hook.cc.err"
@@ -1556,7 +1559,7 @@ run_zovc_offline() {
     mkdir -p "$offdir"
     run_limited "$TMP/init.out" "$TMP/init.err" "$ZOV" init -C "$offdir"
     if [ $? -eq 0 ] && [ -f "$offdir/zov.toml" ] && [ -f "$offdir/src/main.zov" ]; then
-        if grep -q 'edition = "2026"' "$offdir/zov.toml" && grep -q 'zovc = "0.10.0"' "$offdir/zov.toml"; then
+        if grep -q 'edition = "2026"' "$offdir/zov.toml" && grep -Fq "zovc = \"$ZOV_VERSION\"" "$offdir/zov.toml"; then
             pass "zovc init offline manifest"
         else
             fail "zovc init generated manifest missing expected metadata"
@@ -1694,20 +1697,22 @@ EOF
 
     # 6b. Future zovc version requirement fails
     future_app=$TMP/future_app
+    version_major=${ZOV_VERSION%%.*}
+    future_version=$((version_major + 1)).0.0
     rm -rf "$future_app"
     mkdir -p "$future_app/src"
-    cat >"$future_app/zov.toml" <<'EOF'
+    cat >"$future_app/zov.toml" <<EOF
 [package]
 name = "future_app"
 version = "0.1.0"
-zovc = "99.0.0"
+zovc = "$future_version"
 edition = "2026"
 EOF
     cat >"$future_app/src/main.zov" <<'EOF'
 fn main() void = {};
 EOF
     run_limited "$TMP/future.out" "$TMP/future.err" "$ZOV" build -C "$future_app"
-    if [ $? -ne 0 ] && grep -q "package requires zovc >= 99.0.0" "$TMP/future.err"; then
+    if [ $? -ne 0 ] && grep -Fq "package requires zovc >= $future_version" "$TMP/future.err"; then
         pass "zovc manifest compiler version check enforcement"
     else
         fail "zovc manifest compiler version check"
@@ -1719,7 +1724,7 @@ run_staged_install() {
     staged_prefix=$TMP/staged_root
     rm -rf "$staged_prefix"
     run_limited "$TMP/install.out" "$TMP/install.err" \
-        make install PREFIX="$staged_prefix"
+        "$ZOV_TEST_MAKE" install PREFIX="$staged_prefix"
     if [ $? -ne 0 ]; then
         fail "staged make install execution"
         show_file "$TMP/install.err"
@@ -1758,7 +1763,7 @@ run_staged_install() {
     mkdir -p "$iso_dir"
     run_limited "$TMP/staged_zovc.out" "$TMP/staged_zovc.err" \
         sh -c 'cd "$1" && exec "$2" --version' sh "$iso_dir" "$staged_zovc"
-    if [ $? -eq 0 ] && grep -q "zovc 0.10.0" "$TMP/staged_zovc.out"; then
+    if [ $? -eq 0 ] && grep -Fq "zovc $ZOV_VERSION" "$TMP/staged_zovc.out"; then
         pass "staged zovc binary execution"
     else
         fail "staged zovc binary execution"
@@ -1767,7 +1772,7 @@ run_staged_install() {
 
     run_limited "$TMP/staged_zov.out" "$TMP/staged_zov.err" \
         sh -c 'unset ZOVC; cd "$1" && exec "$2" pkg version' sh "$iso_dir" "$staged_zov"
-    if [ $? -eq 0 ] && grep -q "zov 0.10.0" "$TMP/staged_zov.out"; then
+    if [ $? -eq 0 ] && grep -Fq "zov $ZOV_VERSION" "$TMP/staged_zov.out"; then
         pass "staged zov pkg execution"
     else
         fail "staged zov pkg execution"
@@ -1786,12 +1791,12 @@ run_pkg_integration() {
     git_repo=$TMP/git_fixture
     rm -rf "$git_repo"
     mkdir -p "$git_repo/src"
-    cat >"$git_repo/zov.toml" <<'EOF'
+    cat >"$git_repo/zov.toml" <<EOF
 [package]
 name = "gitdep"
 version = "1.0.0"
 edition = "2026"
-zovc = "0.9.0"
+zovc = "$ZOV_VERSION"
 EOF
     cat >"$git_repo/src/lib.zov" <<'EOF'
 export fn git_answer() i32 = {
@@ -1883,12 +1888,12 @@ EOF
     tar_pkg=$TMP/tar_fixture
     rm -rf "$tar_pkg"
     mkdir -p "$tar_pkg/src"
-    cat >"$tar_pkg/zov.toml" <<'EOF'
+    cat >"$tar_pkg/zov.toml" <<EOF
 [package]
 name = "tardep"
 version = "2.0.0"
 edition = "2026"
-zovc = "0.9.0"
+zovc = "$ZOV_VERSION"
 EOF
     cat >"$tar_pkg/src/lib.zov" <<'EOF'
 export fn tar_val() i32 = {
@@ -1896,8 +1901,19 @@ export fn tar_val() i32 = {
 };
 EOF
     tar_file=$TMP/tardep-2.0.0.tar.gz
-    (cd "$tar_pkg" && tar -czf "$tar_file" .)
-    tar_sha=$(sha256sum "$tar_file" | cut -c 1-64)
+    tar_tmp=$TMP/tardep-2.0.0.tar
+    (cd "$tar_pkg" && tar -cf - .) > "$tar_tmp"
+    gzip -n "$tar_tmp"
+    mv -f "$tar_tmp.gz" "$tar_file"
+    if command -v sha256sum >/dev/null 2>&1; then
+        tar_sha=$(sha256sum < "$tar_file")
+        tar_sha=${tar_sha%% *}
+    elif command -v sha256 >/dev/null 2>&1; then
+        tar_sha=$(sha256 -q "$tar_file")
+    else
+        tar_sha=$(shasum -a 256 < "$tar_file")
+        tar_sha=${tar_sha%% *}
+    fi
 
     zov_tar_app=$TMP/zov_tar_app
     rm -rf "$zov_tar_app"
@@ -1989,7 +2005,7 @@ EOF
 
 run_packaging_and_installer() {
     # 1. Run make dist
-    run_limited "$TMP/dist.out" "$TMP/dist.err" make dist
+    run_limited "$TMP/dist.out" "$TMP/dist.err" "$ZOV_TEST_MAKE" dist
     if [ $? -ne 0 ]; then
         fail "make dist execution"
         show_file "$TMP/dist.err"
@@ -2105,6 +2121,23 @@ run_exit  06_borrow tests/06_borrow_and_moves.zov 0
 run_exit  07_generics tests/07_generics.zov 0
 run_stdout 08_println tests/08_println_chain.zov tests/08_println_chain.expected
 run_exit  09_std_vec tests/09_std_vec_and_methods.zov 0
+run_exit  67_std_mem_contract tests/67_std_mem_contract.zov 0
+run_exit  68_std_collections_contract tests/68_std_collections_contract.zov 0
+if cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
+    -I"$ROOT/lib/std" "$ROOT/tests/allocator_adapter.c" \
+    -o "$TMP/allocator-adapter" >"$TMP/allocator-adapter.build.out" \
+    2>"$TMP/allocator-adapter.build.err"; then
+    if run_limited "$TMP/allocator-adapter.out" "$TMP/allocator-adapter.err" \
+        "$TMP/allocator-adapter"; then
+        pass "allocator adapter injectable failure semantics"
+    else
+        fail "allocator adapter injectable failure semantics (test failed)"
+        show_file "$TMP/allocator-adapter.err"
+    fi
+else
+    fail "allocator adapter injectable failure semantics (build failed)"
+    show_file "$TMP/allocator-adapter.build.err"
+fi
 run_exit  10_std_fs tests/10_std_fs.zov 0
 run_stdout 12_enums tests/12_enums_and_slices.zov tests/12_enums_and_slices.expected
 run_stdout 13_std_arena tests/13_std_arena_and_str.zov tests/13_std_arena_and_str.expected

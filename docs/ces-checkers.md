@@ -12,8 +12,10 @@ dependencies still require review. POSIX C checks apply the feature-macro
 requirement to the host translation units in the inventory. The list is
 explicit so freestanding, generated and ISO-only code can keep its own
 feature environment. Review the set when introducing a host API. To record
-an approved exception, provide an exact path, rule ID, rationale, maintainer
-approval reference and review condition.
+an approved exception, provide one exact source line, path, rule ID, rationale,
+maintainer approval reference and review condition. The checker suppresses only
+that rule at that line; moving the code requires reviewing or removing the entry.
+The exception schema is versioned in `tools/ces-rules.json`.
 
 The scanners flag recognizable syntax, explicit platform headers and common
 utility extensions. They do not evaluate macro-expanded includes, all C

@@ -6,6 +6,15 @@ from pathlib import PurePosixPath
 
 from ces_common import Finding, changed_paths, matches, run, text_at
 
+POLICY_FILES = {
+    "CES.md", "tools/ces-rules.json", "tools/portability.json",
+    "tools/ces_common.py", "tools/ces_check.py", "tools/posix_check.py",
+    "tools/portability_check.py", "tools/test_ces_checks.py",
+    "tools/test_portability_checks.py", "docs/portability.md", "AGENTS.md",
+    "CONTRIBUTING.md", ".github/pull_request_template.md", "pr_ready.py",
+    ".github/workflows/ci.yml",
+}
+
 
 def check(args, config):
     metadata = args.metadata or ""
@@ -14,6 +23,13 @@ def check(args, config):
     )
 
     changed = changed_paths(args.root, args.base)
+    if changed & POLICY_FILES and not (
+        review_record and review_record.group(1) == "amendment"
+    ):
+        changed_policy = ", ".join(sorted(changed & POLICY_FILES))
+        yield Finding("CES.md", 1, "CES-016", "error",
+                      f"Policy or enforcement files changed without an amendment review record: {changed_policy}.",
+                      "Add CES-Review: amendment <maintainer-reviewed decision link> to the PR description.")
     for path in sorted(changed):
         if matches(path, config["dependencies"]):
             yield Finding(path, 1, "CES-007", "review", "Dependency or pin changed.",
@@ -38,7 +54,9 @@ def check(args, config):
                           "Confirm experimental isolation and link the approved RFC.")
         for license_scope in config["licenses"]:
             expected = license_scope["spdx"]
-            if source and name.suffix in {".c", ".h", ".zov"} and matches(path, license_scope["include"]):
+            if (source and name.suffix in {".c", ".h", ".zov"}
+                    and matches(path, license_scope["include"])
+                    and not matches(path, license_scope.get("exclude", []))):
                 first_lines = "\n".join(source.splitlines()[:16])
                 if not re.search(rf"SPDX-License-Identifier:\s*{re.escape(expected)}(?:\s|\*/|$)", first_lines):
                     yield Finding(path, 1, "CES-006", "review", f"Expected {expected} SPDX notice.",

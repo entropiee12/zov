@@ -23,8 +23,6 @@
 // POSSIBILITY OF SUCH DAMAGE.
 use std::mem as mem;
 
-use <stdlib.h> as c;
-
 // resource: moves are tracked; a moved Arena cannot be reused or freed twice
 export type Arena = resource struct {
     buf: nullable * u8,

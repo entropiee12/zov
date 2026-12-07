@@ -2889,6 +2889,8 @@ char *codegen_generate_mode(Program *prog, int test_mode)
     cg->cur = &cg->head;
     cg->pre = &cg->prebuf;
     cg->prog = prog;
+    if (cg->freestanding)
+        buf_puts(&*cg->cur, "#define ZOV_FREESTANDING 1\n");
     if (!cg->freestanding)
         /* hosted std::time/fs use POSIX symbols that strict C99 hides */
         buf_puts(&*cg->cur,
@@ -3217,13 +3219,7 @@ char *codegen_generate_mode(Program *prog, int test_mode)
                  "}\n");
     }
     if (cg->needs_string_owned) {
-        if (cg->freestanding) {
-            buf_puts(&out,
-                     "extern void *zov_rt_realloc(void *p, size_t n);\n"
-                     "extern void zov_rt_free(void *p);\n");
-        } else {
-            buf_puts(&out, "#include <stdlib.h>\n");
-        }
+        buf_puts(&out, "#include <zov_alloc.h>\n");
         if (cg->needs_string_append) {
             if (cg->freestanding) {
                 buf_puts(&out,
@@ -3276,10 +3272,7 @@ char *codegen_generate_mode(Program *prog, int test_mode)
             buf_puts(&out,
                      "static void zov_string_free(zov_type_String *s) {\n"
                      "    if (s->zv_data) {\n");
-            if (cg->freestanding)
-                buf_puts(&out, "        zov_rt_free(s->zv_data);\n");
-            else
-                buf_puts(&out, "        free(s->zv_data);\n");
+            buf_puts(&out, "        zov_rt_free(s->zv_data);\n");
             buf_puts(&out,
                      "    }\n"
                      "    zov_string_init(s);\n"
@@ -3306,17 +3299,10 @@ char *codegen_generate_mode(Program *prog, int test_mode)
                      "break; }\n"
                      "        cap *= 2u;\n"
                      "    }\n");
-            if (cg->freestanding)
-                buf_puts(&out,
-                         "    { void *p = zov_rt_realloc(s->zv_data, "
-                         "cap);\n"
-                         "      if (!p) zov_string_oom();\n"
-                         "      s->zv_data = (uint8_t *)p; }\n");
-            else
-                buf_puts(&out,
-                         "    { void *p = realloc(s->zv_data, cap);\n"
-                         "      if (!p) zov_string_oom();\n"
-                         "      s->zv_data = (uint8_t *)p; }\n");
+            buf_puts(&out,
+                     "    { void *p = zov_rt_realloc(s->zv_data, cap);\n"
+                     "      if (!p) zov_string_oom();\n"
+                     "      s->zv_data = (uint8_t *)p; }\n");
             buf_puts(&out,
                      "    s->zv_cap = cap;\n"
                      "}\n"

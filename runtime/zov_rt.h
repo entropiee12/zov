@@ -55,11 +55,13 @@ void zov_panic(const char *code, const char *msg, const char *file,
                int line, int col);
 
 /*
- * Allocation hooks.
+ * Allocation hooks, also used by the private hosted allocator adapter
+ * in lib/std/zov_alloc.h.
  *
  * A freestanding program that owns a String (created with
  * String::fromowned) releases its buffer through zov_rt_free.  The
- * String growth helper uses zov_rt_realloc; current freestanding builds
+ * String growth and destruction use zov_rt_realloc/zov_rt_free; current
+ * freestanding builds
  * reject the allocation operations that would reach it, so defining it
  * now is optional but keeps the ABI stable for future growth support.
  * Both follow malloc/realloc/free-compatible semantics:

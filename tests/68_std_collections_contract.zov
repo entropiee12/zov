@@ -1,0 +1,79 @@
+// ENT-44: keep the observable string, slice, vector, map and arena
+// contracts covered while their implementation stays in Zov.
+use std::arena as arena;
+use std::map as map;
+use std::str as text;
+use std::vec as vec;
+
+export fn main() i32 = {
+    assert(text::eq(text::trim(" \tvalue\r\n"), "value"));
+    assert(text::trim("").len == 0usize);
+    assert(text::startswith("vector", "vec"));
+    assert(text::endswith("vector", "tor"));
+
+    let mut values = vec::new[i32]();
+    values.push(10);
+    values.push(30);
+    values.insert(1usize, 20);
+    assert(values.len() == 3usize);
+    assert(values.get(1usize) == 20);
+    values.set(1usize, 21);
+    let replaced: i32 = values.replace(1usize, 22);
+    assert(replaced == 21);
+    let removed: i32 = values.remove(1usize);
+    assert(removed == 22);
+    assert(values.get(1usize) == 30);
+    let tail = values.pop();
+    let tail_value: i32 = match (tail) {
+        case let value: i32 => value,
+        case vec::Empty => return 1,
+    };
+    assert(tail_value == 30);
+    values.clear();
+    assert(values.len() == 0usize);
+    let no_tail = values.pop();
+    match (no_tail) {
+        case let value: i32 => return value + 10,
+        case vec::Empty => {},
+    };
+    values.free();
+
+    let mut owned = vec::new[String]();
+    owned.push(String::from("old"));
+    owned.set(0usize, String::from("new"));
+    assert(owned.getref(0usize).view() == "new");
+    owned.clear();
+    owned.free();
+
+    let mut table = map::new[str, i32]();
+    table.insert("alpha", 1);
+    table.insert("beta", 2);
+    table.insert("alpha", 3);
+    assert(table.len() == 2usize);
+    let alpha = table.get("alpha");
+    let alpha_value: i32 = match (alpha) {
+        case let value: i32 => value,
+        case map::MapNotFound => return 3,
+    };
+    assert(alpha_value == 3);
+    assert(table.remove("alpha"));
+    assert(!table.contains("alpha"));
+    table.insert("gamma", 4);
+    assert(table.contains("gamma"));
+    table.clear();
+    assert(table.len() == 0usize);
+    table.free();
+
+    let mut scratch = arena::new(32usize);
+    let first = scratch.allocbytes(3usize);
+    first[0usize] = 7u8;
+    assert(scratch.offset == 3usize);
+    let second = scratch.allocbytes(4usize);
+    assert(scratch.offset == 12usize);
+    assert(first != second);
+    scratch.reset();
+    assert(scratch.offset == 0usize);
+    scratch.free();
+
+    return 0;
+};

@@ -183,8 +183,9 @@ returned copy would alias the container's allocation.
 
 Use `Vec.getref(idx)` / `Map.getref(key)` for borrowed reads: they
 return `&T` / `&V`, keep the container borrowed while the reference is
-live, and abort on an out-of-bounds/missing key. `Vec.findref(idx)` and
-`Map.findref(key)` are the fallible forms: they return `(&T | Empty)` /
+live, and raise the standard assertion panic on an out-of-bounds or missing
+key. `Vec.findref(idx)` and `Map.findref(key)` are the fallible forms: they
+return `(&T | Empty)` /
 `(&V | MapNotFound)` and leave the container borrowed only on a hit.
 Use `pop`, `remove`, `replace`, or `take` when ownership must move out of
 the container. These APIs are deliberately distinct from `get()`: no
@@ -205,14 +206,28 @@ with `E1006` rather than wrapping the offset.
 - `alloc[T](count)` zeroes memory and rejects `count * sizeof(T)`
   overflow (`E1006`).
 - A zero count allocates one element, so the result is never null.
+- The module uses the private `zov_alloc.h` capability. Requests passed to
+  its hooks are nonzero, successful results have `malloc` alignment, and
+  release accepts null. The hosted hooks adapt to the C allocator; the
+  freestanding runtime exposes equivalent hooks for generated `String`
+  support, while `std::mem` itself is not available freestanding.
 - `reallocbuf[T]` rejects size overflow and stores the result only after
-  success, so a failed growth never loses the original pointer.
-- Allocation failure aborts the process; there is no recoverable
-  allocation-error type.
+  success. A failed realloc leaves the original allocation live at the
+  capability boundary; `std::mem` routes the null result through the
+  language assertion panic, so no recoverable allocation-error value is
+  returned.
+- `freeptr[T]` releases storage only. It does not destroy typed values in
+  the allocation; call `mem::drop[T]` for each live value before release.
 
 `String` growth checks `SIZE_MAX` overflow and raises `E1007` on
 out-of-memory. The generated helpers use `realloc`/`free` in hosted builds
 and `zov_rt_realloc`/`zov_rt_free` in freestanding builds.
+
+Raw pointers do not encode provenance, allocation extent, or pointee
+ownership. The compiler does not prove that a pointer is still live after
+reallocation or that every resource value in a raw allocation is destroyed.
+Treat allocation, typed initialization/destruction, pointer indexing, and
+reallocation as one caller-managed unsafe boundary.
 
 ## Hosted and freestanding
 

@@ -23,8 +23,6 @@
 // POSSIBILITY OF SUCH DAMAGE.
 use std::mem as mem;
 
-use <stdlib.h> as c;
-
 // resource: Vec moves are tracked by the Phase 3 borrow checker, which
 // prevents double-frees and use-after-move at compile time
 export type Vec[T] = resource struct {
@@ -74,9 +72,7 @@ export fn (self: &mut Vec[T]) push(val: T) void = {
 };
 
 export fn (self: &Vec[T]) get(idx: usize) T = {
-    if (idx >= self.length) {
-        c::abort();
-    };
+    assert(idx < self.length);
     let d: *T = self.data !;
     return d[idx];
 };
@@ -84,9 +80,7 @@ export fn (self: &Vec[T]) get(idx: usize) T = {
 // Borrowed element access: safe for owned elements because the returned
 // reference keeps the vector borrowed for its lifetime.
 export fn (self: &Vec[T]) getref(idx: usize)&T = {
-    if (idx >= self.length) {
-        c::abort();
-    };
+    assert(idx < self.length);
     return &((self.data !)[idx]);
 };
 
@@ -103,9 +97,7 @@ export fn (self: &Vec[T]) findref(idx: usize) (&T | Empty) = {
 // Overwrites an element and destroys the old value.  set() never leaks an
 // owned element; use replace() when the old value must be reused.
 export fn (self: &mut Vec[T]) set(idx: usize, val: T) void = {
-    if (idx >= self.length) {
-        c::abort();
-    };
+    assert(idx < self.length);
     let d: *T = self.data !;
     mem::drop[T](d[idx]);
     d[idx] = val;
@@ -113,9 +105,7 @@ export fn (self: &mut Vec[T]) set(idx: usize, val: T) void = {
 
 // Stores a new element and returns the old one, transferring ownership.
 export fn (self: &mut Vec[T]) replace(idx: usize, val: T) T = {
-    if (idx >= self.length) {
-        c::abort();
-    };
+    assert(idx < self.length);
     let d: *T = self.data !;
     let old: T = d[idx];
     d[idx] = val;
@@ -134,9 +124,7 @@ export fn (self: &mut Vec[T]) pop() (T | Empty) = {
 
 // Inserts before `idx` (idx == len appends), shifting later elements.
 export fn (self: &mut Vec[T]) insert(idx: usize, val: T) void = {
-    if (idx > self.length) {
-        c::abort();
-    };
+    assert(idx <= self.length);
     self.reserve(1usize);
     let d: *T = self.data !;
     let mut i: usize = self.length;
@@ -151,9 +139,7 @@ export fn (self: &mut Vec[T]) insert(idx: usize, val: T) void = {
 // Removes and returns an element, shifting later elements down.  The
 // returned value owns its resources; the vector no longer does.
 export fn (self: &mut Vec[T]) remove(idx: usize) T = {
-    if (idx >= self.length) {
-        c::abort();
-    };
+    assert(idx < self.length);
     let d: *T = self.data !;
     let out: T = d[idx];
     let mut i: usize = idx;
