@@ -1,0 +1,8 @@
+// MUST FAIL: an explicit reborrow must keep the original owner borrowed
+export fn main() i32 = {
+    let mut value: i32 = 1;
+    let mut r: &mut i32 = &mut value;
+    let q: &mut i32 = &mut *r;
+    value = 2;
+    return *q;
+};
