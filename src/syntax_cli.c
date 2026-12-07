@@ -32,6 +32,7 @@ int zov_syntax_view(int version, const char *input_path,
     fprintf(out, version == 2 ? "ZOV-SYNTAX 2\n" : "ZOV-SYNTAX 1\n");
     char *source = malloc(SOURCE_LIMIT + 2);
     if (!source) {
+        fprintf(stderr, "zov syntax: cannot allocate source buffer\n");
         if (in != stdin)
             fclose(in);
         if (out != stdout)
@@ -40,6 +41,7 @@ int zov_syntax_view(int version, const char *input_path,
     }
     size_t length = fread(source, 1, SOURCE_LIMIT + 1, in);
     if (ferror(in)) {
+        fprintf(stderr, "zov syntax: failed while reading input\n");
         free(source);
         if (in != stdin)
             fclose(in);
@@ -91,11 +93,17 @@ int zov_syntax_view(int version, const char *input_path,
     diag_trap_pop(&trap);
     free(source);
 finish:
-    if (in != stdin && fclose(in) != 0)
+    if (in != stdin && fclose(in) != 0) {
+        fprintf(stderr, "zov syntax: failed to close input\n");
         return 2;
-    if (fflush(out) != 0 || ferror(out))
+    }
+    if (fflush(out) != 0 || ferror(out)) {
+        fprintf(stderr, "zov syntax: failed while writing report\n");
         return 2;
-    if (out != stdout && fclose(out) != 0)
+    }
+    if (out != stdout && fclose(out) != 0) {
+        fprintf(stderr, "zov syntax: failed to close report\n");
         return 2;
+    }
     return 0;
 }
