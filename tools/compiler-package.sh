@@ -11,8 +11,9 @@ copy_file()
         printf '%s\n' "Cannot install a file over directory $destination" >&2
         exit 1
     fi
-    temporary=$(mktemp "$destination.XXXXXX")
-    trap 'rm -f "$temporary"' 0
+    temporary_dir=$(sh tools/mkdtemp.sh "$(dirname "$destination")" ".zov-copy")
+    temporary=$temporary_dir/file
+    trap 'rm -rf "$temporary_dir"' 0
     trap 'exit 1' HUP INT TERM
     cp "$source" "$temporary"
     chmod "$mode" "$temporary"
@@ -86,8 +87,13 @@ case $action in
                 copy_file 644 "vendor/tinycc/$license" "$licenses/tinycc/$license"
             done
         fi
-        # pax is absent from some supported hosts. Keep their common tar/gzip interface.
-        tar -czf "$dist/zov-$target.tar.gz" -C "$staging" .
+        archive_tmp=$dist/.zov-$target.tar
+        (
+            cd "$staging"
+            tar -cf - .
+        ) > "$archive_tmp"
+        gzip -n "$archive_tmp"
+        mv -f "$archive_tmp.gz" "$dist/zov-$target.tar.gz"
         printf '%s\n' "Created $dist/zov-$target.tar.gz"
         ;;
     *) exit 2 ;;

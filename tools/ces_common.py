@@ -60,24 +60,28 @@ def run(description, check, *, change_based=False):
 
     try:
         config = json.loads((ROOT / "tools/ces-rules.json").read_text(encoding="utf-8"))
-        if config["version"] != 1:
+        if config["version"] != 2:
             raise ValueError("unsupported CES rule configuration version")
         waivers = {}
         for entry in config["exceptions"]:
             for key in ("path", "rule", "rationale", "approval", "review_condition"):
                 if not isinstance(entry[key], str) or not entry[key].strip():
                     raise ValueError(f"invalid exception field {key}")
+            if isinstance(entry["line"], bool) or not isinstance(entry["line"], int) or entry["line"] < 1:
+                raise ValueError("exception line must be a positive integer")
             if any(char in entry["path"] for char in "*?["):
                 raise ValueError("exception paths must be exact")
-            key = (entry["path"], entry["rule"])
+            key = (entry["path"], entry["rule"], entry["line"])
             if key in waivers:
-                raise ValueError(f"duplicate waiver for {entry['path']} {entry['rule']}")
+                raise ValueError(
+                    f"duplicate waiver for {entry['path']} {entry['rule']} line {entry['line']}"
+                )
             waivers[key] = entry
         findings = sorted(set(check(args, config)))
-        waived = [(finding, waivers[(finding.path, finding.rule)]) for finding in findings
-                  if (finding.path, finding.rule) in waivers]
+        waived = [(finding, waivers[(finding.path, finding.rule, finding.line)]) for finding in findings
+                  if (finding.path, finding.rule, finding.line) in waivers]
         findings = [finding for finding in findings
-                    if (finding.path, finding.rule) not in waivers]
+                    if (finding.path, finding.rule, finding.line) not in waivers]
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         print(f"CES checker error: {error}", file=sys.stderr)
         return 2

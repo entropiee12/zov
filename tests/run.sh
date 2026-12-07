@@ -1901,7 +1901,10 @@ export fn tar_val() i32 = {
 };
 EOF
     tar_file=$TMP/tardep-2.0.0.tar.gz
-    (cd "$tar_pkg" && tar -czf "$tar_file" .)
+    tar_tmp=$TMP/tardep-2.0.0.tar
+    (cd "$tar_pkg" && tar -cf - .) > "$tar_tmp"
+    gzip -n "$tar_tmp"
+    mv -f "$tar_tmp.gz" "$tar_file"
     if command -v sha256sum >/dev/null 2>&1; then
         tar_sha=$(sha256sum < "$tar_file")
         tar_sha=${tar_sha%% *}

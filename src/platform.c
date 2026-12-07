@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
 /*
  * Copyright (c) 2026 entropiee and contributors
  * All rights reserved.
@@ -25,7 +26,6 @@
 
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
-#define _XOPEN_SOURCE 700
 #endif
 
 #include "platform.h"

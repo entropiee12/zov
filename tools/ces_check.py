@@ -54,7 +54,9 @@ def check(args, config):
                           "Confirm experimental isolation and link the approved RFC.")
         for license_scope in config["licenses"]:
             expected = license_scope["spdx"]
-            if source and name.suffix in {".c", ".h", ".zov"} and matches(path, license_scope["include"]):
+            if (source and name.suffix in {".c", ".h", ".zov"}
+                    and matches(path, license_scope["include"])
+                    and not matches(path, license_scope.get("exclude", []))):
                 first_lines = "\n".join(source.splitlines()[:16])
                 if not re.search(rf"SPDX-License-Identifier:\s*{re.escape(expected)}(?:\s|\*/|$)", first_lines):
                     yield Finding(path, 1, "CES-006", "review", f"Expected {expected} SPDX notice.",

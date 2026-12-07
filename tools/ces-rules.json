@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "vendor": [
     "vendor/*"
   ],
@@ -36,10 +36,14 @@
         "include/*",
         "tools/pkg/*"
       ],
+      "exclude": [
+        "src/platform.c"
+      ],
       "spdx": "GPL-3.0-only"
     },
     {
       "include": [
+        "src/platform.c",
         "runtime/*",
         "lib/std/*"
       ],
@@ -51,5 +55,30 @@
     "tools/compiler.mk"
   ],
   "non_posix_shell": [],
-  "exceptions": []
+  "exceptions": [
+    {
+      "path": "tests/run.sh",
+      "line": 1909,
+      "rule": "CES-013",
+      "rationale": "The fixture verifies a SHA-256 package digest; sha256sum is the GNU/Linux host implementation and POSIX defines no SHA-256 utility.",
+      "approval": "ENT-111 maintainer approval",
+      "review_condition": "Recheck when supported test hosts or package-integrity fixture code changes."
+    },
+    {
+      "path": "tests/run.sh",
+      "line": 1912,
+      "rule": "CES-013",
+      "rationale": "The fixture verifies a SHA-256 package digest; sha256 is the BSD/macOS host implementation and POSIX defines no SHA-256 utility.",
+      "approval": "ENT-111 maintainer approval",
+      "review_condition": "Recheck when supported test hosts or package-integrity fixture code changes."
+    },
+    {
+      "path": "tests/run.sh",
+      "line": 1914,
+      "rule": "CES-013",
+      "rationale": "The fixture verifies a SHA-256 package digest; shasum is the macOS fallback and POSIX defines no SHA-256 utility.",
+      "approval": "ENT-111 maintainer approval",
+      "review_condition": "Recheck when supported test hosts or package-integrity fixture code changes."
+    }
+  ]
 }
