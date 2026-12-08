@@ -32,6 +32,9 @@ test: zovc FORCE
 test-frontend-api: FORCE
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
 
+test-analysis-api: FORCE
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
+
 install dist: zovc FORCE
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@' $(PATHS)
 

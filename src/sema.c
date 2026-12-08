@@ -108,6 +108,16 @@ static void scope_add(Sema *se, Sym sym)
     da_push(&se->scope->syms, sym);
 }
 
+static void note_resolved_symbol(Expr *e, const Sym *sym)
+{
+    if (!e || !sym)
+        return;
+    e->resolved_name = sym->name;
+    e->resolved_decl = sym->span;
+    e->resolved_kind = (int)sym->kind + 1;
+    e->resolved_mutable = sym->mut;
+}
+
 static Type *check_expr(Sema *se, Expr *e, Type *hint);
 static void check_stmt(Sema *se, Stmt *s);
 static void check_block(Sema *se, Block *b);
@@ -1614,6 +1624,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
         }
         if (sym->kind != SYM_VAR)
             fatal_at(E0406, e->span, "'%s' is not a variable", e->u.ident);
+        note_resolved_symbol(e, sym);
         sym->read_count++;
         e->type = sym->type;
         return e->type;
@@ -1670,6 +1681,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
                 fatal_at(E0516, lhs->span,
                          "cannot assign to immutable binding '%s'",
                          lhs->u.ident);
+            note_resolved_symbol(lhs, sym);
             lhs->type = sym->type;
             lt = sym->type;
         } else if (lhs->kind == EX_INDEX) {
@@ -2153,6 +2165,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
                                        &targs, callee->span);
             Expr *id = expr_new(EX_IDENT, callee->span);
             id->u.ident = inst->name;
+            note_resolved_symbol(id, inst);
             e->u.call.callee = id;
             e->type = check_call_user(se, e, inst);
             return e->type;
@@ -2262,6 +2275,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
                     fatal_at(E0412, callee->span, "unresolved module symbol '%s'",
                              callee->u.ident);
             }
+            note_resolved_symbol(callee, fn);
             if (fn->is_template) {
                 /* bare generic call: infer type args from the arguments */
                 StrList *tps = &fn->decl->u.fn.tparams;

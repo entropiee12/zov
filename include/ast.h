@@ -163,6 +163,13 @@ typedef struct Expr {
     size_t ffi_param_count;
     int ffi_variadic;
     int ffi_call;
+    /* Stable frontend-query facts written by sema. These contain no Sym
+     * pointers: the semantic implementation may discard its scopes after
+     * checking while tooling continues to inspect the AST. */
+    const char *resolved_name;
+    Span resolved_decl;
+    int resolved_kind; /* frontend-defined symbol kind; 0 when unresolved */
+    int resolved_mutable;
 } Expr;
 
 Expr *expr_new(ExprKind kind, Span span);
