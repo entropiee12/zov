@@ -69,6 +69,9 @@ int zov_pclose(FILE *stream);
 /* Run an executable, forwarding a space-separated argument string. */
 int zov_run_executable(const char *path, const char *args);
 
+/* Run an executable with an argv vector, preserving argument boundaries. */
+int zov_run_argv(const char *path, char *const argv[]);
+
 /* Native temporary directory for generated executables. */
 const char *zov_tmp_dir(void);
 

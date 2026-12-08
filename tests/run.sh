@@ -2143,6 +2143,57 @@ EOF
     fi
 }
 
+run_doc_dispatch() {
+    doc_dir=$TMP/doc-dispatch-bin
+    doc_source=$TMP/doc-dispatch.c
+    doc_tool=$doc_dir/zovdoc
+    mkdir -p "$doc_dir"
+    if [ "${OS:-}" = "Windows_NT" ]; then
+        doc_tool=$doc_tool.exe
+    fi
+    cat >"$doc_source" <<'EOF'
+#include <stdio.h>
+#include <string.h>
+
+int main(int argc, char **argv)
+{
+    int status = 0;
+    for (int i = 1; i < argc; i++) {
+        printf("arg:%s\n", argv[i]);
+        if (strcmp(argv[i], "--exit=23") == 0)
+            status = 23;
+    }
+    return status;
+}
+EOF
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic "$doc_source" \
+        -o "$doc_tool" >"$TMP/doc-dispatch-build.out" \
+        2>"$TMP/doc-dispatch-build.err"; then
+        fail "zov doc dispatch fixture build"
+        show_file "$TMP/doc-dispatch-build.err"
+        return
+    fi
+    PATH="$doc_dir:$PATH" "$ZOV" doc "--output=$TMP/doc output/api.html" \
+        >"$TMP/doc-dispatch.out" 2>"$TMP/doc-dispatch.err"
+    if [ "$?" -eq 0 ] &&
+       grep -Fqx "arg:--output=$TMP/doc output/api.html" "$TMP/doc-dispatch.out"; then
+        pass "zov doc preserves argument boundaries"
+    else
+        fail "zov doc preserves argument boundaries"
+        show_file "$TMP/doc-dispatch.out"
+        show_file "$TMP/doc-dispatch.err"
+        return
+    fi
+    PATH="$doc_dir:$PATH" "$ZOV" doc --exit=23 \
+        >"$TMP/doc-dispatch-status.out" 2>"$TMP/doc-dispatch-status.err"
+    if [ "$?" -eq 23 ]; then
+        pass "zov doc forwards tool exit status"
+    else
+        fail "zov doc forwards tool exit status"
+        show_file "$TMP/doc-dispatch-status.err"
+    fi
+}
+
 run_packaging_and_installer() {
     # 1. Run make dist
     run_limited "$TMP/dist.out" "$TMP/dist.err" "$ZOV_TEST_MAKE" dist
@@ -2443,6 +2494,7 @@ run_zovc_offline
 run_staged_install
 run_pkg_integration
 run_pkg_install
+run_doc_dispatch
 run_packaging_and_installer
 
 # ---------------------------------------------------------------------------

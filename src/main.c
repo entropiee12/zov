@@ -58,6 +58,22 @@ static int dispatch_pkg(int argc, char **argv)
     }
     return (int)zov_pkg_main(argc, argv);
 }
+
+static int dispatch_doc(char **argv)
+{
+#ifdef _WIN32
+    const char *tool = "zovdoc.exe";
+#else
+    const char *tool = "zovdoc";
+#endif
+    argv[0] = (char *)tool;
+    int status = zov_run_argv(tool, argv);
+    if (status == 127)
+        fprintf(stderr, "zov: cannot find zovdoc; install it and add its bin directory to PATH\n");
+    else if (status < 0)
+        fprintf(stderr, "zov: could not start zovdoc\n");
+    return status < 0 ? 1 : status;
+}
 #endif
 
 static char *read_file(const char *path)
@@ -417,6 +433,7 @@ static void usage(const char *prog)
             "  --version    print the compiler version\n"
             "  explain <CODE>     explain a diagnostic code\n"
             "  diagnostics        list every diagnostic code\n"
+            "  doc <options>     generate API documentation with zovdoc\n"
             "  -o <path>    output executable path (default " ZOV_DEFAULT_OUT ")\n",
             prog);
 }
@@ -474,6 +491,8 @@ int main(int argc, char **argv)
 #endif
     if (argc >= 2 && strcmp(argv[1], "pkg") == 0)
         return dispatch_pkg(argc - 1, argv + 1);
+    if (argc >= 2 && strcmp(argv[1], "doc") == 0)
+        return dispatch_doc(argv + 1);
 #endif
 
     const char *file = NULL;
