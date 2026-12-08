@@ -653,6 +653,18 @@ EOF
         grep -Eq '^A fn 0 [0-9]+ [0-9]+ [0-9]+ [0-9]+ 0 0 0 68656c706572$' \
             "$syntax_api_report" &&
         [ "$(grep -c '^A ' "$syntax_api_report")" -eq 3 ] &&
+        awk '
+            $1 == "A" && $2 == "type" {
+                type_ok = ($3 == 1 && $7 == $5 && $8 == 1 && $10 > $9)
+            }
+            $1 == "A" && $2 == "fn" && $3 == 1 {
+                public_fn_ok = ($7 < $5 && $8 == 1 && $10 > $9)
+            }
+            $1 == "A" && $2 == "fn" && $3 == 0 {
+                private_fn_ok = ($7 < $5 && $8 == 0 && $9 == 0 && $10 == 0)
+            }
+            END { exit !(type_ok && public_fn_ok && private_fn_ok) }
+        ' "$syntax_api_report" &&
         grep -Fxq 'END 0' "$syntax_api_report"; then
         pass "syntax view v4 exports source ranges and attached doc comments"
     else
