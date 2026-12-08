@@ -205,17 +205,17 @@ static int json_string(FILE *out, const char *s)
         return 1;
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
         switch (*p) {
-        case '"': if (fputs("\\\"", out) == EOF) return 1; break;
-        case '\\': if (fputs("\\\\", out) == EOF) return 1; break;
-        case '\b': if (fputs("\\b", out) == EOF) return 1; break;
-        case '\f': if (fputs("\\f", out) == EOF) return 1; break;
-        case '\n': if (fputs("\\n", out) == EOF) return 1; break;
-        case '\r': if (fputs("\\r", out) == EOF) return 1; break;
-        case '\t': if (fputs("\\t", out) == EOF) return 1; break;
+        case '"': if (fputs("\\\"", out) == EOF)return 1; break;
+        case '\\': if (fputs("\\\\", out) == EOF)return 1; break;
+        case '\b': if (fputs("\\b", out) == EOF)return 1; break;
+        case '\f': if (fputs("\\f", out) == EOF)return 1; break;
+        case '\n': if (fputs("\\n", out) == EOF)return 1; break;
+        case '\r': if (fputs("\\r", out) == EOF)return 1; break;
+        case '\t': if (fputs("\\t", out) == EOF)return 1; break;
         default:
             if (*p < 0x20) {
-                if (fprintf(out, "\\u%04x", (unsigned)*p) < 0) return 1;
-            } else if (fputc(*p, out) == EOF) return 1;
+                if (fprintf(out, "\\u%04x", (unsigned)*p) < 0)return 1;
+            } else if (fputc(*p, out) == EOF)return 1;
         }
     }
     return fputc('"', out) == EOF;
@@ -244,7 +244,7 @@ static const char *severity_name(ZovDiagnosticSeverity severity)
 static int span_valid(const ZovDiagnosticSpan *s)
 {
     return s && s->path && s->start <= s->end && s->line > 0
-        && s->column > 0 && s->end_line > 0 && s->end_column > 0;
+           && s->column > 0 && s->end_line > 0 && s->end_column > 0;
 }
 
 static int write_span(FILE *out, const ZovDiagnosticSpan *s)
@@ -252,13 +252,13 @@ static int write_span(FILE *out, const ZovDiagnosticSpan *s)
     if (!span_valid(s))
         return 1;
     return fputs("{\"path\":", out) == EOF || json_string(out, s->path)
-        || fprintf(out, ",\"span\":{\"start\":%lu,\"end\":%lu,"
-                   "\"line\":%lu,\"column\":%lu,\"end_line\":%lu,"
-                   "\"end_column\":%lu}}",
-                   (unsigned long)s->start, (unsigned long)s->end,
-                   (unsigned long)s->line, (unsigned long)s->column,
-                   (unsigned long)s->end_line,
-                   (unsigned long)s->end_column) < 0;
+           || fprintf(out, ",\"span\":{\"start\":%lu,\"end\":%lu,"
+                      "\"line\":%lu,\"column\":%lu,\"end_line\":%lu,"
+                      "\"end_column\":%lu}}",
+                      (unsigned long)s->start, (unsigned long)s->end,
+                      (unsigned long)s->line, (unsigned long)s->column,
+                      (unsigned long)s->end_line,
+                      (unsigned long)s->end_column) < 0;
 }
 
 int zov_diagnostic_write_jsonl_v2(FILE *out,
@@ -280,18 +280,18 @@ int zov_diagnostic_write_jsonl_v2(FILE *out,
         return 1;
     if (d->has_location) {
         if (fputs(",\"location\":", out) == EOF
-            || write_span(out, &d->location)) return 1;
+            || write_span(out, &d->location))return 1;
     }
     if (d->related_count) {
-        if (fputs(",\"related\":[", out) == EOF) return 1;
+        if (fputs(",\"related\":[", out) == EOF)return 1;
         for (size_t i = 0; i < d->related_count; i++) {
             if ((i && fputc(',', out) == EOF) || write_span(out, &d->related[i]))
                 return 1;
         }
-        if (fputc(']', out) == EOF) return 1;
+        if (fputc(']', out) == EOF)return 1;
     }
     if (d->suggestion_count) {
-        if (fputs(",\"suggestions\":[", out) == EOF) return 1;
+        if (fputs(",\"suggestions\":[", out) == EOF)return 1;
         for (size_t i = 0; i < d->suggestion_count; i++) {
             const ZovDiagnosticSuggestion *s = &d->suggestions[i];
             const char *app = s->applicability == ZOV_APPLICABILITY_MACHINE
@@ -305,13 +305,13 @@ int zov_diagnostic_write_jsonl_v2(FILE *out,
                 || fputs(",\"applicability\":", out) == EOF
                 || json_string(out, app)
                 || fputs(",\"location\":", out) == EOF
-                || write_span(out, &s->location)) return 1;
+                || write_span(out, &s->location))return 1;
             if (s->replacement
                 && (fputs(",\"replacement\":", out) == EOF
-                    || json_string(out, s->replacement))) return 1;
-            if (fputc('}', out) == EOF) return 1;
+                    || json_string(out, s->replacement)))return 1;
+            if (fputc('}', out) == EOF)return 1;
         }
-        if (fputc(']', out) == EOF) return 1;
+        if (fputc(']', out) == EOF)return 1;
     }
     return fputs("}\n", out) == EOF || ferror(out);
 }
@@ -329,44 +329,44 @@ static const char *sarif_level(ZovDiagnosticSeverity severity)
 static int write_sarif_physical_location(FILE *out,
                                          const ZovDiagnosticSpan *s)
 {
-    if (!span_valid(s)) return 1;
+    if (!span_valid(s))return 1;
     return fputs("\"physicalLocation\":{\"artifactLocation\":{\"uri\":", out) == EOF
-        || json_string(out, s->path)
-        || fprintf(out, "},\"region\":{\"startLine\":%lu,"
-                   "\"startColumn\":%lu,\"endLine\":%lu,"
-                   "\"endColumn\":%lu,\"byteOffset\":%lu,"
-                   "\"byteLength\":%lu}}",
-                   (unsigned long)s->line, (unsigned long)s->column,
-                   (unsigned long)s->end_line, (unsigned long)s->end_column,
-                   (unsigned long)s->start,
-                   (unsigned long)(s->end - s->start)) < 0;
+           || json_string(out, s->path)
+           || fprintf(out, "},\"region\":{\"startLine\":%lu,"
+                      "\"startColumn\":%lu,\"endLine\":%lu,"
+                      "\"endColumn\":%lu,\"byteOffset\":%lu,"
+                      "\"byteLength\":%lu}}",
+                      (unsigned long)s->line, (unsigned long)s->column,
+                      (unsigned long)s->end_line, (unsigned long)s->end_column,
+                      (unsigned long)s->start,
+                      (unsigned long)(s->end - s->start)) < 0;
 }
 
 static int write_sarif_location(FILE *out, const ZovDiagnosticSpan *s)
 {
     return fputc('{', out) == EOF
-        || write_sarif_physical_location(out, s)
-        || fputc('}', out) == EOF;
+           || write_sarif_physical_location(out, s)
+           || fputc('}', out) == EOF;
 }
 
 int zov_diagnostic_write_sarif(FILE *out, const ZovDiagnostic *ds, size_t n)
 {
-    if (!out || (n && !ds)) return 1;
+    if (!out || (n && !ds))return 1;
     if (fputs("{\"version\":\"2.1.0\",\"$schema\":"
               "\"https://json.schemastore.org/sarif-2.1.0.json\","
               "\"runs\":[{\"tool\":{\"driver\":{\"name\":\"zov\","
-              "\"rules\":[", out) == EOF) return 1;
+              "\"rules\":[", out) == EOF)return 1;
     size_t rules = 0;
     for (size_t i = 0; i < n; i++) {
         if (!ds[i].id || !ds[i].message || !kind_name(ds[i].kind)
             || !severity_name(ds[i].severity)
             || (ds[i].has_location && !span_valid(&ds[i].location))
             || (ds[i].related_count && !ds[i].related)
-            || (ds[i].suggestion_count && !ds[i].suggestions)) return 1;
+            || (ds[i].suggestion_count && !ds[i].suggestions))return 1;
         int seen = 0;
         for (size_t j = 0; j < i; j++)
-            if (strcmp(ds[i].id, ds[j].id) == 0) seen = 1;
-        if (seen) continue;
+            if (strcmp(ds[i].id, ds[j].id) == 0)seen = 1;
+        if (seen)continue;
         if ((rules && fputc(',', out) == EOF)
             || fputs("{\"id\":", out) == EOF || json_string(out, ds[i].id)
             || fputs(",\"shortDescription\":{\"text\":", out) == EOF
@@ -374,7 +374,7 @@ int zov_diagnostic_write_sarif(FILE *out, const ZovDiagnostic *ds, size_t n)
             return 1;
         rules++;
     }
-    if (fputs("]}},\"results\":[", out) == EOF) return 1;
+    if (fputs("]}},\"results\":[", out) == EOF)return 1;
     for (size_t i = 0; i < n; i++) {
         if ((i && fputc(',', out) == EOF)
             || fputs("{\"ruleId\":", out) == EOF
@@ -382,22 +382,22 @@ int zov_diagnostic_write_sarif(FILE *out, const ZovDiagnostic *ds, size_t n)
             || fputs(",\"level\":", out) == EOF
             || json_string(out, sarif_level(ds[i].severity))
             || fputs(",\"message\":{\"text\":", out) == EOF
-            || json_string(out, ds[i].message)) return 1;
+            || json_string(out, ds[i].message))return 1;
         if (ds[i].has_location) {
             if (fputs("},\"locations\":[", out) == EOF
                 || write_sarif_location(out, &ds[i].location)
-                || fputc(']', out) == EOF) return 1;
-        } else if (fputs("}", out) == EOF) return 1;
+                || fputc(']', out) == EOF)return 1;
+        } else if (fputs("}", out) == EOF)return 1;
         if (ds[i].related_count) {
-            if (fputs(",\"relatedLocations\":[", out) == EOF) return 1;
+            if (fputs(",\"relatedLocations\":[", out) == EOF)return 1;
             for (size_t j = 0; j < ds[i].related_count; j++) {
                 if (!span_valid(&ds[i].related[j])
                     || (j && fputc(',', out) == EOF)
                     || fprintf(out, "{\"id\":%lu,", (unsigned long)(j + 1)) < 0
                     || write_sarif_physical_location(out, &ds[i].related[j])
-                    || fputc('}', out) == EOF) return 1;
+                    || fputc('}', out) == EOF)return 1;
             }
-            if (fputc(']', out) == EOF) return 1;
+            if (fputc(']', out) == EOF)return 1;
         }
         size_t fixes = 0;
         for (size_t j = 0; j < ds[i].suggestion_count; j++)
@@ -405,18 +405,18 @@ int zov_diagnostic_write_sarif(FILE *out, const ZovDiagnostic *ds, size_t n)
                 && ds[i].suggestions[j].replacement)
                 fixes++;
         if (fixes) {
-            if (fputs(",\"fixes\":[", out) == EOF) return 1;
+            if (fputs(",\"fixes\":[", out) == EOF)return 1;
             size_t written = 0;
             for (size_t j = 0; j < ds[i].suggestion_count; j++) {
                 const ZovDiagnosticSuggestion *s = &ds[i].suggestions[j];
                 if (s->applicability != ZOV_APPLICABILITY_MACHINE
-                    || !s->replacement) continue;
+                    || !s->replacement)continue;
                 if (!s->message || !span_valid(&s->location)
                     || (written++ && fputc(',', out) == EOF)
                     || fputs("{\"description\":{\"text\":", out) == EOF
                     || json_string(out, s->message)
                     || fputs("},\"artifactChanges\":[{\"artifactLocation\":"
-                              "{\"uri\":", out) == EOF
+                             "{\"uri\":", out) == EOF
                     || json_string(out, s->location.path)
                     || fprintf(out, "},\"replacements\":[{\"deletedRegion\":{"
                                "\"startLine\":%lu,\"startColumn\":%lu,"
@@ -430,11 +430,11 @@ int zov_diagnostic_write_sarif(FILE *out, const ZovDiagnostic *ds, size_t n)
                                (unsigned long)s->location.start,
                                (unsigned long)(s->location.end - s->location.start)) < 0
                     || json_string(out, s->replacement)
-                    || fputs("}}]}]}", out) == EOF) return 1;
+                    || fputs("}}]}]}", out) == EOF)return 1;
             }
-            if (fputc(']', out) == EOF) return 1;
+            if (fputc(']', out) == EOF)return 1;
         }
-        if (fputc('}', out) == EOF) return 1;
+        if (fputc('}', out) == EOF)return 1;
     }
     return fputs("]}]}\n", out) == EOF || ferror(out);
 }

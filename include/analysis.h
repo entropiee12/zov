@@ -92,7 +92,7 @@ typedef struct ZovDiagnostic {
 } ZovDiagnostic;
 
 /* JSON Lines v2 and SARIF 2.1.0 adapters. Return 0 on success, nonzero on
- * invalid input or I/O failure. Output ordering follows input ordering. */
+* invalid input or I/O failure. Output ordering follows input ordering. */
 int zov_diagnostic_write_jsonl_v2(FILE *out,
                                   const ZovDiagnostic *diagnostic);
 int zov_diagnostic_write_sarif(FILE *out,
