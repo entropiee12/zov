@@ -7,16 +7,18 @@
   ],
   "components": [
     {"tier": 1, "paths": [
-      "src/ast.c", "src/borrow.c", "src/codegen.c", "src/frontend.c",
+      "src/analysis.c", "src/ast.c", "src/borrow.c", "src/codegen.c",
+      "src/frontend.c",
       "src/lexer.c", "src/native_ir.c", "src/native_lower.c", "src/native_opt.c",
       "src/parser.c", "src/sema.c", "src/syntax_cli.c",
-      "include/ast.h", "include/borrow.h", "include/cimport.h", "include/codegen.h",
-      "include/common.h", "include/diag.h", "include/frontend.h", "include/modules.h",
+      "include/analysis.h", "include/ast.h", "include/borrow.h", "include/cimport.h",
+      "include/codegen.h", "include/common.h", "include/diag.h",
+      "include/frontend.h", "include/modules.h",
       "include/native_ir.h", "include/native_lower.h", "include/parser.h",
       "include/sema.h", "include/token.h", "include/pkg.h", "include/driver.h",
       "include/zov_version.h",
       "runtime/zov_rt.h", "runtime/example/*.c"
-    ], "boundary": "ISO C99 compiler logic and public portable interfaces"},
+    ], "boundary": "ISO C99 compiler logic, semantic queries and public portable interfaces"},
     {"tier": 2, "paths": [
       "src/cimport.c", "src/diag.c", "src/modules.c", "src/pkg.c",
       "src/driver.c", "src/main.c",
