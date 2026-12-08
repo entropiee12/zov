@@ -429,11 +429,13 @@ int main(int argc, char **argv)
     if (argc >= 3 && strcmp(argv[1], "syntax") == 0) {
         int version = strcmp(argv[2], "--view-v1") == 0 ? 1
             : strcmp(argv[2], "--view-v2") == 0 ? 2
-            : strcmp(argv[2], "--view-v3") == 0 ? 3 : 0;
+            : strcmp(argv[2], "--view-v3") == 0 ? 3
+            : strcmp(argv[2], "--view-v4") == 0 ? 4 : 0;
         const char *input_path = NULL;
         const char *output_path = NULL;
         if (!version) {
-            fprintf(stderr, "usage: %s syntax --view-v1|--view-v2|--view-v3 "
+            fprintf(stderr, "usage: %s syntax "
+                    "--view-v1|--view-v2|--view-v3|--view-v4 "
                     "[--input PATH] [--output PATH]\n", argv[0]);
             return 2;
         }
@@ -445,7 +447,8 @@ int main(int argc, char **argv)
                        && !output_path) {
                 output_path = argv[++i];
             } else {
-                fprintf(stderr, "usage: %s syntax --view-v1|--view-v2|--view-v3 "
+                fprintf(stderr, "usage: %s syntax "
+                        "--view-v1|--view-v2|--view-v3|--view-v4 "
                         "[--input PATH] [--output PATH]\n", argv[0]);
                 return 2;
             }

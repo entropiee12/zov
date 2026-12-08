@@ -639,6 +639,39 @@ EOF
         show_file "$TMP/syntax-recovery.stderr"
         show_file "$syntax_recovery_report"
     fi
+
+    syntax_api_input="$ROOT/tests/fixtures/public-api.zov"
+    syntax_api_report="$TMP/syntax public api.txt"
+    if "$ZOV" syntax --view-v4 --input "$syntax_api_input" \
+        --output "$syntax_api_report" \
+        >"$TMP/syntax-api.stdout" 2>"$TMP/syntax-api.stderr" &&
+        grep -Fxq 'ZOV-SYNTAX 4' "$syntax_api_report" &&
+        grep -Eq '^A type 1 [0-9]+ [0-9]+ [0-9]+ [0-9]+ 1 [0-9]+ [0-9]+ 55736572$' \
+            "$syntax_api_report" &&
+        grep -Eq '^A fn 1 [0-9]+ [0-9]+ [0-9]+ [0-9]+ 1 [0-9]+ [0-9]+ 6772656574$' \
+            "$syntax_api_report" &&
+        grep -Eq '^A fn 0 [0-9]+ [0-9]+ [0-9]+ [0-9]+ 0 0 0 68656c706572$' \
+            "$syntax_api_report" &&
+        [ "$(grep -c '^A ' "$syntax_api_report")" -eq 3 ] &&
+        awk '
+            $1 == "A" && $2 == "type" {
+                type_ok = ($3 == 1 && $7 == $5 && $8 == 1 && $10 > $9)
+            }
+            $1 == "A" && $2 == "fn" && $3 == 1 {
+                public_fn_ok = ($7 < $5 && $8 == 1 && $10 > $9)
+            }
+            $1 == "A" && $2 == "fn" && $3 == 0 {
+                private_fn_ok = ($7 < $5 && $8 == 0 && $9 == 0 && $10 == 0)
+            }
+            END { exit !(type_ok && public_fn_ok && private_fn_ok) }
+        ' "$syntax_api_report" &&
+        grep -Fxq 'END 0' "$syntax_api_report"; then
+        pass "syntax view v4 exports source ranges and attached doc comments"
+    else
+        fail "syntax view v4 exports source ranges and attached doc comments"
+        show_file "$TMP/syntax-api.stderr"
+        show_file "$syntax_api_report"
+    fi
 }
 
 run_native_ir() {

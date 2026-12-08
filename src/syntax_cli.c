@@ -52,7 +52,7 @@ int zov_syntax_view(int version, const char *input_path,
     if (length > SOURCE_LIMIT) {
         emit_error(out, "LIMIT", 0, 0,
                    "Source size limit exceeded (4194304 bytes).");
-        if (version == 3)
+        if (version >= 3)
             fputs("END 1\n", out);
         free(source);
         goto finish;
@@ -61,7 +61,7 @@ int zov_syntax_view(int version, const char *input_path,
     if (nul) {
         size_t start = (size_t)(nul - source);
         emit_error(out, "E0101", start, start + 1, "Unexpected NUL byte.");
-        if (version == 3)
+        if (version >= 3)
             fputs("END 1\n", out);
         free(source);
         goto finish;
@@ -74,9 +74,14 @@ int zov_syntax_view(int version, const char *input_path,
     diag_trap_push(&trap);
     if (setjmp(trap.env) == 0) {
         Program program = {0};
-        if (version == 3) {
-            size_t errors = parse_program_view_v3(
-                source, input_path ? input_path : "<stdin>", &program, out);
+        if (version >= 3) {
+            size_t errors;
+            if (version == 4)
+                errors = parse_program_view_v4(
+                    source, input_path ? input_path : "<stdin>", &program, out);
+            else
+                errors = parse_program_view_v3(
+                    source, input_path ? input_path : "<stdin>", &program, out);
             fprintf(out, "END %zu\n", errors);
         } else if (version == 2) {
             parse_program_view_v2(source, input_path ? input_path : "<stdin>",
@@ -99,7 +104,7 @@ int zov_syntax_view(int version, const char *input_path,
         emit_error(out, error->code ? error->code : "LIMIT", start,
                    start + (width > remaining ? remaining : width),
                    error->message ? error->message : "Syntax parsing failed.");
-        if (version == 3)
+        if (version >= 3)
             fputs("END 1\n", out);
     }
     diag_trap_pop(&trap);
