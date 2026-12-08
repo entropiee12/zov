@@ -31,6 +31,7 @@
 
 #include "platform.h"
 
+#include <errno.h>
 #include <string.h>
 
 #ifdef _WIN32
@@ -234,6 +235,33 @@ int zov_run_executable(const char *path, const char *args)
     if (WIFEXITED(status))
         return WEXITSTATUS(status);
     return -1;
+#endif
+}
+
+int zov_run_argv(const char *path, char *const argv[])
+{
+#ifdef _WIN32
+    intptr_t status = _spawnvp(_P_WAIT, path, (const char * const *)argv);
+    return status < 0 ? 127 : (int)status;
+#else
+    pid_t child = fork();
+    if (child < 0)
+        return -1;
+    if (child == 0) {
+        execvp(path, argv);
+        _exit(errno == ENOENT ? 127 : 126);
+    }
+    int status;
+    while (waitpid(child, &status, 0) < 0) {
+        if (errno == EINTR)
+            continue;
+        return -1;
+    }
+    if (WIFEXITED(status))
+        return WEXITSTATUS(status);
+    if (WIFSIGNALED(status))
+        return 128 + WTERMSIG(status);
+    return 1;
 #endif
 }
 
