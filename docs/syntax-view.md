@@ -47,3 +47,20 @@ Consumers should rely on the kind, visibility, offsets, and source slice; names
 are display metadata. As with version 1, all records before `OK` are
 provisional and must be discarded if an `E` record or incomplete report is
 received.
+
+## Version 3 declaration recovery
+
+`zov syntax --view-v3` retains the version 2 records and changes parser-error
+handling. It reports syntax errors in separate `E` records and continues at a
+later line-start declaration keyword (`use`, `type`, `fn`, `test`, or
+`export`) when it can. This allows a tooling client to show more than the
+first parser error in a file, including when a malformed declaration has an
+unclosed block. Lexical errors and analysis limits stop further parsing after
+their diagnostic.
+
+Version 3 uses `END <error-count>` as its terminal record. Each `E` record has
+the same fields as versions 1 and 2. `END 0` means parsing completed without
+diagnostics. A positive count means the report is structurally complete and
+contains that many diagnostics; syntax records from the file remain
+provisional and must be discarded by consumers that require a wholly valid
+syntax tree. Version 1 and 2 keep their original terminal-record behavior.

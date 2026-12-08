@@ -89,6 +89,94 @@ static void advance(Parser *p)
     lex_next(&p->lx);
 }
 
+static void emit_view_error(FILE *view, const char *source, size_t source_len,
+                            const Diagnostic *error)
+{
+    size_t start = source_len;
+    uintptr_t at = (uintptr_t)error->primary.src_ptr;
+    uintptr_t beginning = (uintptr_t)source;
+    if (at >= beginning && at - beginning <= source_len)
+        start = (size_t)(at - beginning);
+    size_t remaining = source_len - start;
+    size_t width = error->primary.len > 0
+        ? (size_t)error->primary.len : 0;
+    if (width > remaining)
+        width = remaining;
+    const char *code = error->code ? error->code : "LIMIT";
+    const char *message = error->message
+        ? error->message : "Syntax parsing failed.";
+    fprintf(view, "E %zu %zu %s ", start, start + width, code);
+    for (const unsigned char *p = (const unsigned char *)message; *p; ++p)
+        fprintf(view, "%02x", (unsigned)*p);
+    fputc('\n', view);
+}
+
+static int is_decl_start(TokenKind token)
+{
+    return token == TK_USE || token == TK_TYPE || token == TK_FN
+        || token == TK_TEST || token == TK_EXPORT;
+}
+
+static int token_starts_line(Parser *p)
+{
+    const char *line = tok(p)->start;
+    if (!line)
+        return 0;
+    while (line > p->source && line[-1] != '\n')
+        --line;
+    for (const char *at = line; at < tok(p)->start; ++at)
+        if (*at != ' ' && *at != '\t' && *at != '\r')
+            return 0;
+    return 1;
+}
+
+/* After a malformed declaration, stop before a later declaration keyword at
+   the start of a source line. This also recovers from an unclosed block; a
+   nested declaration is not valid Zov syntax, so treating one as a new
+   top-level candidate only produces another useful diagnostic. */
+static int recover_to_decl(Parser *p, const char *failed_start,
+                           size_t source_len, size_t *error_count)
+{
+    for (;;) {
+        Token *current = tok(p);
+        if (current->kind == TK_EOF)
+            return 0;
+        if (current->start > failed_start && is_decl_start(current->kind)
+            && token_starts_line(p))
+            return 1;
+
+        DiagTrap *trap = calloc(1, sizeof(*trap));
+        if (!trap) {
+            Diagnostic error = {0};
+            error.code = "LIMIT";
+            error.message = "Out of memory while recovering syntax view";
+            emit_view_error(p->view, p->source, source_len, &error);
+            ++*error_count;
+            return 0;
+        }
+        diag_trap_push(trap);
+        if (setjmp(trap->env) != 0) {
+            Diagnostic error = trap->diagnostic;
+            char code[32];
+            char message[sizeof(trap->message)];
+            snprintf(code, sizeof(code), "%s",
+                     error.code ? error.code : "LIMIT");
+            snprintf(message, sizeof(message), "%s",
+                     error.message ? error.message : "Syntax parsing failed.");
+            error.code = code;
+            error.message = message;
+            diag_trap_pop(trap);
+            free(trap);
+            emit_view_error(p->view, p->source, source_len, &error);
+            ++*error_count;
+            return 0;
+        }
+        advance(p);
+        diag_trap_pop(trap);
+        free(trap);
+    }
+}
+
 static void expect(Parser *p, TokenKind k, const char *what)
 {
     if (kind(p) != k)
@@ -1489,6 +1577,54 @@ static Decl *parse_fn_decl(Parser *p, Span sp, int exported)
     return d;
 }
 
+static void parse_top_level_decl(Parser *p, Program *prog)
+{
+    Span sp = tok(p)->span;
+    int exported = 0;
+    if (at(p, TK_EXPORT)) {
+        exported = 1;
+        advance(p);
+    }
+    switch (kind(p)) {
+    case TK_USE: {
+        Decl *decl = parse_use(p, sp, exported);
+        da_push(&prog->decls, decl);
+        emit_decl_view(p, decl);
+        break;
+    }
+    case TK_TYPE: {
+        Decl *decl = parse_type_decl(p, sp, exported);
+        da_push(&prog->decls, decl);
+        emit_decl_view(p, decl);
+        break;
+    }
+    case TK_FN: {
+        Decl *decl = parse_fn_decl(p, sp, exported);
+        da_push(&prog->decls, decl);
+        emit_decl_view(p, decl);
+        break;
+    }
+    case TK_TEST: {
+        /* test "desc" { ... }: checked always, run only in --test mode */
+        advance(p);
+        Decl *d = decl_new(DL_TEST, sp);
+        if (!at(p, TK_STR))
+            fatal_at(E0207, tok(p)->span,
+                     "expected test description string");
+        d->u.test.desc = str_intern_c(tok(p)->str_val);
+        advance(p);
+        d->u.test.body = parse_block(p);
+        eat_semi(p);
+        da_push(&prog->decls, d);
+        emit_decl_view(p, d);
+        break;
+    }
+    default:
+        fatal_at(E0215, sp, "expected 'use', 'type' or 'fn' at top level, "
+                 "found %s", tok_desc(p));
+    }
+}
+
 static void parse_program_impl(const char *src, const char *file, Program *prog,
                                FILE *view, int view_version)
 {
@@ -1499,52 +1635,91 @@ static void parse_program_impl(const char *src, const char *file, Program *prog,
     p->bounded = view != NULL;
     lex_init(&p->lx, src, file);
     advance(p);
-    while (!at(p, TK_EOF)) {
-        Span sp = tok(p)->span;
-        int exported = 0;
-        if (at(p, TK_EXPORT)) {
-            exported = 1;
-            advance(p);
-        }
-        switch (kind(p)) {
-        case TK_USE: {
-            Decl *decl = parse_use(p, sp, exported);
-            da_push(&prog->decls, decl);
-            emit_decl_view(p, decl);
-            break;
-        }
-        case TK_TYPE: {
-            Decl *decl = parse_type_decl(p, sp, exported);
-            da_push(&prog->decls, decl);
-            emit_decl_view(p, decl);
-            break;
-        }
-        case TK_FN: {
-            Decl *decl = parse_fn_decl(p, sp, exported);
-            da_push(&prog->decls, decl);
-            emit_decl_view(p, decl);
-            break;
-        }
-        case TK_TEST: {
-            // test "desc" { ... }: checked always, run only in --test mode
-            advance(p);
-            Decl *d = decl_new(DL_TEST, sp);
-            if (!at(p, TK_STR))
-                fatal_at(E0207, tok(p)->span,
-                         "expected test description string");
-            d->u.test.desc = str_intern_c(tok(p)->str_val);
-            advance(p);
-            d->u.test.body = parse_block(p);
-            eat_semi(p);
-            da_push(&prog->decls, d);
-            emit_decl_view(p, d);
-            break;
-        }
-        default:
-            fatal_at(E0215, sp, "expected 'use', 'type' or 'fn' at top level, "
-                     "found %s", tok_desc(p));
-        }
+    while (!at(p, TK_EOF))
+        parse_top_level_decl(p, prog);
+}
+
+static int recoverable_parse_error(const char *code)
+{
+    return code && strncmp(code, "E02", 3) == 0;
+}
+
+size_t parse_program_view_v3(const char *src, const char *file, Program *prog,
+                             FILE *view)
+{
+    Parser *p = zalloc(sizeof(Parser));
+    p->source = src;
+    p->view = view;
+    p->view_version = 3;
+    p->bounded = 1;
+    lex_init(&p->lx, src, file);
+    size_t source_len = strlen(src);
+    size_t error_count = 0;
+
+    DiagTrap *initial = calloc(1, sizeof(*initial));
+    if (!initial) {
+        Diagnostic error = {0};
+        error.code = "LIMIT";
+        error.message = "Out of memory while initializing syntax recovery";
+        emit_view_error(view, src, source_len, &error);
+        return 1;
     }
+    diag_trap_push(initial);
+    if (setjmp(initial->env) != 0) {
+        Diagnostic error = initial->diagnostic;
+        diag_trap_pop(initial);
+        emit_view_error(view, src, source_len, &error);
+        free(initial);
+        return 1;
+    }
+    advance(p);
+    diag_trap_pop(initial);
+    free(initial);
+
+    while (!at(p, TK_EOF)) {
+        const char *failed_start = tok(p)->start;
+        size_t depth_before = p->depth;
+        DiagTrap *trap = calloc(1, sizeof(*trap));
+        if (!trap) {
+            Diagnostic error = {0};
+            error.code = "LIMIT";
+            error.message = "Out of memory while parsing syntax view";
+            error.primary.file = tok(p)->span.file;
+            error.primary.line = (int)tok(p)->span.line;
+            error.primary.col = (int)tok(p)->span.col;
+            error.primary.len = (int)(tok(p)->span.end - tok(p)->span.start);
+            error.primary.src_ptr = tok(p)->span.start;
+            emit_view_error(view, src, source_len, &error);
+            return error_count + 1;
+        }
+        diag_trap_push(trap);
+        if (setjmp(trap->env) != 0) {
+            Diagnostic error = trap->diagnostic;
+            char code[32];
+            char message[sizeof(trap->message)];
+            snprintf(code, sizeof(code), "%s",
+                     error.code ? error.code : "LIMIT");
+            snprintf(message, sizeof(message), "%s",
+                     error.message ? error.message : "Syntax parsing failed.");
+            error.code = code;
+            error.message = message;
+            int can_recover = recoverable_parse_error(code);
+            diag_trap_pop(trap);
+            free(trap);
+            p->depth = depth_before;
+            emit_view_error(view, src, source_len, &error);
+            ++error_count;
+            if (!can_recover)
+                return error_count;
+            if (!recover_to_decl(p, failed_start, source_len, &error_count))
+                return error_count;
+            continue;
+        }
+        parse_top_level_decl(p, prog);
+        diag_trap_pop(trap);
+        free(trap);
+    }
+    return error_count;
 }
 
 

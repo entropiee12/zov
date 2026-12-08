@@ -29,7 +29,7 @@ int zov_syntax_view(int version, const char *input_path,
         return 2;
     }
 
-    fprintf(out, version == 2 ? "ZOV-SYNTAX 2\n" : "ZOV-SYNTAX 1\n");
+    fprintf(out, "ZOV-SYNTAX %d\n", version);
     char *source = malloc(SOURCE_LIMIT + 2);
     if (!source) {
         fprintf(stderr, "zov syntax: cannot allocate source buffer\n");
@@ -52,6 +52,8 @@ int zov_syntax_view(int version, const char *input_path,
     if (length > SOURCE_LIMIT) {
         emit_error(out, "LIMIT", 0, 0,
                    "Source size limit exceeded (4194304 bytes).");
+        if (version == 3)
+            fputs("END 1\n", out);
         free(source);
         goto finish;
     }
@@ -59,6 +61,8 @@ int zov_syntax_view(int version, const char *input_path,
     if (nul) {
         size_t start = (size_t)(nul - source);
         emit_error(out, "E0101", start, start + 1, "Unexpected NUL byte.");
+        if (version == 3)
+            fputs("END 1\n", out);
         free(source);
         goto finish;
     }
@@ -70,13 +74,19 @@ int zov_syntax_view(int version, const char *input_path,
     diag_trap_push(&trap);
     if (setjmp(trap.env) == 0) {
         Program program = {0};
-        if (version == 2)
+        if (version == 3) {
+            size_t errors = parse_program_view_v3(
+                source, input_path ? input_path : "<stdin>", &program, out);
+            fprintf(out, "END %zu\n", errors);
+        } else if (version == 2) {
             parse_program_view_v2(source, input_path ? input_path : "<stdin>",
                                   &program, out);
-        else
+            fputs("OK\n", out);
+        } else {
             parse_program_view(source, input_path ? input_path : "<stdin>",
                                &program, out);
-        fputs("OK\n", out);
+            fputs("OK\n", out);
+        }
     } else {
         const Diagnostic *error = &trap.diagnostic;
         size_t start = length;
@@ -89,6 +99,8 @@ int zov_syntax_view(int version, const char *input_path,
         emit_error(out, error->code ? error->code : "LIMIT", start,
                    start + (width > remaining ? remaining : width),
                    error->message ? error->message : "Syntax parsing failed.");
+        if (version == 3)
+            fputs("END 1\n", out);
     }
     diag_trap_pop(&trap);
     free(source);

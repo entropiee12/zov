@@ -610,6 +610,35 @@ run_syntax_view() {
         show_file "$TMP/syntax-nul.stderr"
         show_file "$syntax_nul_report"
     fi
+
+    syntax_recovery_input="$TMP/syntax recovery.zov"
+    syntax_recovery_report="$TMP/syntax recovery.txt"
+    cat >"$syntax_recovery_input" <<'EOF'
+fn broken_one() void = {
+    let value = ;
+};
+export fn recovered() void = {};
+fn broken_two() void = {
+    let value = ;
+};
+fn recovered_after_second_error() void = {};
+EOF
+    if "$ZOV" syntax --view-v3 --input "$syntax_recovery_input" \
+        --output "$syntax_recovery_report" \
+        >"$TMP/syntax-recovery.stdout" 2>"$TMP/syntax-recovery.stderr" &&
+        grep -Fxq 'ZOV-SYNTAX 3' "$syntax_recovery_report" &&
+        [ "$(grep -c '^E ' "$syntax_recovery_report")" -eq 2 ] &&
+        grep -Eq '^D fn 1 [0-9]+ [0-9]+ 7265636f7665726564$' \
+            "$syntax_recovery_report" &&
+        grep -Eq '^D fn 0 [0-9]+ [0-9]+ 7265636f76657265645f61667465725f7365636f6e645f6572726f72$' \
+            "$syntax_recovery_report" &&
+        grep -Fxq 'END 2' "$syntax_recovery_report"; then
+        pass "syntax view v3 recovers across malformed top-level declarations"
+    else
+        fail "syntax view v3 recovers across malformed top-level declarations"
+        show_file "$TMP/syntax-recovery.stderr"
+        show_file "$syntax_recovery_report"
+    fi
 }
 
 run_native_ir() {
