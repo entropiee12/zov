@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
-# Zov Installer for Linux, macOS, and BSD (x86_64 / aarch64)
+# Zov Installer for Linux, macOS (x86_64 / aarch64), and FreeBSD (x86_64)
 set -eu
 
 REPO="entropiee12/zov"
@@ -47,8 +47,6 @@ case "$OS_RAW" in
     Linux)  OS="linux" ;;
     Darwin) OS="macos" ;;
     FreeBSD) OS="freebsd" ;;
-    NetBSD) OS="netbsd" ;;
-    OpenBSD) OS="openbsd" ;;
     *)
         echo "error: unsupported operating system '$OS_RAW'" >&2
         exit 1
