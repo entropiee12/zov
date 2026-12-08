@@ -7,13 +7,13 @@ LDLIBS = -lm
 # share objects and differ only in the entry point and generated package code.
 CORE = src/lexer.o src/ast.o src/parser.o src/cimport.o src/modules.o \
        src/pkg.o src/sema.o src/borrow.o src/codegen.o src/driver.o \
-       src/diag.o src/frontend.o src/syntax_cli.o src/native_ir.o \
+       src/diag.o src/frontend.o src/analysis.o src/syntax_cli.o src/native_ir.o \
        src/native_opt.o src/native_lower.o src/platform.o src/native_x86.o \
        src/native_aarch64.o src/native_debug.o src/native_elf.o \
        src/native_macho.o src/native_coff.o
 HEADERS = include/ast.h include/borrow.h include/cimport.h \
        include/codegen.h include/common.h include/diag.h \
-       include/driver.h include/frontend.h include/modules.h \
+       include/driver.h include/frontend.h include/analysis.h include/modules.h \
        include/native_aarch64.h include/native_coff.h \
        include/native_debug.h include/native_elf.h include/native_ir.h \
        include/native_lower.h include/native_macho.h \
@@ -78,6 +78,13 @@ build/frontend-api-test$(EXEEXT): tests/frontend_api.c src/frontend.c src/lexer.
 
 test-frontend-api: build/frontend-api-test$(EXEEXT) FORCE
 	./build/frontend-api-test$(EXEEXT)
+
+build/analysis-api-test$(EXEEXT): tests/analysis_api.c src/analysis.c src/ast.c src/diag.c $(HEADERS)
+	@mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ tests/analysis_api.c src/analysis.c src/ast.c src/diag.c -lm
+
+test-analysis-api: build/analysis-api-test$(EXEEXT) FORCE
+	./build/analysis-api-test$(EXEEXT)
 
 install: FORCE
 	sh tools/compiler-package.sh install "$(EXEEXT)" "$(BINDIR)" "$(STDLIBDIR)" \
