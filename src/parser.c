@@ -114,7 +114,7 @@ static void emit_view_error(FILE *view, const char *source, size_t source_len,
 static int is_decl_start(TokenKind token)
 {
     return token == TK_USE || token == TK_TYPE || token == TK_FN
-        || token == TK_TEST || token == TK_EXPORT;
+           || token == TK_TEST || token == TK_EXPORT;
 }
 
 static int token_starts_line(Parser *p)
