@@ -59,7 +59,7 @@ static int line_doc_comment(const char *source, size_t line_end,
  * comments. Only contiguous `///` lines directly above the declaration are
  * attached; a blank line or an ordinary comment ends the group. */
 static int documentation_span(const char *source, size_t decl_start,
-                               size_t *doc_start, size_t *doc_end)
+                              size_t *doc_start, size_t *doc_end)
 {
     size_t cursor = decl_start;
     while (cursor > 0 && horizontal_space(source[cursor - 1]))
