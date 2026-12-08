@@ -1635,8 +1635,52 @@ static void parse_program_impl(const char *src, const char *file, Program *prog,
     p->bounded = view != NULL;
     lex_init(&p->lx, src, file);
     advance(p);
-    while (!at(p, TK_EOF))
-        parse_top_level_decl(p, prog);
+    while (!at(p, TK_EOF)) {
+        Span sp = tok(p)->span;
+        int exported = 0;
+        if (at(p, TK_EXPORT)) {
+            exported = 1;
+            advance(p);
+        }
+        switch (kind(p)) {
+        case TK_USE: {
+            Decl *decl = parse_use(p, sp, exported);
+            da_push(&prog->decls, decl);
+            emit_decl_view(p, decl);
+            break;
+        }
+        case TK_TYPE: {
+            Decl *decl = parse_type_decl(p, sp, exported);
+            da_push(&prog->decls, decl);
+            emit_decl_view(p, decl);
+            break;
+        }
+        case TK_FN: {
+            Decl *decl = parse_fn_decl(p, sp, exported);
+            da_push(&prog->decls, decl);
+            emit_decl_view(p, decl);
+            break;
+        }
+        case TK_TEST: {
+            /* test "desc" { ... }: checked always, run only in --test mode */
+            advance(p);
+            Decl *d = decl_new(DL_TEST, sp);
+            if (!at(p, TK_STR))
+                fatal_at(E0207, tok(p)->span,
+                         "expected test description string");
+            d->u.test.desc = str_intern_c(tok(p)->str_val);
+            advance(p);
+            d->u.test.body = parse_block(p);
+            eat_semi(p);
+            da_push(&prog->decls, d);
+            emit_decl_view(p, d);
+            break;
+        }
+        default:
+            fatal_at(E0215, sp, "expected 'use', 'type' or 'fn' at top level, "
+                     "found %s", tok_desc(p));
+        }
+    }
 }
 
 static int recoverable_parse_error(const char *code)
