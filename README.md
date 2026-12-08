@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/entropiee12/zov/actions/workflows/ci.yml"><img src="https://github.com/entropiee12/zov/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/entropiee12/zov/releases"><img src="https://img.shields.io/github/v/tag/entropiee12/zov?sort=semver" alt="Latest release tag" /></a>
+  <a href="https://github.com/entropiee12/zov/releases/latest"><img src="docs/assets/release.svg" alt="Latest release" /></a>
   <a href="LICENSE_GPLv3"><img src="https://img.shields.io/badge/compiler%20%26%20package%20manager-GPLv3%20only-blue" alt="Compiler and package manager: GPLv3 only" /></a>
   <a href="LICENSE_BSD-2"><img src="https://img.shields.io/badge/std%20%26%20runtime%20headers-BSD--2--Clause-blue" alt="Standard library and runtime headers: BSD-2-Clause" /></a>
   <a href="LICENSE_CC-BY-4.0"><img src="https://img.shields.io/badge/documentation%20prose-CC--BY--4.0-blue" alt="Documentation prose: CC-BY-4.0" /></a>
