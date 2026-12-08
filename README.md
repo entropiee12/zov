@@ -20,13 +20,25 @@ Zov is an experimental systems programming language that compiles to ISO C99. It
 
 ## Install
 
-### Linux, macOS, and BSD
+### Linux and macOS
+
+Install the latest stable release:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.sh | sh
 ```
 
-The shell installer supports `--prefix DIR`, `--version TAG`, and `--from-dir DIR`.
+The shell installer supports `--prefix DIR`, `--version TAG`, and `--from-dir DIR`. Stable archives are published for Linux x86_64/aarch64 and macOS x86_64/aarch64.
+
+### FreeBSD (nightly only)
+
+The rolling nightly release includes a tested FreeBSD x86_64 archive. Stable tagged releases do not include FreeBSD yet, so select the nightly explicitly:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.sh | sh -s -- --version nightly
+```
+
+There are no published NetBSD or OpenBSD archives, or BSD aarch64 archives. The installer recognizes those operating-system names, but there are no matching release artifacts or CI targets.
 
 ### Windows
 
