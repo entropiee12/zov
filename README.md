@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/entropiee12/zov/actions/workflows/ci.yml"><img src="https://github.com/entropiee12/zov/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/entropiee12/zov/releases"><img src="https://img.shields.io/github/v/release/entropiee12/zov" alt="Latest release" /></a>
+  <a href="https://github.com/entropiee12/zov/releases"><img src="https://img.shields.io/github/v/release/entropiee12/zov?display_name=tag" alt="Latest release tag" /></a>
   <a href="LICENSE_GPLv3"><img src="https://img.shields.io/badge/compiler%20%26%20package%20manager-GPLv3%20only-blue" alt="Compiler and package manager: GPLv3 only" /></a>
   <a href="LICENSE_BSD-2"><img src="https://img.shields.io/badge/std%20%26%20runtime%20headers-BSD--2--Clause-blue" alt="Standard library and runtime headers: BSD-2-Clause" /></a>
   <a href="LICENSE_CC-BY-4.0"><img src="https://img.shields.io/badge/documentation%20prose-CC--BY--4.0-blue" alt="Documentation prose: CC-BY-4.0" /></a>
@@ -20,7 +20,9 @@ Zov is an experimental systems programming language that compiles to ISO C99. It
 
 ## Install
 
-Use the shell installer on Linux, macOS, and FreeBSD:
+### Linux, macOS, and FreeBSD
+
+Use the shell installer:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.sh | sh
