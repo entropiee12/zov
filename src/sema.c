@@ -1158,25 +1158,29 @@ static Sym *instantiate_fn_from(Sema *se, Sym *sym, StrList *tps,
      * checking the instantiated body. Keep a stable copy across that work. */
     Sym template_sym = *sym;
     sym = &template_sym;
+    /* Symbols live in reallocating scope and method arrays. Nested generic
+     * instantiation can grow those arrays while cloning substituted types, so
+     * retain the stable heap-owned declaration before doing any such work. */
+    Decl *tmpl = sym->decl;
     const char *keyi = str_intern_c(key);
     Decl *existing = find_decl_by_name(se, keyi);
     if (existing)
         return scope_find(se->scope, keyi);
-    Decl *d = decl_new(DL_FN, sym->decl->span);
-    d->modname = sym->decl->modname;
+    Decl *d = decl_new(DL_FN, tmpl->span);
+    d->modname = tmpl->modname;
     d->u.fn.name = keyi;
-    d->u.fn.srcname = sym->decl->u.fn.srcname ? sym->decl->u.fn.srcname
-                                              : sym->decl->u.fn.name;
-    for (size_t i = 0; i < sym->decl->u.fn.params.len; i++) {
-        Param *pm = &sym->decl->u.fn.params.items[i];
+    d->u.fn.srcname = tmpl->u.fn.srcname ? tmpl->u.fn.srcname
+                                              : tmpl->u.fn.name;
+    for (size_t i = 0; i < tmpl->u.fn.params.len; i++) {
+        Param *pm = &tmpl->u.fn.params.items[i];
         Param np;
         np.name = pm->name;
         np.span = pm->span;
         np.ty = subst_type(se, pm->ty, tps, args);
         da_push(&d->u.fn.params, np);
     }
-    d->u.fn.ret = subst_type(se, sym->decl->u.fn.ret, tps, args);
-    d->u.fn.body = clone_block(se, sym->decl->u.fn.body, tps, args);
+    d->u.fn.ret = subst_type(se, tmpl->u.fn.ret, tps, args);
+    d->u.fn.body = clone_block(se, tmpl->u.fn.body, tps, args);
     da_push(&se->prog->decls, d);
     const char *saved_mod = se->curmod;
     se->curmod = d->modname;
