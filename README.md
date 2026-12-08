@@ -20,17 +20,25 @@ Zov is an experimental systems programming language that compiles to ISO C99. It
 
 ## Install
 
-### Linux, macOS, and FreeBSD
+### Linux and macOS
 
-Use the shell installer:
+Install the latest stable release:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.sh | sh
 ```
 
-The installer supports `--prefix DIR`, `--version TAG`, and `--from-dir DIR`.
-The current FreeBSD binary is published on the rolling nightly. Set
-`ZOV_VERSION=nightly` to install it.
+The shell installer supports `--prefix DIR`, `--version TAG`, and `--from-dir DIR`. Stable archives are published for Linux x86_64/aarch64 and macOS x86_64/aarch64.
+
+### FreeBSD (nightly only)
+
+The rolling nightly release includes a tested FreeBSD x86_64 archive. Stable tagged releases do not include FreeBSD yet, so select the nightly explicitly:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.sh | sh -s -- --version nightly
+```
+
+No NetBSD or OpenBSD binaries are published or CI-tested, and the installer rejects those operating systems. BSD aarch64 archives are also unavailable.
 
 ### Windows
 
@@ -41,8 +49,7 @@ Invoke-WebRequest https://raw.githubusercontent.com/entropiee12/zov/HEAD/install
 .\install.ps1 -AddToPath
 ```
 
-It installs to your user profile by default. Use `-Version TAG`, `-Prefix DIR`,
-or `-FromDir DIR` to customize the install.
+It installs to your user profile by default. Use `-Version TAG`, `-Prefix DIR`, or `-FromDir DIR` to customize the install. Windows releases currently target x86-64.
 
 Or [build from source](https://zov-lang.pages.dev/getting-started/).
 
