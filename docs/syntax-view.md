@@ -64,3 +64,34 @@ diagnostics. A positive count means the report is structurally complete and
 contains that many diagnostics; syntax records from the file remain
 provisional and must be discarded by consumers that require a wholly valid
 syntax tree. Version 1 and 2 keep their original terminal-record behavior.
+
+## Version 4 public API metadata
+
+`zov syntax --view-v4` retains version 3 token, scope, block, declaration, and
+recovery records. It adds an `A` record after each successfully parsed
+top-level function or type declaration, including private declarations:
+
+| Record | Fields |
+| --- | --- |
+| `A` | Kind (`fn` or `type`), exported flag, declaration start and end, public surface start and end, doc-present flag, doc-comment start and end, and lowercase hex-encoded UTF-8 name. |
+
+All offsets are zero-based UTF-8 byte offsets with half-open ranges. The
+declaration range follows the version 2 `D` span rules. A function's public
+surface runs from its declaration start through its parameter and return-type
+signature, ending immediately before `=` and the function body. A type's public
+surface is its complete declaration, including struct fields and enum
+variants. The surface start currently equals the declaration start.
+
+`has_doc` is `1` when one or more contiguous `///` lines directly precede the
+declaration, otherwise `0`. `doc_start` and `doc_end` span the comment markers
+and contents, excluding indentation and the final line ending; absent docs use
+`0 0`. An empty `///` line belongs to the group. A blank line or an ordinary
+comment breaks attachment. This metadata reports source ranges only; consumers
+must read the same source snapshot used for the syntax command to extract the
+text. `END <error-count>` is terminal, as in v3, and consumers must require
+`END 0` and a successful process exit before publishing API documentation.
+
+The compiler-owned syntax view is the declaration parser for documentation
+tools. Consumers must not infer declarations by parsing source text again.
+Names in `D` and `A` remain display metadata; offsets and declaration kind are
+the structural fields.

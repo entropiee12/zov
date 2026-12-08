@@ -1,0 +1,12 @@
+/// A user's display name. UTF-8 stays byte-addressed: π.
+/// Links use {@link demo::greet}.
+///
+/// ```zov
+/// export fn greet(name: str) str = { return name; };
+/// ```
+export type User = struct { name: str };
+
+/// Return the greeting unchanged.
+export fn greet(name: str) str = { return name; };
+
+fn helper() void = {};

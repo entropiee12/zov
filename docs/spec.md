@@ -19,8 +19,9 @@ relates to the production-ready release gate.
 ## 1. Lexical structure
 
 - Source files are UTF-8 text with the `.zov` extension.
-- Comments run from `//` to the end of the line. There are no block comments
-  and no nested comments.
+- Line comments run from `//` to the end of the line. Non-nested block comments
+  use `/* ... */`. The `///` documentation convention is described in
+  [the public API documentation contract](public-api-docs.md).
 - Identifiers match `[A-Za-z_][A-Za-z0-9_]*`. Keywords are reserved and cannot
   be identifiers:
   `fn let mut type struct enum match case if else for while return break

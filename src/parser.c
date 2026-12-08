@@ -31,6 +31,71 @@ static size_t offset(Parser *p, const char *at)
     return (size_t)(at - p->source);
 }
 
+static int horizontal_space(char c)
+{
+    return c == ' ' || c == '\t' || c == '\f' || c == '\v';
+}
+
+static int line_doc_comment(const char *source, size_t line_end,
+                            size_t *comment_start, size_t *comment_end)
+{
+    size_t end = line_end;
+    if (end > 0 && source[end - 1] == '\r')
+        --end;
+    size_t start = end;
+    while (start > 0 && source[start - 1] != '\n')
+        --start;
+    size_t marker = start;
+    while (marker < end && horizontal_space(source[marker]))
+        ++marker;
+    if (end - marker < 3 || memcmp(source + marker, "///", 3) != 0)
+        return 0;
+    *comment_start = marker;
+    *comment_end = end;
+    return 1;
+}
+
+/* Documentation comments are a lexical convention over ordinary line
+ * comments. Only contiguous `///` lines directly above the declaration are
+ * attached; a blank line or an ordinary comment ends the group. */
+static int documentation_span(const char *source, size_t decl_start,
+                               size_t *doc_start, size_t *doc_end)
+{
+    size_t cursor = decl_start;
+    while (cursor > 0 && horizontal_space(source[cursor - 1]))
+        --cursor;
+    if (cursor > 0 && source[cursor - 1] == '\r')
+        --cursor;
+    if (cursor == 0 || source[cursor - 1] != '\n')
+        return 0;
+    --cursor;
+    if (cursor > 0 && source[cursor - 1] == '\r')
+        --cursor;
+
+    size_t start, end;
+    if (!line_doc_comment(source, cursor, &start, &end))
+        return 0;
+    size_t last_end = end;
+    size_t first_start = start;
+    cursor = start;
+    while (cursor > 0 && source[cursor - 1] != '\n')
+        --cursor;
+    while (cursor > 0) {
+        size_t line_end = cursor - 1; /* newline before this documentation line */
+        if (line_end > 0 && source[line_end - 1] == '\r')
+            --line_end;
+        if (!line_doc_comment(source, line_end, &start, &end))
+            break;
+        first_start = start;
+        cursor = start;
+        while (cursor > 0 && source[cursor - 1] != '\n')
+            --cursor;
+    }
+    *doc_start = first_start;
+    *doc_end = last_end;
+    return 1;
+}
+
 static void emit_decl_view(Parser *p, const Decl *decl)
 {
     if (!p->view || p->view_version < 2)
@@ -61,6 +126,23 @@ static void emit_decl_view(Parser *p, const Decl *decl)
 
     fprintf(p->view, "D %s %d %zu %zu ", kind, decl->exported,
             offset(p, decl->span.start), offset(p, p->prev.end));
+    for (const unsigned char *s = (const unsigned char *)name; *s; ++s)
+        fprintf(p->view, "%02x", (unsigned)*s);
+    fputc('\n', p->view);
+
+    if (p->view_version < 4
+        || (decl->kind != DL_TYPE && decl->kind != DL_FN))
+        return;
+    const char *surface_end = decl->api_end ? decl->api_end : p->prev.end;
+    size_t doc_start = 0, doc_end = 0;
+    int has_doc = documentation_span(p->source,
+                                     offset(p, decl->span.start),
+                                     &doc_start, &doc_end);
+    fprintf(p->view, "A %s %d %zu %zu %zu %zu %d %zu %zu ", kind,
+            decl->exported, offset(p, decl->span.start),
+            offset(p, p->prev.end), offset(p, decl->span.start),
+            offset(p, surface_end), has_doc,
+            has_doc ? doc_start : 0, has_doc ? doc_end : 0);
     for (const unsigned char *s = (const unsigned char *)name; *s; ++s)
         fprintf(p->view, "%02x", (unsigned)*s);
     fputc('\n', p->view);
@@ -1571,6 +1653,7 @@ static Decl *parse_fn_decl(Parser *p, Span sp, int exported)
         d->u.fn.ret = parse_type(p);
     else
         d->u.fn.ret = type_prim(TY_VOID);
+    d->api_end = p->prev.end;
     expect(p, TK_ASSIGN, "'=' before function body");
     d->u.fn.body = parse_block(p);
     eat_semi(p);
@@ -1688,13 +1771,14 @@ static int recoverable_parse_error(const char *code)
     return code && strncmp(code, "E02", 3) == 0;
 }
 
-size_t parse_program_view_v3(const char *src, const char *file, Program *prog,
-                             FILE *view)
+static size_t parse_program_view_recovering(const char *src, const char *file,
+                                            Program *prog, FILE *view,
+                                            int view_version)
 {
     Parser *p = zalloc(sizeof(Parser));
     p->source = src;
     p->view = view;
-    p->view_version = 3;
+    p->view_version = view_version;
     p->bounded = 1;
     lex_init(&p->lx, src, file);
     size_t source_len = strlen(src);
@@ -1764,6 +1848,18 @@ size_t parse_program_view_v3(const char *src, const char *file, Program *prog,
         free(trap);
     }
     return error_count;
+}
+
+size_t parse_program_view_v3(const char *src, const char *file, Program *prog,
+                             FILE *view)
+{
+    return parse_program_view_recovering(src, file, prog, view, 3);
+}
+
+size_t parse_program_view_v4(const char *src, const char *file, Program *prog,
+                             FILE *view)
+{
+    return parse_program_view_recovering(src, file, prog, view, 4);
 }
 
 
