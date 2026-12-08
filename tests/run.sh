@@ -569,6 +569,22 @@ run_syntax_view() {
         show_file "$TMP/syntax-v2.stderr"
     fi
 
+    syntax_interpolation_input="$ROOT/tests/08_println_chain.zov"
+    if "$ZOV" syntax --view-v1 --input "$syntax_interpolation_input" \
+        --output "$TMP/syntax interpolation v1.txt" \
+        >"$TMP/syntax-interpolation-v1.stdout" 2>"$TMP/syntax-interpolation-v1.stderr" &&
+        grep -Fxq 'OK' "$TMP/syntax interpolation v1.txt" &&
+        "$ZOV" syntax --view-v2 --input "$syntax_interpolation_input" \
+            --output "$TMP/syntax interpolation v2.txt" \
+            >"$TMP/syntax-interpolation-v2.stdout" 2>"$TMP/syntax-interpolation-v2.stderr" &&
+        grep -Fxq 'OK' "$TMP/syntax interpolation v2.txt"; then
+        pass "syntax view parses interpolated strings"
+    else
+        fail "syntax view parses interpolated strings"
+        show_file "$TMP/syntax-interpolation-v1.stderr"
+        show_file "$TMP/syntax-interpolation-v2.stderr"
+    fi
+
     printf 'fn broken() void = { let value = ; };\n' >"$syntax_invalid_input"
     if "$ZOV" syntax --view-v2 --input "$syntax_invalid_input" \
         --output "$syntax_invalid_report" >"$TMP/syntax-invalid.stdout" 2>"$TMP/syntax-invalid.stderr" &&

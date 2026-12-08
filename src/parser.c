@@ -321,15 +321,25 @@ static Expr *parse_interpolation_hole(Parser *outer, Parser *inner)
     }
     inner->bounded = 1;
     inner->depth = outer->depth;
-    DiagTrap *trap = zalloc(sizeof(*trap));
+    /* setjmp storage needs the implementation's full jmp_buf alignment;
+       the AST arena only promises eight-byte alignment. */
+    DiagTrap *trap = calloc(1, sizeof(*trap));
+    if (!trap)
+        fatal_at("LIMIT", tok(outer)->span,
+                 "Out of memory while parsing string interpolation");
     diag_trap_push(trap);
     if (setjmp(trap->env) != 0) {
+        const char *code = trap->diagnostic.code;
+        char message[sizeof(trap->message)];
+        snprintf(message, sizeof(message), "%s", trap->message);
         diag_trap_pop(trap);
-        fatal_at(trap->diagnostic.code, tok(outer)->span, "%s", trap->message);
+        free(trap);
+        fatal_at(code, tok(outer)->span, "%s", message);
     }
     lex_next(&inner->lx);
     Expr *hole = parse_expr(inner);
     diag_trap_pop(trap);
+    free(trap);
     return hole;
 }
 
