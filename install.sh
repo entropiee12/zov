@@ -129,8 +129,7 @@ install_archive() {
         echo "==> downloading ${archive} for ${TARGET}..."
         if ! command -v curl >/dev/null 2>&1; then
             echo "error: curl is required to download ${archive}." >&2
-            echo "       install curl first (e.g. 'pkg install curl' on FreeBSD," >&2
-            echo "       'pkg_add curl' on OpenBSD, or 'pkgin install curl' on NetBSD)" >&2
+            echo "       install curl first (e.g. 'pkg install curl' on FreeBSD)." >&2
             exit 1
         fi
         curl -fsSL "$url" -o "${TMPDIR}/${archive}"
