@@ -1562,3 +1562,4 @@ void parse_program_view_v2(const char *src, const char *file, Program *prog,
                            FILE *view)
 {
     parse_program_impl(src, file, prog, view, 2);
+}
