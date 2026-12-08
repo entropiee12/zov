@@ -1154,6 +1154,10 @@ static Expr *clone_expr(Sema *se, Expr *e, StrList *tps,
 static Sym *instantiate_fn_from(Sema *se, Sym *sym, StrList *tps,
                                 TypeList *args, const char *key)
 {
+    /* Generic methods are stored in se->methods, which can realloc while
+     * checking the instantiated body. Keep a stable copy across that work. */
+    Sym template_sym = *sym;
+    sym = &template_sym;
     const char *keyi = str_intern_c(key);
     Decl *existing = find_decl_by_name(se, keyi);
     if (existing)
@@ -1212,6 +1216,10 @@ static Sym *instantiate_fn(Sema *se, const char *fname, TypeList *args,
 static Sym *instantiate_method(Sema *se, Sym *m, const char *key,
                                const char *tmpl_sname, TypeList *inst_args)
 {
+    /* find_method returns a pointer into se->methods. Nested instantiation
+     * may grow that array, so keep the symbol stable through cloning/checking. */
+    Sym method_sym = *m;
+    m = &method_sym;
     Decl *td = NULL;
     for (size_t i = 0; i < se->prog->decls.len; i++) {
         Decl *d = se->prog->decls.items[i];
