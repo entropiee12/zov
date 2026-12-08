@@ -38,7 +38,7 @@ The rolling nightly release includes a tested FreeBSD x86_64 archive. Stable tag
 curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.sh | sh -s -- --version nightly
 ```
 
-There are no published NetBSD or OpenBSD archives, or BSD aarch64 archives. The installer recognizes those operating-system names, but there are no matching release artifacts or CI targets.
+No NetBSD or OpenBSD binaries are published or CI-tested, and the installer rejects those operating systems. BSD aarch64 archives are also unavailable.
 
 ### Windows
 
