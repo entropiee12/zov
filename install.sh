@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
-# Zov Installer for Linux, macOS, and BSD (x86_64 / aarch64)
+# Zov Installer for Linux, macOS (x86_64 / aarch64), and FreeBSD (x86_64)
 set -eu
 
 REPO="entropiee12/zov"
@@ -47,8 +47,6 @@ case "$OS_RAW" in
     Linux)  OS="linux" ;;
     Darwin) OS="macos" ;;
     FreeBSD) OS="freebsd" ;;
-    NetBSD) OS="netbsd" ;;
-    OpenBSD) OS="openbsd" ;;
     *)
         echo "error: unsupported operating system '$OS_RAW'" >&2
         exit 1
@@ -131,8 +129,7 @@ install_archive() {
         echo "==> downloading ${archive} for ${TARGET}..."
         if ! command -v curl >/dev/null 2>&1; then
             echo "error: curl is required to download ${archive}." >&2
-            echo "       install curl first (e.g. 'pkg install curl' on FreeBSD," >&2
-            echo "       'pkg_add curl' on OpenBSD, or 'pkgin install curl' on NetBSD)" >&2
+            echo "       install curl first (e.g. 'pkg install curl' on FreeBSD)." >&2
             exit 1
         fi
         curl -fsSL "$url" -o "${TMPDIR}/${archive}"
