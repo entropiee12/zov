@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Fail-closed changed-path classification for the GitHub Actions CI matrix."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+
+DOC_FILES = {
+    "README.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "BRAND.md",
+    "CES.md",
+    "LICENSING.md",
+    "runtime/README.md",
+    "LICENSES/README.md",
+}
+
+
+@dataclass(frozen=True)
+class Classification:
+    docs_only: bool
+    paths: tuple[str, ...] = ()
+    reason: str = ""
+
+
+def is_allowlisted_doc(path: str) -> bool:
+    """Return whether a path is explicitly part of the docs-only allowlist."""
+    if path in DOC_FILES:
+        return True
+    return path.startswith("docs/") and path.endswith((".md", ".mdx", ".rst"))
+
+
+def parse_name_status_z(data: bytes) -> tuple[str, ...]:
+    """Parse `git diff --name-status -z`, including R/C two-path records."""
+    if not data:
+        raise ValueError("empty diff data")
+    fields = data.split(b"\0")
+    if fields[-1] != b"":
+        raise ValueError("diff data is not NUL terminated")
+    fields.pop()
+    paths: list[str] = []
+    index = 0
+    while index < len(fields):
+        status = fields[index].decode("ascii")
+        index += 1
+        if status in {"A", "D", "M", "T", "U", "X", "B"}:
+            count = 1
+        elif status.startswith("R") or status.startswith("C"):
+            if not status[1:].isdigit():
+                raise ValueError(f"unknown rename/copy status: {status!r}")
+            count = 2
+        else:
+            raise ValueError(f"unknown diff status: {status!r}")
+        if index + count > len(fields):
+            raise ValueError(f"incomplete {status!r} diff record")
+        for raw_path in fields[index : index + count]:
+            if not raw_path:
+                raise ValueError("empty path in diff data")
+            path = raw_path.decode("utf-8")
+            # Paths are repository relative. Refuse unusual paths rather than
+            # letting a malformed record qualify for the lightweight lane.
+            if path.startswith("/") or "\\" in path or ".." in Path(path).parts:
+                raise ValueError(f"unsafe or unrecognized path: {path!r}")
+            paths.append(path)
+        index += count
+    if not paths:
+        raise ValueError("diff contains no paths")
+    return tuple(paths)
+
+
+def classify_paths(paths: tuple[str, ...]) -> Classification:
+    if not paths:
+        return Classification(False, reason="no changed paths")
+    if any(not is_allowlisted_doc(path) for path in paths):
+        return Classification(False, paths, "change outside docs allowlist")
+    return Classification(True, paths, "all changed paths are allowlisted documentation")
+
+
+def classify_revisions(repo: Path, event: str, base: str, head: str) -> Classification:
+    if event not in {"pull_request", "push"}:
+        return Classification(False, reason=f"{event or 'unknown'} event requires full CI")
+    if not base or not head or set(base) == {"0"} or set(head) == {"0"}:
+        return Classification(False, reason="missing base or head revision")
+    try:
+        result = subprocess.run(
+            [
+                "git", "diff", "--name-status", "-z", "--find-renames",
+                "--find-copies", "--no-ext-diff", "--no-textconv", base, head, "--",
+            ],
+            cwd=repo,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        paths = parse_name_status_z(result.stdout)
+    except (OSError, subprocess.CalledProcessError, UnicodeDecodeError, ValueError) as exc:
+        return Classification(False, reason=f"diff unavailable or invalid: {exc}")
+    return classify_paths(paths)
+
+
+def write_github_output(path: str, classification: Classification) -> None:
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as output:
+        output.write(f"docs_only={'true' if classification.docs_only else 'false'}\n")
+        output.write(f"changed_paths={json.dumps(classification.paths, ensure_ascii=True)}\n")
+        # Keep this summary single-line and avoid copying untrusted path text.
+        reason = classification.reason.replace("\n", " ").replace("\r", " ")
+        output.write(f"reason={reason}\n")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--event", default=os.environ.get("GITHUB_EVENT_NAME", ""))
+    parser.add_argument("--base", default="")
+    parser.add_argument("--head", default="")
+    parser.add_argument("--repo", default=".")
+    parser.add_argument("--github-output", default=os.environ.get("GITHUB_OUTPUT", ""))
+    args = parser.parse_args()
+    result = classify_revisions(Path(args.repo), args.event, args.base, args.head)
+    write_github_output(args.github_output, result)
+    print(json.dumps({"docs_only": result.docs_only, "paths": result.paths, "reason": result.reason}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
