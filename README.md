@@ -57,6 +57,7 @@ zov hello.zov -o hello
 ## Resources
 
 - [Documentation](https://zov-lang.pages.dev/) — installation, language guide, toolchain, packages, and production-readiness status
+- [Zovi brand guide](https://zov-lang.pages.dev/about/brand/)
 - [Language server](https://github.com/entropiee12/zov-lsp)
 - [Editor extensions](https://github.com/entropiee12/zov-extensions) — VS Code, Zed, and IntelliJ
 - [Releases](https://github.com/entropiee12/zov/releases)
@@ -79,5 +80,3 @@ See [CES.md](CES.md) for compiler engineering standards and
 ## Contributors
 
 <a href="https://github.com/entropiee12/zov/graphs/contributors"><img src="https://contrib.rocks/image?repo=entropiee12/zov" alt="Contributors" width="25" /></a>
-
-[Zovi brand guide](https://zov-lang.pages.dev/about/brand/)
