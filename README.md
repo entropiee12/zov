@@ -16,8 +16,6 @@
   <a href="https://zov-lang.pages.dev/"><img src="https://img.shields.io/badge/docs-Starlight-845EF7" alt="Documentation" /></a>
 </p>
 
-<p align="center"><a href="https://zov-lang.pages.dev/about/brand/">Zovi brand guide</a></p>
-
 Zov is an experimental systems programming language that compiles to ISO C99. Its toolchain includes ownership and borrow checks, project builds, and package management.
 
 ## Install
@@ -63,6 +61,7 @@ zov hello.zov -o hello
 - [Editor extensions](https://github.com/entropiee12/zov-extensions) — VS Code, Zed, and IntelliJ
 - [Releases](https://github.com/entropiee12/zov/releases)
 - [Issues](https://github.com/entropiee12/zov/issues)
+- [Zovi brand guide](https://zov-lang.pages.dev/about/brand/)
 
 - **Status** — Experimental. CI and review do not establish production readiness.
 - **Authorship** — [AI usage and authorship](https://zov-lang.pages.dev/about/ai-usage/)
