@@ -45,6 +45,10 @@ class ChangedPathTests(unittest.TestCase):
             classify_revisions(Path("."), "pull_request", "missing-base", "missing-head").docs_only
         )
 
+    def test_push_and_other_events_always_require_full_matrix(self) -> None:
+        self.assertFalse(classify_revisions(Path("."), "push", "base", "head").docs_only)
+        self.assertFalse(classify_revisions(Path("."), "merge_group", "base", "head").docs_only)
+
     def test_revision_comparison_uses_supplied_base_and_head(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)

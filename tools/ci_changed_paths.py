@@ -85,7 +85,9 @@ def classify_paths(paths: tuple[str, ...]) -> Classification:
 
 
 def classify_revisions(repo: Path, event: str, base: str, head: str) -> Classification:
-    if event not in {"pull_request", "push"}:
+    # Keep publication, scheduled, manual, merge-queue, and other event paths
+    # on the full matrix. Documentation-only optimization is PR-only.
+    if event != "pull_request":
         return Classification(False, reason=f"{event or 'unknown'} event requires full CI")
     if not base or not head or set(base) == {"0"} or set(head) == {"0"}:
         return Classification(False, reason="missing base or head revision")
