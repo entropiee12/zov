@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -35,7 +36,7 @@ def is_allowlisted_doc(path: str) -> bool:
     """Return whether a path is explicitly part of the docs-only allowlist."""
     if path in DOC_FILES:
         return True
-    return path.startswith("docs/") and path.endswith((".md", ".mdx", ".rst"))
+    return path.startswith("docs/") and path.endswith(".md")
 
 
 def parse_name_status_z(data: bytes) -> tuple[str, ...]:
@@ -84,6 +85,92 @@ def classify_paths(paths: tuple[str, ...]) -> Classification:
     return Classification(True, paths, "all changed paths are allowlisted documentation")
 
 
+EXECUTABLE_INLINE = re.compile(
+    r"(?i)(?:^|\s)(?:\.\.?/|(?:sudo\s+)?(?:make|cmake|cc|gcc|clang|zovc?|"
+    r"python(?:3)?|bash|sh|git|curl|wget|npm|cargo|go|tar|install|echo|printf|"
+    r"cd|export|pkg|docker|node|pip(?:3)?|apt(?:-get)?|brew|uncrustify|cppcheck))"
+    r"(?:\s|$)"
+)
+
+
+def contains_executable_example(content: str) -> bool:
+    """Conservatively detect code blocks and command-like Markdown examples."""
+    if re.search(r"(?m)^[ \t]*(?:`{3,}|~{3,})", content):
+        return True
+    if re.search(r"(?m)^(?: {4,}|\t)\S", content):
+        return True
+    if re.search(r"(?is)<(?:pre|code|script)\b", content):
+        return True
+    if re.search(r"(?m)^\s*(?:\$|%|PS>)\s*\S", content):
+        return True
+    if re.search(
+        r"(?im)^\s*(?:#include\b|fn\s+\w+\s*\(|def\s+\w+\s*\(|"
+        r"function\s+\w+\s*\(|(?:const|let|var)\s+\w+\s*=|"
+        r"(?:int|void|char|bool|float|double)\s+\w+\s*\()",
+        content,
+    ):
+        return True
+    for match in re.finditer(r"(?<!`)`([^`\n]+)`(?!`)", content):
+        span = match.group(1).strip()
+        if EXECUTABLE_INLINE.search(span) or re.search(
+            r"(?:[{}();=]|=>|->|::|&&|\|\||\s-[A-Za-z])", span
+        ):
+            return True
+    return False
+
+
+def read_revision_doc(repo: Path, revision: str, path: str) -> str | None:
+    """Read one committed documentation file; return None when absent."""
+    tree = subprocess.run(
+        ["git", "--literal-pathspecs", "ls-tree", "-rz", "--full-tree", revision, "--", path],
+        cwd=repo,
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    records = [record for record in tree.stdout.split(b"\0") if record]
+    if not records:
+        return None
+    for record in records:
+        metadata, record_path = record.split(b"\t", 1)
+        mode, object_type, object_id = metadata.split(b" ", 2)
+        if record_path.decode("utf-8") != path:
+            continue
+        if mode == b"120000" or object_type != b"blob":
+            raise ValueError(f"documentation path is a symlink or non-file: {path}")
+        blob = subprocess.run(
+            ["git", "cat-file", "blob", object_id.decode("ascii")],
+            cwd=repo,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        return blob.stdout.decode("utf-8")
+    return None
+
+
+def documentation_is_safe(repo: Path, base: str, head: str,
+                           paths: tuple[str, ...]) -> tuple[bool, str]:
+    """Require both sides of every changed doc path to contain no code sample."""
+    for path in paths:
+        if not is_allowlisted_doc(path):
+            return False, "change outside docs allowlist"
+        found = False
+        for revision in (base, head):
+            try:
+                content = read_revision_doc(repo, revision, path)
+            except (OSError, subprocess.CalledProcessError, UnicodeDecodeError, ValueError) as exc:
+                return False, f"documentation content unavailable or invalid: {exc}"
+            if content is None:
+                continue
+            found = True
+            if contains_executable_example(content):
+                return False, f"executable example or code block in {path}"
+        if not found:
+            return False, f"documentation path missing from both revisions: {path}"
+    return True, "changed documentation has no executable examples"
+
+
 def classify_revisions(repo: Path, event: str, base: str, head: str) -> Classification:
     # Keep publication, scheduled, manual, merge-queue, and other event paths
     # on the full matrix. Documentation-only optimization is PR-only.
@@ -105,7 +192,11 @@ def classify_revisions(repo: Path, event: str, base: str, head: str) -> Classifi
         paths = parse_name_status_z(result.stdout)
     except (OSError, subprocess.CalledProcessError, UnicodeDecodeError, ValueError) as exc:
         return Classification(False, reason=f"diff unavailable or invalid: {exc}")
-    return classify_paths(paths)
+    paths_only = classify_paths(paths)
+    if not paths_only.docs_only:
+        return paths_only
+    safe, reason = documentation_is_safe(repo, base, head, paths)
+    return Classification(safe, paths, reason)
 
 
 def write_github_output(path: str, classification: Classification) -> None:

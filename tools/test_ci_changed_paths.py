@@ -9,7 +9,12 @@ import unittest
 
 from pathlib import Path
 
-from ci_changed_paths import classify_paths, classify_revisions, parse_name_status_z
+from ci_changed_paths import (
+    classify_paths,
+    classify_revisions,
+    contains_executable_example,
+    parse_name_status_z,
+)
 from check_ci_gate import MATRIX_JOBS, validate_results
 
 
@@ -38,6 +43,19 @@ class ChangedPathTests(unittest.TestCase):
 
     def test_deleted_path_is_still_classified(self) -> None:
         self.assertTrue(classify_paths(("docs/removed.md",)).docs_only)
+
+    def test_executable_examples_and_unknown_markdown_formats_force_full_matrix(self) -> None:
+        for text in (
+            "```zov\nfn main() {}\n```",
+            "Run `zovc pkg version` to check it.",
+            "The expression is `value = 1`.",
+            "    make test",
+            "function example() {}",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(contains_executable_example(text))
+        self.assertFalse(contains_executable_example("Use `GPL-3.0-only.txt` for this component."))
+        self.assertFalse(classify_paths(("docs/spec.rst",)).docs_only)
 
     def test_missing_data_and_diff_failure_require_full_matrix(self) -> None:
         self.assertFalse(classify_revisions(Path("."), "pull_request", "", "head").docs_only)
@@ -78,6 +96,31 @@ class ChangedPathTests(unittest.TestCase):
             git("commit", "-qm", "code")
             code_head = git("rev-parse", "HEAD")
             self.assertFalse(classify_revisions(repo, "pull_request", base, code_head).docs_only)
+
+            (repo / "src.c").unlink()
+            (repo / "docs" / "sample.md").write_text(
+                "Example:\n\n```zov\nfn main() {}\n```\n", encoding="utf-8"
+            )
+            git("add", "-A")
+            git("commit", "-qm", "add executable example")
+            example_head = git("rev-parse", "HEAD")
+            self.assertFalse(
+                classify_revisions(repo, "pull_request", head, example_head).docs_only
+            )
+
+            git("mv", "docs/sample.md", "docs/renamed.md")
+            git("commit", "-qm", "rename executable example")
+            rename_head = git("rev-parse", "HEAD")
+            self.assertFalse(
+                classify_revisions(repo, example_head, "pull_request", rename_head).docs_only
+            )
+
+            git("rm", "docs/renamed.md")
+            git("commit", "-qm", "delete executable example")
+            delete_head = git("rev-parse", "HEAD")
+            self.assertFalse(
+                classify_revisions(repo, rename_head, "pull_request", delete_head).docs_only
+            )
 
     def test_unknown_and_truncated_status_fail_closed(self) -> None:
         for data in (b"Q\0src/a.c\0", b"R100\0docs/old.md\0"):
