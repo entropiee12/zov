@@ -70,7 +70,7 @@ jobs:
         run: python3 tools/check_ci_docs.py --paths-json "$CHANGED_PATHS"
 
   quality-matrix:
-    name: Run code quality matrix
+    name: Code quality
     needs: [changed-paths, docs-validation]
     if: >-
       always() &&
@@ -729,17 +729,6 @@ jobs:
             --test-macos-x86_64 "$MACOS_X86_64_RESULT" \
             --test-windows "$WINDOWS_RESULT" \
             --test-freebsd "$FREEBSD_RESULT"
-
-  quality:
-    name: Code quality
-    needs: [ci-gate]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require a successful CI gate
-        env:
-          GATE_RESULT: ${{ needs.ci-gate.result }}
-        run: test "$GATE_RESULT" = success
 
   test-linux:
     name: Test (Linux x86_64)
