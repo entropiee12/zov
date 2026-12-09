@@ -19,8 +19,64 @@ permissions:
   contents: read
 
 jobs:
-  quality:
+  changed-paths:
+    name: Classify changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+      changed_paths: ${{ steps.classify.outputs.changed_paths }}
+    steps:
+      - name: Check out repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Test changed-path classifier and gate
+        run: python3 tools/test_ci_changed_paths.py
+
+      - name: Classify changed paths
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            base="$PR_BASE"
+            head="$PR_HEAD"
+          elif [ "$EVENT_NAME" = push ]; then
+            base="$PUSH_BEFORE"
+            head="$PUSH_HEAD"
+          else
+            base=""
+            head=""
+          fi
+          python3 tools/ci_changed_paths.py \
+            --event "$EVENT_NAME" --base "$base" --head "$head"
+
+  docs-validation:
+    name: Validate docs-only changes
+    needs: [changed-paths]
+    if: needs.changed-paths.result == 'success' && needs.changed-paths.outputs.docs_only == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate changed documentation files
+        env:
+          CHANGED_PATHS: ${{ needs.changed-paths.outputs.changed_paths }}
+        run: python3 tools/check_ci_docs.py --paths-json "$CHANGED_PATHS"
+
+  quality-matrix:
     name: Code quality
+    needs: [changed-paths, docs-validation]
+    if: >-
+      always() &&
+      (needs.changed-paths.result != 'success' ||
+       needs.changed-paths.outputs.docs_only != 'true' ||
+       needs.docs-validation.result != 'success')
     runs-on: ubuntu-latest
     outputs:
       patch: ${{ steps.patch.outputs.changed }}
@@ -206,8 +262,9 @@ jobs:
 
   comment-quality:
     name: Report quality results on PR
-    needs: quality
+    needs: [quality-matrix]
     if: ${{ !cancelled() &&
+      needs.quality-matrix.result == 'success' &&
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
        (github.event_name == 'workflow_dispatch' && inputs.pull_request_number > 0)) }}
     runs-on: ubuntu-latest
@@ -252,14 +309,14 @@ jobs:
 
   commit-formatting:
     name: Commit formatting edits
-    needs: [quality, comment-quality]
+    needs: [quality-matrix, comment-quality]
     if: >-
       !cancelled() &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.head_ref != github.event.repository.default_branch &&
       github.head_ref != 'master' && github.head_ref != 'main' && github.head_ref != 'stable' &&
-      needs.quality.outputs.patch == 'true'
+      needs.quality-matrix.outputs.patch == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -296,8 +353,14 @@ jobs:
           git push origin "HEAD:refs/heads/$HEAD_REF"
           gh workflow run ci.yml --ref "$HEAD_REF" -f "pull_request_number=$PR_NUMBER"
 
-  test-linux:
-    name: Test (Linux x86_64)
+  test-linux-matrix:
+    name: Run Linux x86_64 matrix
+    needs: [changed-paths, docs-validation]
+    if: >-
+      always() &&
+      (needs.changed-paths.result != 'success' ||
+       needs.changed-paths.outputs.docs_only != 'true' ||
+       needs.docs-validation.result != 'success')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -347,6 +410,12 @@ jobs:
 
   test-posix-make:
     name: Build (BSD make, system C compiler)
+    needs: [changed-paths, docs-validation]
+    if: >-
+      always() &&
+      (needs.changed-paths.result != 'success' ||
+       needs.changed-paths.outputs.docs_only != 'true' ||
+       needs.docs-validation.result != 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -361,8 +430,14 @@ jobs:
           bmake USE_LIBTCC=0 dist
           sh tools/check-release-install.sh linux-x86_64 dist "$RUNNER_TEMP/zov-bmake-install" system-cc
 
-  test-macos:
-    name: Test (macOS)
+  test-macos-matrix:
+    name: Run macOS matrix
+    needs: [changed-paths, docs-validation]
+    if: >-
+      always() &&
+      (needs.changed-paths.result != 'success' ||
+       needs.changed-paths.outputs.docs_only != 'true' ||
+       needs.docs-validation.result != 'success')
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -393,6 +468,12 @@ jobs:
 
   test-linux-arm64:
     name: Test (Linux aarch64)
+    needs: [changed-paths, docs-validation]
+    if: >-
+      always() &&
+      (needs.changed-paths.result != 'success' ||
+       needs.changed-paths.outputs.docs_only != 'true' ||
+       needs.docs-validation.result != 'success')
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout repository
@@ -439,6 +520,12 @@ jobs:
 
   test-macos-x86_64:
     name: Test (macOS x86_64)
+    needs: [changed-paths, docs-validation]
+    if: >-
+      always() &&
+      (needs.changed-paths.result != 'success' ||
+       needs.changed-paths.outputs.docs_only != 'true' ||
+       needs.docs-validation.result != 'success')
     runs-on: macos-15-intel
     steps:
       - name: Checkout repository
@@ -466,6 +553,12 @@ jobs:
 
   test-windows:
     name: Test (Windows x86_64)
+    needs: [changed-paths, docs-validation]
+    if: >-
+      always() &&
+      (needs.changed-paths.result != 'success' ||
+       needs.changed-paths.outputs.docs_only != 'true' ||
+       needs.docs-validation.result != 'success')
     runs-on: windows-latest
     env:
       CC: x86_64-w64-mingw32-gcc
@@ -540,10 +633,15 @@ jobs:
     # runner's aarch64 guest proved unstable (SSH dropped during both rsync
     # and sshfs workspace sync).
     runs-on: macos-15-intel
+    needs: [changed-paths, docs-validation]
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'schedule' ||
-      (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+      always() &&
+      (needs.changed-paths.result != 'success' ||
+       needs.changed-paths.outputs.docs_only != 'true' ||
+       needs.docs-validation.result != 'success') &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event_name == 'schedule' ||
+       (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -585,11 +683,80 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  ci-gate:
+    name: CI path and result gate
+    needs:
+      - changed-paths
+      - docs-validation
+      - quality-matrix
+      - test-linux-matrix
+      - test-macos-matrix
+      - test-posix-make
+      - test-linux-arm64
+      - test-macos-x86_64
+      - test-windows
+      - test-freebsd
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Verify every skip and result
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DOCS_ONLY: ${{ needs.changed-paths.outputs.docs_only }}
+          CLASSIFIER_RESULT: ${{ needs.changed-paths.result }}
+          DOCS_RESULT: ${{ needs.docs-validation.result }}
+          QUALITY_RESULT: ${{ needs.quality-matrix.result }}
+          LINUX_RESULT: ${{ needs.test-linux-matrix.result }}
+          MACOS_RESULT: ${{ needs.test-macos-matrix.result }}
+          POSIX_MAKE_RESULT: ${{ needs.test-posix-make.result }}
+          LINUX_ARM64_RESULT: ${{ needs.test-linux-arm64.result }}
+          MACOS_X86_64_RESULT: ${{ needs.test-macos-x86_64.result }}
+          WINDOWS_RESULT: ${{ needs.test-windows.result }}
+          FREEBSD_RESULT: ${{ needs.test-freebsd.result }}
+        run: |
+          python3 tools/check_ci_gate.py \
+            --event "$EVENT_NAME" \
+            --docs-only "${DOCS_ONLY:-false}" \
+            --classifier "$CLASSIFIER_RESULT" \
+            --docs-validation "$DOCS_RESULT" \
+            --quality-matrix "$QUALITY_RESULT" \
+            --test-linux-matrix "$LINUX_RESULT" \
+            --test-macos-matrix "$MACOS_RESULT" \
+            --test-posix-make "$POSIX_MAKE_RESULT" \
+            --test-linux-arm64 "$LINUX_ARM64_RESULT" \
+            --test-macos-x86_64 "$MACOS_X86_64_RESULT" \
+            --test-windows "$WINDOWS_RESULT" \
+            --test-freebsd "$FREEBSD_RESULT"
+
+  test-linux:
+    name: Test (Linux x86_64)
+    needs: [ci-gate]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a successful CI gate
+        env:
+          GATE_RESULT: ${{ needs.ci-gate.result }}
+        run: test "$GATE_RESULT" = success
+
+  test-macos:
+    name: Test (macOS)
+    needs: [ci-gate]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a successful CI gate
+        env:
+          GATE_RESULT: ${{ needs.ci-gate.result }}
+        run: test "$GATE_RESULT" = success
+
   publish-ci-release:
     name: Publish CI Release
     permissions:
       contents: write
-    needs: [quality, test-linux, test-macos, test-linux-arm64, test-macos-x86_64, test-windows, test-freebsd]
+    needs: [quality-matrix, test-linux-matrix, test-macos-matrix, test-linux-arm64, test-macos-x86_64, test-windows, test-freebsd]
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     concurrency:
