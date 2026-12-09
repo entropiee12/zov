@@ -61,7 +61,6 @@ zov hello.zov -o hello
 - [Editor extensions](https://github.com/entropiee12/zov-extensions) — VS Code, Zed, and IntelliJ
 - [Releases](https://github.com/entropiee12/zov/releases)
 - [Issues](https://github.com/entropiee12/zov/issues)
-- [Zovi brand guide](https://zov-lang.pages.dev/about/brand/)
 
 - **Status** — Experimental. CI and review do not establish production readiness.
 - **Authorship** — [AI usage and authorship](https://zov-lang.pages.dev/about/ai-usage/)
@@ -80,3 +79,5 @@ See [CES.md](CES.md) for compiler engineering standards and
 ## Contributors
 
 <a href="https://github.com/entropiee12/zov/graphs/contributors"><img src="https://contrib.rocks/image?repo=entropiee12/zov" alt="Contributors" width="25" /></a>
+
+[Zovi brand guide](https://zov-lang.pages.dev/about/brand/)
