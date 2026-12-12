@@ -10,8 +10,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { BUILD_RUN_ARG_CAP = 512 };
-
 static char *join_run_args(int argc, const char *const *argv)
 {
     size_t length = 1;
@@ -45,11 +43,11 @@ int pkg_native_build_run(const char *command, const Pkg *pkg,
                          const char *const *package_dirs, int release,
                          int run_argc, const char *const *run_argv)
 {
-    char *args[BUILD_RUN_ARG_CAP];
+    char **args = NULL;
     char **package_args = NULL;
     char *joined_run_args = NULL;
     const char *compiler;
-    size_t used = 0;
+    size_t used = 0, arg_count, base_count;
     int result = 1;
     if (!command || (strcmp(command, "build") && strcmp(command, "run"))) {
         fprintf(stderr, "zov pkg: error: expected build or run command\n");
@@ -66,6 +64,24 @@ int pkg_native_build_run(const char *command, const Pkg *pkg,
     }
     compiler = getenv("ZOVC");
     if (!compiler || !*compiler)compiler = "zovc";
+    base_count = 2 + (pkg->edition[0] ? 2 : 0) + (release ? 1 : 0)
+                 + (!strcmp(command, "run") && run_argc > 0 ? 1 : 0) + 1;
+    if (lock->packages.len > (SIZE_MAX - base_count) / 2) {
+        fprintf(stderr, "zov pkg: error: too many dependencies for %s\n",
+                command);
+        return 1;
+    }
+    arg_count = base_count + lock->packages.len * 2;
+    if (arg_count > SIZE_MAX / sizeof(*args)) {
+        fprintf(stderr, "zov pkg: error: too many dependencies for %s\n",
+                command);
+        return 1;
+    }
+    args = malloc(arg_count * sizeof(*args));
+    if (!args) {
+        fprintf(stderr, "zov pkg: error: out of memory\n");
+        return 1;
+    }
     args[used++] = (char *)compiler;
     args[used++] = (char *)command;
     if (pkg->edition[0]) {
@@ -73,15 +89,17 @@ int pkg_native_build_run(const char *command, const Pkg *pkg,
         args[used++] = (char *)pkg->edition;
     }
     if (release)args[used++] = "--release";
-    if (lock->packages.len > (BUILD_RUN_ARG_CAP - used - 1) / 3) {
-        fprintf(stderr, "zov pkg: error: too many dependencies for %s\n",
-                command);
-        return 1;
-    }
     if (lock->packages.len) {
+        if (lock->packages.len > SIZE_MAX / sizeof(*package_args)) {
+            fprintf(stderr, "zov pkg: error: too many dependencies for %s\n",
+                    command);
+            free(args);
+            return 1;
+        }
         package_args = calloc(lock->packages.len, sizeof(*package_args));
         if (!package_args) {
             fprintf(stderr, "zov pkg: error: out of memory\n");
+            free(args);
             return 1;
         }
     }
@@ -97,7 +115,7 @@ int pkg_native_build_run(const char *command, const Pkg *pkg,
             goto done;
         }
         dir_len = strlen(package_dir);
-        if (name_len > SIZE_MAX - dir_len - 2) {
+        if (dir_len > SIZE_MAX - 2 || name_len > SIZE_MAX - dir_len - 2) {
             fprintf(stderr, "zov pkg: error: package path is too long\n");
             goto done;
         }
@@ -108,7 +126,7 @@ int pkg_native_build_run(const char *command, const Pkg *pkg,
         }
         (void)snprintf(package_args[i], name_len + dir_len + 2, "%s=%s",
                        entry->name, package_dir);
-        args[used++] = "--pkg";
+        args[used++] = (char *)"--pkg";
         args[used++] = package_args[i];
     }
     if (!strcmp(command, "run") && run_argc > 0) {
@@ -135,5 +153,6 @@ done:
     }
     free(package_args);
     free(joined_run_args);
+    free(args);
     return result;
 }

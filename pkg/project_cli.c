@@ -6,11 +6,10 @@
 #include "pkg.h"
 #include "../include/platform.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-enum { PROJECT_ARG_CAP = 512 };
 
 void pkg_native_project_print_tree(FILE *out, const Pkg *pkg,
                                   const PkgLock *lock,
@@ -35,10 +34,40 @@ void pkg_native_project_print_tree(FILE *out, const Pkg *pkg,
 int pkg_native_project_check(const Pkg *pkg, const PkgLock *lock,
                              const char *const *package_dirs, int release)
 {
-    char *args[PROJECT_ARG_CAP];
+    char **args = NULL;
+    char **package_args = NULL;
     size_t used = 0;
+    size_t arg_count;
     const char *compiler = getenv("ZOVC");
     if (!compiler || !*compiler)compiler = "zovc";
+    if (lock->packages.len > (SIZE_MAX - 6) / 2) {
+        fprintf(stderr, "zov pkg: error: too many dependencies for check\n");
+        return 1;
+    }
+    arg_count = 2 + (pkg->edition[0] ? 2 : 0) + (release ? 1 : 0)
+                + lock->packages.len * 2 + 1;
+    if (arg_count > SIZE_MAX / sizeof(*args)) {
+        fprintf(stderr, "zov pkg: error: too many dependencies for check\n");
+        return 1;
+    }
+    args = malloc(arg_count * sizeof(*args));
+    if (!args) {
+        fprintf(stderr, "zov pkg: error: out of memory\n");
+        return 1;
+    }
+    if (lock->packages.len) {
+        if (lock->packages.len > SIZE_MAX / sizeof(*package_args)) {
+            fprintf(stderr, "zov pkg: error: too many dependencies for check\n");
+            free(args);
+            return 1;
+        }
+        package_args = calloc(lock->packages.len, sizeof(*package_args));
+        if (!package_args) {
+            fprintf(stderr, "zov pkg: error: out of memory\n");
+            free(args);
+            return 1;
+        }
+    }
     args[used++] = (char *)compiler;
     args[used++] = "check";
     if (pkg->edition[0]) {
@@ -46,10 +75,6 @@ int pkg_native_project_check(const Pkg *pkg, const PkgLock *lock,
         args[used++] = (char *)pkg->edition;
     }
     if (release)args[used++] = "--release";
-    if (lock->packages.len * 3 + used + 1 > PROJECT_ARG_CAP) {
-        fprintf(stderr, "zov pkg: error: too many dependencies for check\n");
-        return 1;
-    }
     for (size_t i = 0; i < lock->packages.len; ++i) {
         const PkgLockEntry *entry = &lock->packages.items[i];
         const char *package_dir = package_dirs ? package_dirs[i] : NULL;
@@ -57,16 +82,22 @@ int pkg_native_project_check(const Pkg *pkg, const PkgLock *lock,
             fprintf(stderr,
                     "zov pkg: error: resolved package directory is unavailable for '%s'\n",
                     entry->name);
-            return 1;
+            goto done;
         }
-        static char package_args[PROJECT_ARG_CAP][1024];
-        int n = snprintf(package_args[i], sizeof(package_args[i]), "%s=%s",
-                         entry->name, package_dir);
-        if (n < 0 || (size_t)n >= sizeof(package_args[i])) {
+        size_t name_len = strlen(entry->name);
+        size_t dir_len = strlen(package_dir);
+        if (dir_len > SIZE_MAX - 2 || name_len > SIZE_MAX - dir_len - 2) {
             fprintf(stderr, "zov pkg: error: package path is too long\n");
-            return 1;
+            goto done;
         }
-        args[used++] = "--pkg";
+        package_args[i] = malloc(name_len + dir_len + 2);
+        if (!package_args[i]) {
+            fprintf(stderr, "zov pkg: error: out of memory\n");
+            goto done;
+        }
+        (void)snprintf(package_args[i], name_len + dir_len + 2, "%s=%s",
+                       entry->name, package_dir);
+        args[used++] = (char *)"--pkg";
         args[used++] = package_args[i];
     }
     args[used] = NULL;
@@ -75,5 +106,16 @@ int pkg_native_project_check(const Pkg *pkg, const PkgLock *lock,
         fprintf(stderr, "zov: cannot find zovc; install it and add its bin directory to PATH\n");
     else if (status < 0)
         fprintf(stderr, "zov: could not start zovc\n");
-    return status < 0 ? 1 : status;
+    if (status < 0)status = 1;
+    for (size_t i = 0; i < lock->packages.len; ++i)
+        free(package_args[i]);
+    free(package_args);
+    free(args);
+    return status;
+done:
+    for (size_t i = 0; i < lock->packages.len; ++i)
+        free(package_args[i]);
+    free(package_args);
+    free(args);
+    return 1;
 }
