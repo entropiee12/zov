@@ -15,13 +15,13 @@
       "include/codegen.h", "include/common.h", "include/diag.h",
       "include/frontend.h", "include/modules.h",
       "include/native_ir.h", "include/native_lower.h", "include/parser.h",
-      "include/sema.h", "include/token.h", "include/driver.h",
+      "include/sema.h", "include/token.h", "include/driver.h", "pkg/pkg.h",
       "include/zov_version.h",
       "runtime/zov_rt.h", "runtime/example/*.c"
     ], "boundary": "ISO C99 compiler logic, semantic queries and public portable interfaces"},
     {"tier": 2, "paths": [
       "src/cimport.c", "src/diag.c", "src/modules.c",
-      "pkg/manifest.c", "pkg/pkg.h",
+      "pkg/manifest.c",
       "src/driver.c", "src/main.c",
       "tools/*.sh", "tools/compiler.mk", "Makefile", "install.sh",
       "tests/*.sh"
