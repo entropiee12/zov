@@ -97,6 +97,17 @@ int pkg_native_project_cli(int argc, char **argv)
         pkg_free(&pkg);
         return 1;
     }
+    if (!strcmp(argv[1], "tree")) {
+        for (size_t i = 0; i < lock.packages.len; ++i) {
+            if (lock.packages.items[i].source_type == PKG_DEP_SOURCE_PATH) {
+                fprintf(stderr,
+                        "zov pkg: error: tree requires resolved package directories\n");
+                pkg_lock_free(&lock);
+                pkg_free(&pkg);
+                return 1;
+            }
+        }
+    }
     pkg_native_project_print_tree(stdout, &pkg, &lock, NULL);
     pkg_lock_free(&lock);
     pkg_free(&pkg);
