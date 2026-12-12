@@ -218,10 +218,16 @@ static int validate_entry(const PkgLockEntry *p, int canonical,
                   "canonical lock package requires id and parent_id");
         return 0;
     }
+    if (canonical && (p->legacy_checksum[0] || p->legacy_cached_path[0])) {
+        set_error(e, PKG_ERROR_VALUE, line,
+                  "canonical lock package cannot contain legacy-only fields");
+        return 0;
+    }
     if (p->source_type == PKG_DEP_SOURCE_PATH) {
-        if (canonical && (!p->path[0] || p->git[0] || p->url[0])) {
+        if (canonical && (!p->path[0] || p->git[0] || p->rev[0]
+                          || p->commit[0] || p->url[0] || p->sha256[0])) {
             set_error(e, PKG_ERROR_VALUE, line,
-                      "path source requires path and forbids git/url fields");
+                      "path source requires path and forbids unrelated source fields");
             return 0;
         }
         if (canonical && (p->path[0] == '/' || p->path[0] == '\\'
@@ -231,15 +237,18 @@ static int validate_entry(const PkgLockEntry *p, int canonical,
         }
     } else if (p->source_type == PKG_DEP_SOURCE_GIT) {
         if (!p->git[0] || (canonical && !valid_git_commit(p->commit))
-            || p->url[0] || p->path[0]) {
+            || p->url[0] || p->path[0] || (canonical && p->sha256[0])) {
             set_error(e, PKG_ERROR_VALUE, line,
-                      "git source requires git and immutable commit fields");
+                      "git source requires git and immutable commit fields; "
+                      "unrelated source fields are forbidden");
             return 0;
         }
     } else if (p->source_type == PKG_DEP_SOURCE_URL) {
-        if (!p->url[0] || !valid_sha(p->sha256) || p->git[0] || p->path[0]) {
+        if (!p->url[0] || !valid_sha(p->sha256) || p->git[0] || p->path[0]
+            || (canonical && (p->rev[0] || p->commit[0]))) {
             set_error(e, PKG_ERROR_VALUE, line,
-                      "url source requires url and a 64-digit sha256");
+                      "url source requires url and a 64-digit sha256; "
+                      "unrelated source fields are forbidden");
             return 0;
         }
     }

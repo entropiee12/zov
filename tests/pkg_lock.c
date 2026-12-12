@@ -154,5 +154,61 @@ int main(int argc, char **argv)
     assert(fclose(f) == 0);
     assert(pkg_lock_load(&loaded, argv[5], &error) != 0);
     assert(error.code == PKG_ERROR_DUPLICATE);
+
+    static const char *const invalid_source_fields[] = {
+        "lock_version = 1\n[[package]]\nid = \"x\"\nparent_id = \"root\"\n"
+        "name = \"x\"\nsource = \"path\"\npath = \"../x\"\n"
+        "commit = \"0123456789abcdef0123456789abcdef01234567\"\n",
+        "lock_version = 1\n[[package]]\nid = \"x\"\nparent_id = \"root\"\n"
+        "name = \"x\"\nsource = \"git\"\ngit = \"https://example.invalid/x.git\"\n"
+        "commit = \"0123456789abcdef0123456789abcdef01234567\"\n"
+        "sha256 = \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"\n",
+        "lock_version = 1\n[[package]]\nid = \"x\"\nparent_id = \"root\"\n"
+        "name = \"x\"\nsource = \"url\"\nurl = \"https://example.invalid/x.tgz\"\n"
+        "sha256 = \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"\n"
+        "rev = \"v1\"\n",
+        "lock_version = 1\n[[package]]\nid = \"x\"\nparent_id = \"root\"\n"
+        "name = \"x\"\nsource = \"path\"\npath = \"../x\"\n"
+        "checksum = \"deadbeef\"\n",
+    };
+    for (size_t i = 0; i < sizeof(invalid_source_fields)
+                            / sizeof(invalid_source_fields[0]); ++i) {
+        f = fopen(argv[5], "wb");
+        assert(f != NULL);
+        fputs(invalid_source_fields[i], f);
+        assert(fclose(f) == 0);
+        memset(&loaded, 0, sizeof(loaded));
+        assert(pkg_lock_load(&loaded, argv[5], &error) != 0);
+        assert(error.code == PKG_ERROR_VALUE);
+        assert(loaded.packages.len == 0);
+        pkg_lock_free(&loaded);
+    }
+
+    PkgLock invalid_writer = {0};
+    invalid_writer.schema_version = 1;
+    PkgLockEntry invalid_path;
+    memset(&invalid_path, 0, sizeof(invalid_path));
+    strcpy(invalid_path.id, "root/x");
+    strcpy(invalid_path.parent_id, "root");
+    strcpy(invalid_path.name, "x");
+    invalid_path.source_type = PKG_DEP_SOURCE_PATH;
+    strcpy(invalid_path.path, "../x");
+    strcpy(invalid_path.commit,
+           "0123456789abcdef0123456789abcdef01234567");
+    da_push(&invalid_writer.packages, invalid_path);
+    f = fopen(argv[5], "wb");
+    assert(f != NULL);
+    fputs("existing lock must survive validation failure\n", f);
+    assert(fclose(f) == 0);
+    assert(pkg_lock_write_atomic(&invalid_writer, argv[5], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    f = fopen(argv[5], "rb");
+    assert(f != NULL);
+    char sentinel[80];
+    assert(fgets(sentinel, sizeof(sentinel), f) != NULL);
+    assert(fclose(f) == 0);
+    assert(strcmp(sentinel,
+                  "existing lock must survive validation failure\n") == 0);
+    pkg_lock_free(&invalid_writer);
     return 0;
 }
