@@ -26,6 +26,9 @@
       "pkg/manifest.c", "pkg/lock.c", "pkg/resolver.c",
       "pkg/cli.c", "pkg/cli.h", "pkg/git.c", "pkg/git.h", "pkg/download.c", "pkg/download.h",
       "pkg/archive.c", "pkg/archive.h",
+      "pkg/admin.c", "pkg/admin.h", "pkg/init_add.c", "pkg/init_add.h",
+      "pkg/project_cli.c", "pkg/project_cli.h",
+      "pkg/build_run_cli.c", "pkg/build_run_cli.h",
       "src/driver.c", "src/main.c",
       "tools/*.sh", "tools/compiler.mk", "Makefile", "install.sh",
       "tests/*.sh"

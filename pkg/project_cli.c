@@ -77,39 +77,3 @@ int pkg_native_project_check(const Pkg *pkg, const PkgLock *lock,
         fprintf(stderr, "zov: could not start zovc\n");
     return status < 0 ? 1 : status;
 }
-
-int pkg_native_project_cli(int argc, char **argv)
-{
-    int is_tree;
-    Pkg pkg;
-    PkgLock lock = {0};
-    PkgError error;
-    if (argc < 2 || !argv || !argv[1])return -1;
-    is_tree = !strcmp(argv[1], "tree");
-    if (!is_tree)return -1;
-    if (pkg_load(&pkg, "zov.toml", &error) != 0) {
-        fprintf(stderr, "zov pkg: error: cannot read or parse zov.toml\n");
-        return 1;
-    }
-    if (pkg_lock_load(&lock, "zov.lock", &error) != 0) {
-        fprintf(stderr, "zov pkg: error: %s\n",
-                error.message[0] ? error.message : "cannot read zov.lock");
-        pkg_free(&pkg);
-        return 1;
-    }
-    if (!strcmp(argv[1], "tree")) {
-        for (size_t i = 0; i < lock.packages.len; ++i) {
-            if (lock.packages.items[i].source_type == PKG_DEP_SOURCE_PATH) {
-                fprintf(stderr,
-                        "zov pkg: error: tree requires resolved package directories\n");
-                pkg_lock_free(&lock);
-                pkg_free(&pkg);
-                return 1;
-            }
-        }
-    }
-    pkg_native_project_print_tree(stdout, &pkg, &lock, NULL);
-    pkg_lock_free(&lock);
-    pkg_free(&pkg);
-    return 0;
-}

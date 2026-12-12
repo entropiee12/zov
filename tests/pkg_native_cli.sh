@@ -3,6 +3,7 @@
 set -eu
 
 zov=$1
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(sh tools/mkdtemp.sh "${TMPDIR:-/tmp}" .zov-native-cli)
 trap 'rm -rf "$tmp"' 0
 trap 'exit 1' HUP INT TERM
@@ -213,4 +214,50 @@ if "$zov" pkg lock > invalid.log 2>&1; then
     exit 1
 fi
 cmp malformed.lock zov.lock
+
+# Exercise the native command dispatcher end-to-end on a local path workspace.
+"$zov" pkg --help > help.log
+grep -F 'initialize a new zov package' help.log
+"$zov" pkg version > version.log
+grep -F 'zov' version.log
+cp -R "$root/tests/pkg_workspace" "$tmp/native-workspace"
+native_app=$tmp/native-workspace/app
+if command -v cygpath >/dev/null 2>&1; then
+    native_app=$(cygpath -am "$native_app")
+fi
+cd "$native_app"
+export ZOV_HOME=./native-zov-home
+"$zov" pkg tree > tree.log
+grep -F 'mathdep (path:' tree.log
+"$zov" pkg check --offline
+"$zov" pkg build --offline --release
+test -f target/app || test -f target/app.exe
+"$zov" pkg run --offline > run.log
+grep -F 'triple(7)=21' run.log
+
+"$zov" pkg toolchain install test-version
+"$zov" pkg toolchain list > toolchains.log
+grep -F 'test-version' toolchains.log
+"$zov" pkg toolchain status > status.log
+grep -F 'active toolchain:' status.log
+
+mkdir -p "$tmp/install-package/src"
+printf '%s\n' '[package]' 'name = "hello"' 'version = "0.1.0"' \
+    'entry = "src/main.zov"' > "$tmp/install-package/zov.toml"
+printf '%s\n' 'export fn main() i32 = { return 0; };' \
+    > "$tmp/install-package/src/main.zov"
+"$zov" pkg install "$tmp/install-package" --prefix "$tmp/native-install"
+test -f "$tmp/native-install/bin/hello" \
+    || test -f "$tmp/native-install/bin/hello.exe"
+
+mkdir -p "$tmp/add-project"
+add_project=$tmp/add-project
+if command -v cygpath >/dev/null 2>&1; then
+    add_project=$(cygpath -am "$add_project")
+fi
+cd "$add_project"
+printf '%s\n' '[package]' 'name = "adder"' 'version = "0.1.0"' > zov.toml
+"$zov" pkg add mathdep --path ../native-workspace/mathdep
+grep -F 'mathdep' zov.lock
+
 printf '%s\n' 'native package CLI tests passed'

@@ -19,7 +19,8 @@ HEADERS = include/ast.h include/borrow.h include/cimport.h \
        include/native_lower.h include/native_macho.h \
        include/native_x86.h include/parser.h pkg/pkg.h \
        include/platform.h include/sema.h include/token.h \
-       include/zov_version.h pkg/archive.h pkg/gzip.h pkg/tar_internal.h
+       include/zov_version.h pkg/archive.h pkg/gzip.h pkg/tar_internal.h \
+       pkg/admin.h pkg/init_add.h pkg/project_cli.h pkg/build_run_cli.h
 STD = lib/std/arena.zov lib/std/env.zov lib/std/fs.zov lib/std/io.zov \
        lib/std/map.zov lib/std/math.zov lib/std/mem.zov lib/std/proc.zov \
        lib/std/str.zov lib/std/strsplit.zov lib/std/time.zov \
@@ -52,7 +53,7 @@ $(OBJ): $(HEADERS) $(TCC_DEP) build/compiler-profile
 src/main.o: src/main.c pkg/cli.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TCC_CFLAGS) $(NATIVE_PKG_DEFINE) -c -o $@ src/main.c
 
-pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o: $(HEADERS) pkg/cli.h pkg/git.h pkg/download.h pkg/integrity.h pkg/archive.h pkg/gzip.h pkg/tar_internal.h build/compiler-profile
+pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o: $(HEADERS) pkg/cli.h pkg/git.h pkg/download.h pkg/integrity.h pkg/archive.h pkg/gzip.h pkg/tar_internal.h pkg/admin.h pkg/init_add.h pkg/project_cli.h pkg/build_run_cli.h build/compiler-profile
 
 pkg/git.o: pkg/git.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_PKG_CFLAGS) -c -o $@ pkg/git.c
@@ -68,6 +69,18 @@ pkg/gzip.o: pkg/gzip.c pkg/gzip.h
 
 pkg/tar_parse.o: pkg/tar_parse.c pkg/tar_internal.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/tar_parse.c
+
+pkg/admin.o: pkg/admin.c pkg/admin.h $(HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/admin.c
+
+pkg/init_add.o: pkg/init_add.c pkg/init_add.h $(HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/init_add.c
+
+pkg/project_cli.o: pkg/project_cli.c pkg/project_cli.h $(HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/project_cli.c
+
+pkg/build_run_cli.o: pkg/build_run_cli.c pkg/build_run_cli.h $(HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/build_run_cli.c
 
 build/compiler-profile: FORCE
 	@mkdir -p build
@@ -111,6 +124,7 @@ test-analysis-api: build/analysis-api-test$(EXEEXT) FORCE
 test-pkg-native: FORCE
 	sh tests/pkg_native_adapters.sh
 	sh tests/pkg_archive.sh
+	CC="$(CC)" sh tests/pkg_native_commands.sh
 
 install: FORCE
 	sh tools/compiler-package.sh install "$(EXEEXT)" "$(BINDIR)" "$(STDLIBDIR)" \
@@ -121,6 +135,6 @@ dist: FORCE
 
 clean: FORCE
 	rm -rf zov zov.exe zovc zovc.exe zovc-bootstrap zovc-bootstrap.exe sklad \
-	    build $(OBJ) pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o src/main-bootstrap.o .zov-test-bin "$(DISTDIR)" .tcc-built
+	    build $(OBJ) pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o src/main-bootstrap.o .zov-test-bin "$(DISTDIR)" .tcc-built
 
 FORCE:

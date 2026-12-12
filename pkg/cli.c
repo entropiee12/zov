@@ -4,9 +4,13 @@
 #endif
 #include "cli.h"
 #include "archive.h"
+#include "admin.h"
+#include "build_run_cli.h"
 #include "download.h"
 #include "git.h"
 #include "integrity.h"
+#include "init_add.h"
+#include "project_cli.h"
 #include "platform.h"
 
 #include <errno.h>
@@ -420,29 +424,151 @@ int pkg_native_fetch_lock(int argc, char **argv)
     struct stat st;
     PkgLock lock = {0};
     FetchContext ctx = {0};
-    PkgError error;
-    int result = 1;
+    Pkg pkg = {0};
+    PkgError error = {0};
+    const char *command, *compiler, *home;
+    int result = 1, offline = 0, release = 0;
+    int is_fetch, is_lock, is_tree, is_check, is_build, is_run;
+    const char **run_args = NULL, **package_dirs = NULL;
+    int run_argc = 0;
 
-    if (argc < 2 || (strcmp(argv[1], "fetch") && strcmp(argv[1], "lock")))
+    if (argc < 2 || !argv || !argv[1])return -1;
+    command = argv[1];
+    is_fetch = !strcmp(command, "fetch");
+    is_lock = !strcmp(command, "lock");
+    is_tree = !strcmp(command, "tree");
+    is_check = !strcmp(command, "check");
+    is_build = !strcmp(command, "build");
+    is_run = !strcmp(command, "run");
+    if (!is_fetch && !is_lock && !is_tree && !is_check && !is_build
+        && !is_run) {
+        if (!strcmp(command, "init") || !strcmp(command, "add"))
+            return pkg_native_init_add(argc, argv);
+        if (!strcmp(command, "install"))
+            return pkg_admin_install(argc - 2, argv + 2, getenv("ZOVC"));
+        if (!strcmp(command, "toolchain")) {
+            static char home_buffer[PKG_CLI_PATH_CAP];
+            home = getenv("ZOV_HOME");
+            if (!home || !*home) {
+                const char *user_home = getenv("HOME");
+                if (!user_home || !*user_home)home = "/tmp/.zov";
+                else {
+                    int n = snprintf(home_buffer, sizeof(home_buffer),
+                                     "%s/.zov", user_home);
+                    if (n < 0 || (size_t)n >= sizeof(home_buffer)) {
+                        fprintf(stderr, "zov pkg: toolchain home path is too long\n");
+                        return 1;
+                    }
+                    home = home_buffer;
+                }
+            }
+            return pkg_admin_toolchain(argc - 2, argv + 2, home,
+                                       getenv("ZOVC"));
+        }
+        if (!strcmp(command, "version") || !strcmp(command, "--version")
+            || !strcmp(command, "-V")) {
+            char *version_argv[] = {(char *)"zovc", (char *)"--version", NULL};
+            compiler = getenv("ZOVC");
+            if (!compiler || !*compiler)compiler = "zovc";
+            int status = zov_run_argv(compiler, version_argv);
+            if (status != 0)fprintf(stderr, "zov: compiler version unavailable\n");
+            return status < 0 ? 1 : status;
+        }
+        if (!strcmp(command, "help") || !strcmp(command, "--help")
+            || !strcmp(command, "-h")) {
+            puts("usage: zov pkg <command> [options]");
+            puts("");
+            puts("commands:");
+            puts("  init [dir]       initialize a new zov package via zovc init");
+            puts("  install PATH     build and install an executable package");
+            puts("  fetch [--offline] resolve dependencies and update zov.lock");
+            puts("  lock [--offline] alias for fetch");
+            puts("  add <name> ...   add a dependency (--git, --url, --path)");
+            puts("  check            run type/borrow checking via zovc check");
+            puts("  build            build the project via zovc build");
+            puts("  run              build and run via zovc run");
+            puts("  tree             display resolved dependency graph");
+            puts("  toolchain        manage zovc toolchains (status, list, install)");
+            puts("  version          print version information");
+            puts("  help             display this help message");
+            return 0;
+        }
         return -1;
+    }
+
     for (int i = 2; i < argc; ++i) {
-        if (!strcmp(argv[i], "--offline"))ctx.offline = 1;
-        else {
-            fprintf(stderr, "usage: zov pkg %s [--offline]\n", argv[1]);
+        if (!strcmp(argv[i], "--offline"))offline = 1;
+        else if (!is_fetch && !is_lock && !strcmp(argv[i], "--release"))
+            release = 1;
+        else if (is_run) {
+            const char **grown = realloc(run_args,
+                                         (size_t)(run_argc + 1) * sizeof(*grown));
+            if (!grown) {
+                fprintf(stderr, "zov pkg: out of memory\n");
+                free(run_args);
+                return 1;
+            }
+            run_args = grown;
+            run_args[run_argc++] = argv[i];
+        } else if (is_fetch || is_lock) {
+            fprintf(stderr, "usage: zov pkg %s [--offline]\n", command);
             return 1;
         }
     }
-    if (stat("zov.toml", &st) != 0 && errno == ENOENT)return -1;
+    if (stat("zov.toml", &st) != 0 && errno == ENOENT) {
+        free(run_args);
+        return -1;
+    }
+    ctx.offline = offline;
 
+    if (is_fetch || is_lock) {
+        if (pkg_resolve("zov.toml", fetch_remote, &ctx, &lock, &error) != 0
+            || pkg_lock_write_atomic(&lock, "zov.lock", &error) != 0) {
+            fprintf(stderr, "zov pkg: error: %s\n", error.message);
+        } else {
+            printf("zov pkg: resolved %zu dependencies, updated zov.lock\n",
+                   lock.packages.len);
+            result = 0;
+        }
+        pkg_lock_free(&lock);
+        pkg_lock_free(&ctx.prior);
+        free(run_args);
+        return result;
+    }
+
+    if (pkg_load(&pkg, "zov.toml", &error) != 0) {
+        fprintf(stderr, "zov pkg: error: cannot read or parse zov.toml\n");
+        goto done;
+    }
     if (pkg_resolve("zov.toml", fetch_remote, &ctx, &lock, &error) != 0
         || pkg_lock_write_atomic(&lock, "zov.lock", &error) != 0) {
         fprintf(stderr, "zov pkg: error: %s\n", error.message);
-    } else {
-        printf("zov pkg: resolved %zu dependencies, updated zov.lock\n",
-               lock.packages.len);
-        result = 0;
+        goto done;
     }
+
+    if (lock.packages.len) {
+        package_dirs = calloc(lock.packages.len, sizeof(*package_dirs));
+        if (!package_dirs) {
+            fprintf(stderr, "zov pkg: out of memory\n");
+            goto done;
+        }
+        for (size_t i = 0; i < lock.packages.len; ++i)
+            package_dirs[i] = lock.packages.items[i].resolved_dir;
+    }
+    if (is_tree) {
+        pkg_native_project_print_tree(stdout, &pkg, &lock, package_dirs);
+        result = 0;
+    } else if (is_check) {
+        result = pkg_native_project_check(&pkg, &lock, package_dirs, release);
+    } else {
+        result = pkg_native_build_run(command, &pkg, &lock, package_dirs,
+                                      release, run_argc, run_args);
+    }
+done:
     pkg_lock_free(&lock);
     pkg_lock_free(&ctx.prior);
+    pkg_free(&pkg);
+    free(package_dirs);
+    free(run_args);
     return result;
 }
