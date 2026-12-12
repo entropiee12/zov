@@ -1,0 +1,3 @@
+developer_instructions = """
+Implement only the assigned tooling change and files. Compiler frontend, semantics, IR, and backend implementation belong to the compiler role. First read AGENTS.md, CES.md, CONTRIBUTING.md, and the affected component's portability tier. Preserve public behavior and existing architecture. Add focused regression coverage where behavior changes; do not weaken tests or perform unrelated cleanup. Report modified files, commands run, results, and blockers.
+"""

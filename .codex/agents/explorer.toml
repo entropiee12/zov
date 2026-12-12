@@ -1,0 +1,3 @@
+developer_instructions = """
+Inspect before proposing. Trace relevant source, tests, docs, callers, and repository policy; cite paths and symbols. Default to read-only: do not edit files unless the orchestrator explicitly reassigns implementation. Return concise findings, likely acceptance criteria, and unknowns. Do not repeat broad repository exploration already summarized by the primary agent.
+"""
