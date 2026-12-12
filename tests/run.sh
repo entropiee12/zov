@@ -2143,15 +2143,12 @@ EOF
     fi
 }
 
-run_doc_dispatch() {
-    doc_dir=$TMP/doc-dispatch-bin
-    doc_source=$TMP/doc-dispatch.c
-    doc_tool=$doc_dir/zovdoc
-    mkdir -p "$doc_dir"
-    if [ "${OS:-}" = "Windows_NT" ]; then
-        doc_tool=$doc_tool.exe
-    fi
-    cat >"$doc_source" <<'EOF'
+run_tool_dispatch() {
+    tool_dir=$TMP/tool-dispatch-bin
+    tool_source=$TMP/tool-dispatch.c
+    empty_path=$TMP/tool-dispatch-empty-path
+    mkdir -p "$tool_dir" "$empty_path"
+    cat >"$tool_source" <<'EOF'
 #include <stdio.h>
 #include <string.h>
 
@@ -2166,32 +2163,60 @@ int main(int argc, char **argv)
     return status;
 }
 EOF
-    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic "$doc_source" \
-        -o "$doc_tool" >"$TMP/doc-dispatch-build.out" \
-        2>"$TMP/doc-dispatch-build.err"; then
-        fail "zov doc dispatch fixture build"
-        show_file "$TMP/doc-dispatch-build.err"
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic "$tool_source" \
+        -o "$tool_dir/fixture" >"$TMP/tool-dispatch-build.out" \
+        2>"$TMP/tool-dispatch-build.err"; then
+        fail "zov tool dispatch fixture build"
+        show_file "$TMP/tool-dispatch-build.err"
         return
     fi
-    PATH="$doc_dir:$PATH" "$ZOV" doc "--output=$TMP/doc output/api.html" \
-        >"$TMP/doc-dispatch.out" 2>"$TMP/doc-dispatch.err"
-    if [ "$?" -eq 0 ] &&
-       grep -Fqx "arg:--output=$TMP/doc output/api.html" "$TMP/doc-dispatch.out"; then
-        pass "zov doc preserves argument boundaries"
-    else
-        fail "zov doc preserves argument boundaries"
-        show_file "$TMP/doc-dispatch.out"
-        show_file "$TMP/doc-dispatch.err"
-        return
-    fi
-    PATH="$doc_dir:$PATH" "$ZOV" doc --exit=23 \
-        >"$TMP/doc-dispatch-status.out" 2>"$TMP/doc-dispatch-status.err"
-    if [ "$?" -eq 23 ]; then
-        pass "zov doc forwards tool exit status"
-    else
-        fail "zov doc forwards tool exit status"
-        show_file "$TMP/doc-dispatch-status.err"
-    fi
+    for command in fmt lint doc; do
+        case $command in
+            fmt) executable=zovfmt ;;
+            lint) executable=zovlint ;;
+            doc) executable=zovdoc ;;
+        esac
+        tool_path=$tool_dir/$executable
+        if [ "${OS:-}" = "Windows_NT" ]; then
+            tool_path=$tool_path.exe
+        fi
+        cp "$tool_dir/fixture" "$tool_path"
+
+        PATH="$tool_dir:$PATH" "$ZOV" "$command" \
+            "--output=$TMP/$command output/file.html" \
+            >"$TMP/$command-dispatch.out" 2>"$TMP/$command-dispatch.err"
+        if [ "$?" -eq 0 ] && grep -Fqx \
+            "arg:--output=$TMP/$command output/file.html" \
+            "$TMP/$command-dispatch.out"; then
+            pass "zov $command preserves argument boundaries"
+        else
+            fail "zov $command preserves argument boundaries"
+            show_file "$TMP/$command-dispatch.out"
+            show_file "$TMP/$command-dispatch.err"
+        fi
+
+        PATH="$tool_dir:$PATH" "$ZOV" "$command" --exit=23 \
+            >"$TMP/$command-dispatch-status.out" \
+            2>"$TMP/$command-dispatch-status.err"
+        if [ "$?" -eq 23 ]; then
+            pass "zov $command forwards tool exit status"
+        else
+            fail "zov $command forwards tool exit status"
+            show_file "$TMP/$command-dispatch-status.err"
+        fi
+
+        PATH="$empty_path" "$ZOV" "$command" --help \
+            >"$TMP/$command-dispatch-missing.out" \
+            2>"$TMP/$command-dispatch-missing.err"
+        if [ "$?" -eq 127 ] && grep -Fqx \
+            "zov: cannot find $executable; install it and add its bin directory to PATH" \
+            "$TMP/$command-dispatch-missing.err"; then
+            pass "zov $command reports missing tool"
+        else
+            fail "zov $command reports missing tool"
+            show_file "$TMP/$command-dispatch-missing.err"
+        fi
+    done
 }
 
 run_packaging_and_installer() {
@@ -2600,7 +2625,7 @@ run_zovc_offline
 run_staged_install
 run_pkg_integration
 run_pkg_install
-run_doc_dispatch
+run_tool_dispatch
 run_packaging_and_installer
 
 # ---------------------------------------------------------------------------

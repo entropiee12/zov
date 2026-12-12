@@ -54,6 +54,20 @@ zov hello.zov -o hello
 ./hello
 ```
 
+## Companion tools
+
+The `zov fmt`, `zov lint`, and `zov doc` commands forward their arguments to
+the companion executables `zovfmt`, `zovlint`, and `zovdoc`. Install the
+corresponding tool using its repository's instructions, then add the install
+prefix's `bin` directory to `PATH`:
+
+- [`zovfmt`](https://github.com/entropiee12/zovfmt) formats Zov source.
+- [`zovlint`](https://github.com/entropiee12/zovlint) checks Zov source.
+- [`zovdoc`](https://github.com/entropiee12/zovdoc) generates API references.
+
+For example, after installing `zovdoc` under `~/.local`, use
+`PATH="$HOME/.local/bin:$PATH" zov doc --help`.
+
 ## Resources
 
 - [Documentation](https://zov-lang.pages.dev/) — installation, language guide, toolchain, packages, and production-readiness status

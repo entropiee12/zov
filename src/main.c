@@ -59,20 +59,37 @@ static int dispatch_pkg(int argc, char **argv)
     return (int)zov_pkg_main(argc, argv);
 }
 
-static int dispatch_doc(char **argv)
+static int dispatch_tool(char **argv, const char *tool_name)
 {
 #ifdef _WIN32
-    const char *tool = "zovdoc.exe";
+    char tool[64];
+    snprintf(tool, sizeof(tool), "%s.exe", tool_name);
 #else
-    const char *tool = "zovdoc";
+    const char *tool = tool_name;
 #endif
     argv[0] = (char *)tool;
     int status = zov_run_argv(tool, argv);
     if (status == 127)
-        fprintf(stderr, "zov: cannot find zovdoc; install it and add its bin directory to PATH\n");
+        fprintf(stderr, "zov: cannot find %s; install it and add its bin directory to PATH\n",
+                tool_name);
     else if (status < 0)
-        fprintf(stderr, "zov: could not start zovdoc\n");
+        fprintf(stderr, "zov: could not start %s\n", tool_name);
     return status < 0 ? 1 : status;
+}
+
+static int dispatch_doc(char **argv)
+{
+    return dispatch_tool(argv, "zovdoc");
+}
+
+static int dispatch_fmt(char **argv)
+{
+    return dispatch_tool(argv, "zovfmt");
+}
+
+static int dispatch_lint(char **argv)
+{
+    return dispatch_tool(argv, "zovlint");
 }
 #endif
 
@@ -493,6 +510,10 @@ int main(int argc, char **argv)
         return dispatch_pkg(argc - 1, argv + 1);
     if (argc >= 2 && strcmp(argv[1], "doc") == 0)
         return dispatch_doc(argv + 1);
+    if (argc >= 2 && strcmp(argv[1], "fmt") == 0)
+        return dispatch_fmt(argv + 1);
+    if (argc >= 2 && strcmp(argv[1], "lint") == 0)
+        return dispatch_lint(argv + 1);
 #endif
 
     const char *file = NULL;
