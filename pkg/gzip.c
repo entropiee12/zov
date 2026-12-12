@@ -190,7 +190,7 @@ static int dynamic_trees(BitReader *reader, Huffman *literal,
         16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
     };
     unsigned char code_lengths[19] = {0};
-    unsigned char lengths[288 + 32];
+    unsigned char lengths[288 + 32] = {0};
     Huffman code_tree;
     unsigned hlit = read_bits(reader, 5) + 257;
     unsigned hdist = read_bits(reader, 5) + 1;

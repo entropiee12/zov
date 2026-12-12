@@ -157,7 +157,7 @@ static int ensure_member_parents(const char *destination, const char *member,
         if (!ensure_directory(full)) {
             full[i] = saved;
             archive_errorf(error, PKG_ERROR_IO,
-                           "cannot create archive directory: %s", full);
+                           "cannot create archive directory: %.180s", full);
             return 0;
         }
         full[i] = saved;
@@ -175,7 +175,7 @@ static int create_directory_member(const char *destination,
         return 0;
     if (!ensure_directory(full)) {
         archive_errorf(error, PKG_ERROR_IO,
-                       "cannot create archive directory: %s", full);
+                       "cannot create archive directory: %.180s", full);
         return 0;
     }
     return 1;
@@ -210,7 +210,7 @@ static int extract_regular_file(FILE *tar, const char *destination,
     fd = open_new_file(path);
     if (fd < 0) {
         archive_errorf(error, PKG_ERROR_IO,
-                       "cannot create extracted file: %s", path);
+                       "cannot create extracted file: %.180s", path);
         return 0;
     }
     output = archive_fdopen(fd, "wb");
@@ -218,7 +218,7 @@ static int extract_regular_file(FILE *tar, const char *destination,
         archive_close(fd);
         archive_unlink(path);
         archive_errorf(error, PKG_ERROR_IO,
-                       "cannot open extracted file: %s", path);
+                       "cannot open extracted file: %.180s", path);
         return 0;
     }
     while (remaining) {
@@ -229,7 +229,7 @@ static int extract_regular_file(FILE *tar, const char *destination,
             fclose(output);
             archive_unlink(path);
             archive_errorf(error, PKG_ERROR_IO,
-                           "cannot write extracted file: %s", path);
+                           "cannot write extracted file: %.180s", path);
             return 0;
         }
         remaining -= count;
@@ -239,7 +239,7 @@ static int extract_regular_file(FILE *tar, const char *destination,
     if (flush_failed || close_failed) {
         archive_unlink(path);
         archive_errorf(error, PKG_ERROR_IO,
-                       "cannot finish extracted file: %s", path);
+                       "cannot finish extracted file: %.180s", path);
         return 0;
     }
     unsigned mode = (entry->mode & 0777u) | 0400u;
@@ -247,7 +247,7 @@ static int extract_regular_file(FILE *tar, const char *destination,
     if (archive_chmod(path, mode) != 0) {
         archive_unlink(path);
         archive_errorf(error, PKG_ERROR_IO,
-                       "cannot set extracted file permissions: %s", path);
+                       "cannot set extracted file permissions: %.180s", path);
         return 0;
     }
     return 1;
@@ -272,12 +272,13 @@ static int create_archive_link(const char *destination,
 #ifdef _WIN32
         archive_errorf(error, PKG_ERROR_IO,
                        symbolic
-                       ? "cannot create symbolic link (Windows privilege or filesystem support may be required): %s"
-                       : "cannot create archive hardlink: %s",
+                       ? "cannot create symbolic link (Windows privilege or filesystem support may be required): %.150s"
+                       : "cannot create archive hardlink: %.180s",
                        path);
 #else
         char message[256];
-        snprintf(message, sizeof(message), "cannot create archive link '%s': %s",
+        snprintf(message, sizeof(message),
+                 "cannot create archive link '%.160s': %.64s",
                  path, strerror(errno));
         archive_error(error, PKG_ERROR_IO, message);
 #endif
@@ -315,7 +316,7 @@ static int set_directory_modes(const char *destination, EntryList *entries,
         unsigned mode = (selected->mode & 0777u) | 0700u;
         if (archive_chmod(path, mode) != 0) {
             archive_errorf(error, PKG_ERROR_IO,
-                           "cannot set extracted directory permissions: %s",
+                           "cannot set extracted directory permissions: %.180s",
                            path);
             return 0;
         }
@@ -476,7 +477,7 @@ int pkg_archive_extract_tar_gz(const char *archive_path,
     input = fopen(archive_path, "rb");
     if (!input) {
         archive_errorf(error, PKG_ERROR_IO,
-                       "cannot open compressed archive: %s", archive_path);
+                       "cannot open compressed archive: %.180s", archive_path);
         goto done;
     }
     tar = tmpfile();

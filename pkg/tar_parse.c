@@ -428,7 +428,7 @@ int pkg_tar_parse(FILE *file, EntryList *entries, PkgError *error)
         if (!normalize_member_path(selected_path, path, sizeof(path),
                                    allow_root)) {
             archive_errorf(error, PKG_ERROR_VALUE,
-                           "unsafe or invalid archive path: %s",
+                           "unsafe or invalid archive path: %.180s",
                            selected_path);
             return 0;
         }
