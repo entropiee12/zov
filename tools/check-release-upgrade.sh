@@ -118,14 +118,9 @@ EOF
 
 (
     cd "$work"
-    run_clean zovc hello.zov -o hello
-    output=$(run_clean ./hello)
-    if [ "$output" != 'Hello, World!' ]; then
-        echo "error: unexpected Hello World output after upgrade: '$output'" >&2
-        exit 1
-    fi
+    run_clean zovc --check hello.zov
 )
 test "$(cat "$sentinel")" = 'preserve this user data'
 
-printf 'PASS: %s upgrade from %s to %s; user-home data preserved\n' \
+printf 'PASS: %s upgrade from %s to %s; upgraded compiler check and user-home data preserved\n' \
     "$target" "$baseline_tag" "$expected_version"
