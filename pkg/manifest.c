@@ -51,7 +51,7 @@ static char *dup_str(const char *s)
     return d;
 }
 
-static void trim(char **ps, char *end)
+static char *trim(char **ps, char *end)
 {
     char *s = *ps;
     while (s < end && (*s == ' ' || *s == '\t' || *s == '\r'))
@@ -60,6 +60,7 @@ static void trim(char **ps, char *end)
         end--;
     *end = '\0';
     *ps = s;
+    return end;
 }
 
 static int only_space(char *s, char *end)
@@ -153,7 +154,7 @@ static int raw_utf8_char(char *s, char *end, size_t *len,
 static int parse_quoted(char **pv, char *end, char *out, size_t outcap)
 {
     char *s = *pv;
-    trim(&s, end);
+    end = trim(&s, end);
     if (s == end || *s != '"')
         return 0;
     s++;
@@ -242,7 +243,7 @@ typedef DA(char *) StrPtrList;
 static int parse_str_array(char **pv, char *end, StrPtrList *out)
 {
     char *s = *pv;
-    trim(&s, end);
+    end = trim(&s, end);
     if (s == end || *s != '[')
         return 0;
     s++;
@@ -488,7 +489,7 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
         end = find_comment(line, end);
         char *s = line;
         line = nl ? nl + 1 : line + strlen(line);
-        trim(&s, end);
+        end = trim(&s, end);
         if (!*s)
             continue;
         if (*s == '[') {

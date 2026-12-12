@@ -25,7 +25,11 @@ int main(int argc, char **argv)
     assert(argc == 2);
     Pkg pkg;
     PkgError error;
-    assert(pkg_load(&pkg, argv[1], &error) == 0);
+    if (pkg_load(&pkg, argv[1], &error) != 0) {
+        fprintf(stderr, "CRLF manifest parse failed at line %lu: %s\n",
+                (unsigned long)error.line, error.message);
+        return 1;
+    }
     assert(error.code == PKG_ERROR_NONE);
     assert(strcmp(pkg.name, "crlf-fixture") == 0);
     assert(strcmp(pkg.version, "1.2.3") == 0);
