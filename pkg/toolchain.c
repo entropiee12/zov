@@ -405,8 +405,9 @@ static int install_toolchain_release(const char *requested,
         return 1;
     }
     memset(&error, 0, sizeof(error));
-    if (pkg_download_verified(archive_url, digest, cache_dir, archive_path,
-                              sizeof(archive_path), &error) != 0) {
+    if (pkg_download_verified_https(archive_url, digest, cache_dir,
+                                    archive_path, sizeof(archive_path),
+                                    &error) != 0) {
         fprintf(stderr, "zov pkg: cannot download verified toolchain archive: %s\n",
                 error.message);
         return 1;
