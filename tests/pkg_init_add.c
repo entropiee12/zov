@@ -41,7 +41,9 @@ static int write_text(const char *path, const char *text);
 
 static int read_text(const char *path, char *out, size_t cap)
 {
-    FILE *f = fopen(path, "rb");
+    /* Manifests are text: normalize Windows CRLF before comparing expected
+       LF content in this fixture. */
+    FILE *f = fopen(path, "r");
     if (!f)return 0;
     size_t n = fread(out, 1, cap - 1, f);
     int ok = !ferror(f);
@@ -213,8 +215,12 @@ int main(int argc, char **argv)
     if (test_chmod("zov.toml", 0644) != 0)return 26;
     if (pkg_native_init_add(5, existing_argv) != 0 || fetch_calls != 4)return 15;
     struct stat manifest_stat;
-    if (stat("zov.toml", &manifest_stat) != 0
-        || (manifest_stat.st_mode & 0777) != 0644)return 27;
+    if (stat("zov.toml", &manifest_stat) != 0)return 27;
+#ifdef _WIN32
+    if (!(manifest_stat.st_mode & _S_IWRITE))return 27;
+#else
+    if ((manifest_stat.st_mode & 0777) != 0644)return 27;
+#endif
     if (!read_text("zov.toml", data, sizeof(data)))return 16;
     char *newdep_pos = strstr(data, "newdep = { path = \"vendor/new\" }");
     char *comment_pos = strstr(data, "# keep this comment");
