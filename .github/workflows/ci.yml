@@ -698,7 +698,7 @@ jobs:
           release: false
           update: false
           cache: true
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-pkgconf mingw-w64-x86_64-libgit2 mingw-w64-x86_64-curl make tar gzip coreutils gawk grep sed findutils bash git
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-pkgconf mingw-w64-x86_64-libgit2 mingw-w64-x86_64-curl make tar gzip coreutils gawk grep sed findutils bash git python
 
       - name: Build unified Zov toolchain
         shell: msys2 {0}
