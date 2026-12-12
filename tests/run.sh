@@ -2078,6 +2078,54 @@ run_pkg_integration() {
     ZOV_HOME=$skhome
     export ZOV_HOME
 
+    # Path-only fetch and lock use the C resolver and canonical writer.
+    zov_path_app=$TMP/zov_path_app
+    rm -rf "$zov_path_app"
+    cp -R "$ROOT/tests/fixtures/pkg_resolver/nested/root" "$zov_path_app"
+    run_limited "$TMP/sk_path_fetch.out" "$TMP/sk_path_fetch.err" \
+        sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_path_app" "$ZOV"
+    if [ "$?" -eq 0 ] && [ -f "$zov_path_app/zov.lock" ] \
+       && grep -Fq 'lock_version = 1' "$zov_path_app/zov.lock" \
+       && grep -Fq 'id = "root/alpha/common/leaf"' "$zov_path_app/zov.lock" \
+       && grep -Fq 'parent_id = "root/alpha/common"' "$zov_path_app/zov.lock"; then
+        pass "zov pkg fetch writes canonical transitive path lock"
+    else
+        fail "zov pkg fetch canonical path lock"
+        show_file "$TMP/sk_path_fetch.err"
+        return
+    fi
+    cp "$zov_path_app/zov.lock" "$TMP/zov-path-lock.expected"
+    run_limited "$TMP/sk_path_lock.out" "$TMP/sk_path_lock.err" \
+        sh -c 'cd "$1" && exec "$2" pkg lock' sh "$zov_path_app" "$ZOV"
+    if [ "$?" -eq 0 ] \
+       && cmp -s "$zov_path_app/zov.lock" "$TMP/zov-path-lock.expected"; then
+        pass "zov pkg lock writes stable canonical path lock"
+    else
+        fail "zov pkg lock canonical path lock"
+        show_file "$TMP/sk_path_lock.err"
+    fi
+
+    zov_path_bad=$TMP/zov_path_bad
+    rm -rf "$zov_path_bad"
+    mkdir -p "$zov_path_bad"
+    cat >"$zov_path_bad/zov.toml" <<'EOF'
+[package]
+name = "broken_root"
+
+[dependencies]
+missing = { path = "../does-not-exist" }
+EOF
+    printf '%s\n' 'sentinel lock contents' >"$zov_path_bad/zov.lock"
+    run_limited "$TMP/sk_path_bad.out" "$TMP/sk_path_bad.err" \
+        sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_path_bad" "$ZOV"
+    if [ "$?" -ne 0 ] \
+       && grep -Fq 'sentinel lock contents' "$zov_path_bad/zov.lock"; then
+        pass "zov pkg fetch failure preserves existing lock"
+    else
+        fail "zov pkg fetch failure overwrote existing lock"
+        show_file "$TMP/sk_path_bad.err"
+    fi
+
     # 1. Local Git repository fixture
     git_repo=$TMP/git_fixture
     rm -rf "$git_repo"

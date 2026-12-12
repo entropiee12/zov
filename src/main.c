@@ -43,6 +43,41 @@
 /* The package manager is compiled from tools/pkg/main.zov into this binary. */
 int32_t zov_pkg_main(int argc, char **argv);
 
+/* Use the C resolver and canonical atomic writer for path-only fetch/lock
+ * commands. Remote sources still fall back to the embedded manager until its
+ * fetch adapter is migrated. */
+static int dispatch_pkg_local_lock(int argc, char **argv)
+{
+    PkgLock lock = {0};
+    PkgError error;
+    const char *command;
+
+    if (argc < 2)
+        return -1;
+    command = argv[1];
+    if (strcmp(command, "fetch") != 0 && strcmp(command, "lock") != 0)
+        return -1;
+    if (access("zov.toml", F_OK) != 0)
+        return -1;
+
+    if (pkg_resolve("zov.toml", NULL, NULL, &lock, &error) != 0) {
+        pkg_lock_free(&lock);
+        if (strstr(error.message, "requires a package fetch adapter") != NULL)
+            return -1;
+        fprintf(stderr, "zov pkg: error: %s\n", error.message);
+        return 1;
+    }
+    if (pkg_lock_write_atomic(&lock, "zov.lock", &error) != 0) {
+        pkg_lock_free(&lock);
+        fprintf(stderr, "zov pkg: error: %s\n", error.message);
+        return 1;
+    }
+    printf("zov pkg: resolved %zu dependencies, updated zov.lock\n",
+           lock.packages.len);
+    pkg_lock_free(&lock);
+    return 0;
+}
+
 static int dispatch_pkg(int argc, char **argv)
 {
     /* The embedded manager launches the compiler for local build work. */
@@ -56,6 +91,9 @@ static int dispatch_pkg(int argc, char **argv)
         if (zov_realpath(exe, resolved))exe = resolved;
         zov_setenv("ZOVC", exe);
     }
+    int local_lock_rc = dispatch_pkg_local_lock(argc, argv);
+    if (local_lock_rc >= 0)
+        return local_lock_rc;
     return (int)zov_pkg_main(argc, argv);
 }
 
