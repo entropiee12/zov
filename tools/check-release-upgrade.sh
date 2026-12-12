@@ -30,7 +30,7 @@ case "$work" in
         exit 1
         ;;
 esac
-if [ "$work" = "/" ] || [ -e "$work" ]; then
+if [ "$work" = "/" ] || [ -e "$work" ] || [ -L "$work" ]; then
     echo "error: work directory must be a new, non-root path: '$work'" >&2
     exit 1
 fi
