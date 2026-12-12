@@ -75,6 +75,8 @@ typedef struct PkgError {
 } PkgError;
 
 typedef int (*PkgResolveFetchFn)(const PkgDep *dependency,
+                                 const char *parent_id,
+                                 const char *dependency_id,
                                  const char *declaring_dir,
                                  char *package_dir, size_t package_dir_cap,
                                  char *commit, size_t commit_cap,
@@ -94,10 +96,11 @@ int pkg_lock_write_atomic(const PkgLock *lock, const char *path,
 void pkg_lock_free(PkgLock *lock);
 
 /* Resolve a manifest into lock version 1 records. Local path dependencies are
- * read directly. For Git and URL dependencies, fetch must materialize the
- * package and return its directory; Git callbacks must return the exact
- * checked-out commit and URL callbacks must verify the declared SHA-256.
- * Initialize lock to zero before calling; free it before reusing it. */
+ * read directly. For Git and URL dependencies, fetch receives stable parent
+ * and dependency IDs, must materialize the package and return its directory;
+ * Git callbacks must return the exact checked-out commit and URL callbacks
+ * must verify the declared SHA-256. Initialize lock to zero before calling;
+ * free it before reusing it. */
 int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
                 void *context, PkgLock *lock, PkgError *error);
 

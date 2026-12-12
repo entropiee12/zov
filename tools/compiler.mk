@@ -86,6 +86,11 @@ build/analysis-api-test$(EXEEXT): tests/analysis_api.c src/analysis.c src/ast.c 
 test-analysis-api: build/analysis-api-test$(EXEEXT) FORCE
 	./build/analysis-api-test$(EXEEXT)
 
+# The native package adapters are intentionally tested as host modules rather
+# than linked into the bootstrap compiler or release binary in this slice.
+test-pkg-native: FORCE
+	sh tests/pkg_native_adapters.sh
+
 install: FORCE
 	sh tools/compiler-package.sh install "$(EXEEXT)" "$(BINDIR)" "$(STDLIBDIR)" \
 	    "$(RUNTIMEDIR)" "$(TCCRUNTIMEDIR)" "$(TCC_DEP)"

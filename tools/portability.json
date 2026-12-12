@@ -11,6 +11,7 @@
       "src/frontend.c",
       "src/lexer.c", "src/native_ir.c", "src/native_lower.c", "src/native_opt.c",
       "src/parser.c", "src/sema.c", "src/syntax_cli.c",
+      "pkg/integrity.c", "pkg/integrity.h",
       "include/analysis.h", "include/ast.h", "include/borrow.h", "include/cimport.h",
       "include/codegen.h", "include/common.h", "include/diag.h",
       "include/frontend.h", "include/modules.h",
@@ -22,6 +23,7 @@
     {"tier": 2, "paths": [
       "src/cimport.c", "src/diag.c", "src/modules.c",
       "pkg/manifest.c", "pkg/lock.c", "pkg/resolver.c",
+      "pkg/git.c", "pkg/git.h", "pkg/download.c", "pkg/download.h",
       "src/driver.c", "src/main.c",
       "tools/*.sh", "tools/compiler.mk", "Makefile", "install.sh",
       "tests/*.sh"

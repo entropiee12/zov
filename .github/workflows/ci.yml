@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   changed-paths:
@@ -94,6 +95,27 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      - name: Resolve pull request metadata for manual CI
+        if: github.event_name == 'workflow_dispatch' && inputs.pull_request_number > 0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pull_request_number }}
+        run: |
+          pr_data=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          pr_base=$(printf '%s' "$pr_data" | jq -r '.base.sha')
+          pr_head=$(printf '%s' "$pr_data" | jq -r '.head.sha')
+          pr_state=$(printf '%s' "$pr_data" | jq -r '.state')
+          pr_repository=$(printf '%s' "$pr_data" | jq -r '.head.repo.full_name')
+          test "$pr_state" = open
+          test "$pr_repository" = "$GITHUB_REPOSITORY"
+          test "$(git rev-parse HEAD)" = "$pr_head"
+          pr_body=$(printf '%s' "$pr_data" | jq -r '.body // ""' | base64 -w0)
+          git fetch --no-tags origin "$pr_base"
+          {
+            printf 'ZOV_DISPATCH_PR_BASE=%s\n' "$pr_base"
+            printf 'ZOV_DISPATCH_CES_METADATA_B64=%s\n' "$pr_body"
+          } >> "$GITHUB_ENV"
+
       - name: Install build and analysis tools
         run: |
           sudo apt-get update
@@ -168,8 +190,13 @@ jobs:
           CES_METADATA: ${{ github.event.pull_request.body }}
         run: |
           status=0
-          python3 tools/ces_check.py --base "${PR_BASE:-origin/$DEFAULT_BRANCH}" \
-            --metadata "$CES_METADATA" > "$RUNNER_TEMP/ces.log" 2>&1 || status=$?
+          pr_base=${PR_BASE:-${ZOV_DISPATCH_PR_BASE:-origin/$DEFAULT_BRANCH}}
+          ces_metadata=${CES_METADATA:-${ZOV_DISPATCH_CES_METADATA:-}}
+          if [ -n "${ZOV_DISPATCH_CES_METADATA_B64:-}" ]; then
+            ces_metadata=$(printf '%s' "$ZOV_DISPATCH_CES_METADATA_B64" | base64 --decode)
+          fi
+          python3 tools/ces_check.py --base "$pr_base" \
+            --metadata "$ces_metadata" > "$RUNNER_TEMP/ces.log" 2>&1 || status=$?
           cat "$RUNNER_TEMP/ces.log"
           echo "status=$status" >> "$GITHUB_OUTPUT"
           test "$status" -le 1
@@ -373,13 +400,16 @@ jobs:
       - name: Install build tools and compilers
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang
+          sudo apt-get install -y build-essential clang pkg-config libgit2-dev libcurl4-openssl-dev
 
       - name: Build unified Zov toolchain
         run: make
 
       - name: Run standard test suite
         run: bash tests/run.sh
+
+      - name: Test native package adapters
+        run: make test-pkg-native
 
       - name: Run sanitizer sweep (ASan / UBSan)
         run: ZOV_SANITIZE=1 bash tests/run.sh
@@ -447,11 +477,20 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install native package adapter libraries
+        run: brew install pkgconf libgit2 curl
+
+      - name: Configure Homebrew curl metadata
+        run: echo "PKG_CONFIG_PATH=$(brew --prefix curl)/lib/pkgconfig" >> "$GITHUB_ENV"
+
       - name: Build unified Zov toolchain
         run: make
 
       - name: Run test suite
         run: bash tests/run.sh
+
+      - name: Test native package adapters
+        run: make test-pkg-native
 
       - name: Test packaging and installer
         run: |
@@ -486,13 +525,16 @@ jobs:
       - name: Install build tools and compilers
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang
+          sudo apt-get install -y build-essential clang pkg-config libgit2-dev libcurl4-openssl-dev
 
       - name: Build unified Zov toolchain
         run: make
 
       - name: Run standard test suite
         run: bash tests/run.sh
+
+      - name: Test native package adapters
+        run: make test-pkg-native
 
       - name: Run sanitizer sweep (ASan / UBSan)
         run: ZOV_SANITIZE=1 bash tests/run.sh
@@ -535,8 +577,17 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install native package adapter libraries
+        run: brew install pkgconf libgit2 curl
+
+      - name: Configure Homebrew curl metadata
+        run: echo "PKG_CONFIG_PATH=$(brew --prefix curl)/lib/pkgconfig" >> "$GITHUB_ENV"
+
       - name: Build unified Zov toolchain
         run: make
+
+      - name: Test native package adapters
+        run: make test-pkg-native
 
       - name: Run test suite
         run: bash tests/run.sh
@@ -646,11 +697,15 @@ jobs:
           release: false
           update: false
           cache: true
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils make tar gzip coreutils gawk grep sed findutils bash
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-pkgconf mingw-w64-x86_64-libgit2 mingw-w64-x86_64-curl make tar gzip coreutils gawk grep sed findutils bash git
 
       - name: Build unified Zov toolchain
         shell: msys2 {0}
         run: make -j2
+
+      - name: Test native package adapters
+        shell: msys2 {0}
+        run: make test-pkg-native
 
       - name: Run standard test suite
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -733,10 +788,11 @@ jobs:
           sync: scp
           prepare: |
             pkg update -r FreeBSD-ports
-            pkg install -U -r FreeBSD-ports -y bash git gmake curl
+            pkg install -U -r FreeBSD-ports -y bash git gmake curl libgit2 pkgconf
           run: |
             set -e
             make CC=cc TCC_MAKE=gmake
+            make CC=cc TCC_MAKE=gmake test-pkg-native
             make test TCC_MAKE=gmake
             make dist TARGET=freebsd-x86_64 TCC_MAKE=gmake
             sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-check tinycc

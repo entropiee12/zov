@@ -1,6 +1,18 @@
 # Zov package commands
 
-`zov pkg` manages dependencies, cache, lockfiles, and toolchains. These commands are part of the same `zov` binary as the compiler. Use either `zov pkg` or `zovc pkg`. The package code is written in Zov and embedded at build time.
+`zov pkg` manages dependencies, cache, lockfiles, and toolchains. These commands are part of the same `zov` binary as the compiler. Use either `zov pkg` or `zovc pkg`. The package manager is being migrated from its embedded Zov implementation to the root-level C99 `pkg/` component.
+
+## Native package adapter development dependencies
+
+The C package adapters use libgit2 for Git operations and libcurl for HTTP(S) downloads. Build the adapter test target with `pkg-config` (or `pkgconf`) and development headers for both libraries:
+
+```sh
+make test-pkg-native
+```
+
+The downloader verifies TLS certificates and hostnames, limits redirects to HTTP and HTTPS, and verifies SHA-256 before publishing an archive in the cache. `file://` is enabled only in the local test fixture build. The Git adapter resolves revisions to full commit IDs and permits offline checkout only for an already cached pinned commit. The adapters are exercised by the dedicated test target; they are not yet linked into the release executable, so release archives do not currently require these shared libraries.
+
+The adapter baseline is libgit2 1.0+ and libcurl 7.19.4+. CI installs the host packages through each platform's package manager and checks that both libraries report HTTPS/TLS support. The adapters use each platform package's default TLS backend and certificate trust configuration; the local fixture tests do not exercise live TLS handshakes or platform CA stores. The lower version bounds are declared API baselines; CI currently tests newer packages, so oldest-version compatibility still needs a dedicated run. libgit2 is GPL-2.0 with a linking exception. libcurl uses its curl license (an MIT/X11-style license). Their transitive TLS and compression dependencies retain their own licenses and notices; release bundling and notices must be reviewed if these libraries become runtime dependencies.
 
 Compiler commands such as `zov check` and `zov build` work with local dependencies offline. For remote dependencies, use `zov pkg fetch` before compiling locally, or `zov pkg build` to resolve and build. The package manager passes cached dependencies to the offline compiler. Package commands can use the network; `zov pkg build --offline` requires cached dependencies.
 
