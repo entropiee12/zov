@@ -411,6 +411,9 @@ jobs:
       - name: Test native package adapters
         run: make test-pkg-native
 
+      - name: Run full suite with native package commands
+        run: make -j4 USE_LIBTCC=0 USE_NATIVE_PKG=1 test
+
       - name: Run sanitizer sweep (ASan / UBSan)
         run: ZOV_SANITIZE=1 bash tests/run.sh
 
