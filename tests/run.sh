@@ -2211,11 +2211,117 @@ run_packaging_and_installer() {
         return
     fi
 
+    case "$(uname -s)" in
+        Linux) release_os=linux ;;
+        Darwin) release_os=macos ;;
+        FreeBSD) release_os=freebsd ;;
+        *) release_os=unsupported ;;
+    esac
+    case "$(uname -m)" in
+        x86_64|amd64) release_arch=x86_64 ;;
+        aarch64|arm64) release_arch=aarch64 ;;
+        *) release_arch=unsupported ;;
+    esac
+    release_archive="zov-${release_os}-${release_arch}.tar.gz"
+    if [ "$release_os" = unsupported ] || [ "$release_arch" = unsupported ] \
+       || [ ! -f "dist/$release_archive" ]; then
+        fail "install.sh checksum fixture"
+        echo "error: make dist did not produce the host archive: $release_archive" >&2
+        return
+    fi
+    checksum_dist=$TMP/install-checksum-dist
+    mkdir -p "$checksum_dist"
+    cp "dist/$release_archive" "$checksum_dist/$release_archive"
+    if [ ! -f dist/SHA256SUMS ]; then
+        fail "install.sh checksum fixture"
+        echo "error: make dist did not produce SHA256SUMS" >&2
+        return
+    fi
+    cp dist/SHA256SUMS "$checksum_dist/SHA256SUMS"
+    checksum_hash=$(awk -v name="$release_archive" \
+        '$2 == name || $2 == "*" name { count++; value=tolower($1) }
+         END { if (count != 1 || length(value) != 64 || value !~ /^[0-9a-f]+$/) exit 1; print value }' \
+        "$checksum_dist/SHA256SUMS") || {
+        fail "install.sh checksum fixture"
+        echo "error: SHA256SUMS must contain exactly one valid entry for $release_archive" >&2
+        return
+    }
+    if command -v sha256sum >/dev/null 2>&1; then
+        release_digest=$(sha256sum "$checksum_dist/$release_archive" | awk '{ print tolower($1) }')
+    elif command -v shasum >/dev/null 2>&1; then
+        release_digest=$(shasum -a 256 "$checksum_dist/$release_archive" | awk '{ print tolower($1) }')
+    elif command -v sha256 >/dev/null 2>&1; then
+        release_digest=$(sha256 -q "$checksum_dist/$release_archive" | tr 'A-F' 'a-f')
+    else
+        fail "install.sh checksum fixture"
+        echo "error: a SHA-256 utility is required to verify release archives" >&2
+        return
+    fi
+    if [ "$release_digest" != "$checksum_hash" ]; then
+        fail "install.sh checksum fixture"
+        echo "error: SHA256SUMS does not match $release_archive" >&2
+        return
+    fi
+    pass "install.sh checksum fixture"
+
+    missing_manifest_dir=$TMP/install-missing-manifest
+    mkdir -p "$missing_manifest_dir"
+    cp "$checksum_dist/$release_archive" "$missing_manifest_dir/$release_archive"
+    run_limited "$TMP/install-missing-manifest.out" "$TMP/install-missing-manifest.err" \
+        ./install.sh --from-dir "$missing_manifest_dir" --prefix "$TMP/install-missing-prefix"
+    if [ "$?" -ne 0 ] && grep -q 'checksum manifest not found' "$TMP/install-missing-manifest.err"; then
+        pass "install.sh rejects missing checksum manifest"
+    else
+        fail "install.sh rejects missing checksum manifest"
+        show_file "$TMP/install-missing-manifest.err"
+    fi
+
+    mismatched_manifest_dir=$TMP/install-mismatched-manifest
+    mkdir -p "$mismatched_manifest_dir"
+    cp "$checksum_dist/$release_archive" "$mismatched_manifest_dir/$release_archive"
+    printf '%064d  %s\n' 0 "$release_archive" > "$mismatched_manifest_dir/SHA256SUMS"
+    run_limited "$TMP/install-mismatched-manifest.out" "$TMP/install-mismatched-manifest.err" \
+        ./install.sh --from-dir "$mismatched_manifest_dir" --prefix "$TMP/install-mismatched-prefix"
+    if [ "$?" -ne 0 ] && grep -q 'SHA-256 verification failed' "$TMP/install-mismatched-manifest.err"; then
+        pass "install.sh rejects checksum mismatch"
+    else
+        fail "install.sh rejects checksum mismatch"
+        show_file "$TMP/install-mismatched-manifest.err"
+    fi
+
+    missing_entry_dir=$TMP/install-missing-entry
+    mkdir -p "$missing_entry_dir"
+    cp "$checksum_dist/$release_archive" "$missing_entry_dir/$release_archive"
+    printf '%s  another-archive.tar.gz\n' "$checksum_hash" > "$missing_entry_dir/SHA256SUMS"
+    run_limited "$TMP/install-missing-entry.out" "$TMP/install-missing-entry.err" \
+        ./install.sh --from-dir "$missing_entry_dir" --prefix "$TMP/install-missing-entry-prefix"
+    if [ "$?" -ne 0 ] && grep -q 'checksum entry for' "$TMP/install-missing-entry.err"; then
+        pass "install.sh rejects missing archive checksum entry"
+    else
+        fail "install.sh rejects missing archive checksum entry"
+        show_file "$TMP/install-missing-entry.err"
+    fi
+
+    duplicate_entries_dir=$TMP/install-duplicate-entries
+    mkdir -p "$duplicate_entries_dir"
+    cp "$checksum_dist/$release_archive" "$duplicate_entries_dir/$release_archive"
+    printf '%s  %s\n%s  %s\n' \
+        "$checksum_hash" "$release_archive" "$checksum_hash" "$release_archive" \
+        > "$duplicate_entries_dir/SHA256SUMS"
+    run_limited "$TMP/install-duplicate-entries.out" "$TMP/install-duplicate-entries.err" \
+        ./install.sh --from-dir "$duplicate_entries_dir" --prefix "$TMP/install-duplicate-prefix"
+    if [ "$?" -ne 0 ] && grep -q 'checksum entry for' "$TMP/install-duplicate-entries.err"; then
+        pass "install.sh rejects duplicate archive checksum entries"
+    else
+        fail "install.sh rejects duplicate archive checksum entries"
+        show_file "$TMP/install-duplicate-entries.err"
+    fi
+
     # 2. Test the single archive and compatibility command names.
     both_prefix=$TMP/inst_both
     rm -rf "$both_prefix"
     run_limited "$TMP/inst_both.out" "$TMP/inst_both.err" \
-        ./install.sh --from-dir dist --prefix "$both_prefix"
+        ./install.sh --from-dir "$checksum_dist" --prefix "$both_prefix"
     both_install_status=$?
     if [ "${OS:-}" = "Windows_NT" ]; then
         if [ "$both_install_status" -eq 0 ] \

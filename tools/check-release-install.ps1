@@ -13,9 +13,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $distRoot = (Resolve-Path -LiteralPath $DistDir).Path
+$installer = Join-Path $PSScriptRoot '..\install.ps1'
 $archive = Join-Path $distRoot 'zov-windows-x86_64.tar.gz'
 if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
     throw "Expected release archive is missing: $archive"
+}
+$releaseManifest = Join-Path $distRoot 'SHA256SUMS'
+if (-not (Test-Path -LiteralPath $releaseManifest -PathType Leaf)) {
+    throw "Checksum manifest is missing: $releaseManifest"
 }
 
 $workRoot = [IO.Path]::GetFullPath($WorkDir)
@@ -23,12 +28,89 @@ if (Test-Path -LiteralPath $workRoot) {
     Remove-Item -LiteralPath $workRoot -Recurse -Force
 }
 New-Item -ItemType Directory -Path $workRoot -Force | Out-Null
+$verifiedDist = Join-Path $workRoot 'dist'
+New-Item -ItemType Directory -Path $verifiedDist -Force | Out-Null
+Copy-Item -LiteralPath $archive -Destination $verifiedDist
+$verifiedManifest = Join-Path $verifiedDist 'SHA256SUMS'
+Copy-Item -LiteralPath $releaseManifest -Destination $verifiedManifest
+$verifiedArchive = Join-Path $verifiedDist 'zov-windows-x86_64.tar.gz'
+$archiveHash = (Get-FileHash -LiteralPath $verifiedArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+
+$missingManifest = Join-Path $workRoot 'missing-manifest'
+New-Item -ItemType Directory -Path $missingManifest -Force | Out-Null
+Copy-Item -LiteralPath $archive -Destination $missingManifest
+$missingRejected = $false
+$missingError = ''
+try {
+    & $installer -FromDir $missingManifest -Prefix (Join-Path $workRoot 'missing-prefix')
+}
+catch {
+    $missingRejected = $true
+    $missingError = $_.Exception.Message
+}
+if (-not $missingRejected -or $missingError -notlike 'Checksum manifest not found:*') {
+    throw 'Installer accepted an archive without SHA256SUMS.'
+}
+
+$mismatchedManifest = Join-Path $workRoot 'mismatched-manifest'
+New-Item -ItemType Directory -Path $mismatchedManifest -Force | Out-Null
+Copy-Item -LiteralPath $archive -Destination $mismatchedManifest
+Set-Content -LiteralPath (Join-Path $mismatchedManifest 'SHA256SUMS') `
+    -Value (('0' * 64) + '  zov-windows-x86_64.tar.gz') -NoNewline
+$mismatchRejected = $false
+$mismatchError = ''
+try {
+    & $installer -FromDir $mismatchedManifest -Prefix (Join-Path $workRoot 'mismatched-prefix')
+}
+catch {
+    $mismatchRejected = $true
+    $mismatchError = $_.Exception.Message
+}
+if (-not $mismatchRejected -or $mismatchError -notlike 'SHA-256 verification failed for*') {
+    throw 'Installer accepted an archive with a mismatched checksum.'
+}
+
+$missingEntry = Join-Path $workRoot 'missing-entry'
+New-Item -ItemType Directory -Path $missingEntry -Force | Out-Null
+Copy-Item -LiteralPath $archive -Destination $missingEntry
+Set-Content -LiteralPath (Join-Path $missingEntry 'SHA256SUMS') `
+    -Value ("$archiveHash  another-archive.tar.gz") -NoNewline
+$entryRejected = $false
+$entryError = ''
+try {
+    & $installer -FromDir $missingEntry -Prefix (Join-Path $workRoot 'missing-entry-prefix')
+}
+catch {
+    $entryRejected = $true
+    $entryError = $_.Exception.Message
+}
+if (-not $entryRejected -or $entryError -notlike 'Expected exactly one checksum entry*') {
+    throw 'Installer accepted a manifest without the archive checksum entry.'
+}
+
+$duplicateEntries = Join-Path $workRoot 'duplicate-entries'
+New-Item -ItemType Directory -Path $duplicateEntries -Force | Out-Null
+Copy-Item -LiteralPath $archive -Destination $duplicateEntries
+$duplicateLine = "$archiveHash  zov-windows-x86_64.tar.gz"
+Set-Content -LiteralPath (Join-Path $duplicateEntries 'SHA256SUMS') `
+    -Value @($duplicateLine, $duplicateLine)
+$duplicateRejected = $false
+$duplicateError = ''
+try {
+    & $installer -FromDir $duplicateEntries -Prefix (Join-Path $workRoot 'duplicate-prefix')
+}
+catch {
+    $duplicateRejected = $true
+    $duplicateError = $_.Exception.Message
+}
+if (-not $duplicateRejected -or $duplicateError -notlike 'Expected exactly one checksum entry*') {
+    throw 'Installer accepted duplicate checksum entries for the archive.'
+}
+
 $prefix = Join-Path $workRoot 'prefix'
 $zov = Join-Path $prefix 'bin\zov.exe'
 $zovc = Join-Path $prefix 'bin\zovc.exe'
-$installer = Join-Path $PSScriptRoot '..\install.ps1'
-
-& $installer -FromDir $distRoot -Prefix $prefix
+& $installer -FromDir $verifiedDist -Prefix $prefix
 foreach ($file in @(
     $zov,
     $zovc,

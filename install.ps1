@@ -26,11 +26,14 @@ $extractPath = Join-Path $temporaryRoot 'extract'
 
 function Test-ArchiveChecksum([string]$ManifestPath, [string]$FilePath, [string]$FileName) {
     $escapedName = [regex]::Escape($FileName)
-    $checksumLine = Get-Content -LiteralPath $ManifestPath |
-        Where-Object { $_ -match "^[0-9A-Fa-f]{64}\s+\*?$escapedName$" } |
-        Select-Object -First 1
-    if (-not $checksumLine -or $checksumLine -notmatch "^([0-9A-Fa-f]{64})\s+\*?$escapedName$") {
-        throw "Checksum entry for $FileName is missing from $ManifestPath."
+    $checksumLines = @(Get-Content -LiteralPath $ManifestPath |
+        Where-Object { $_ -match "^[0-9A-Fa-f]{64}\s+\*?$escapedName$" })
+    if ($checksumLines.Count -ne 1) {
+        throw "Expected exactly one checksum entry for $FileName in $ManifestPath."
+    }
+    $checksumLine = $checksumLines[0]
+    if ($checksumLine -notmatch "^([0-9A-Fa-f]{64})\s+\*?$escapedName$") {
+        throw "Checksum entry for $FileName is invalid in $ManifestPath."
     }
 
     $expected = $Matches[1].ToLowerInvariant()
@@ -51,9 +54,10 @@ try {
         }
         Copy-Item -LiteralPath $sourceArchive -Destination $archivePath
         $manifestPath = Join-Path $sourceDirectory 'SHA256SUMS'
-        if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
-            Test-ArchiveChecksum $manifestPath $archivePath $archive
+        if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+            throw "Checksum manifest not found: $manifestPath"
         }
+        Test-ArchiveChecksum $manifestPath $archivePath $archive
     }
     else {
         if ($Version -eq 'latest') {

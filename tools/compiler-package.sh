@@ -64,8 +64,9 @@ case $action in
         target=$2
         tcc_dep=$3
         staging=$dist/staging
+        checksum_tmp=$dist/.SHA256SUMS.tmp
         mkdir -p "$staging"
-        trap 'rm -rf "$staging"' 0
+        trap 'rm -rf "$staging"; rm -f "$checksum_tmp"' 0
         install_tree "$staging/bin" "$staging/lib/std" \
             "$staging/include/runtime" "$staging/lib/zov/tinycc" "$tcc_dep"
         licenses=$staging/share/licenses/zov
@@ -93,7 +94,22 @@ case $action in
             tar -cf - .
         ) > "$archive_tmp"
         gzip -n "$archive_tmp"
-        mv -f "$archive_tmp.gz" "$dist/zov-$target.tar.gz"
+        archive=$dist/zov-$target.tar.gz
+        rm -f "$dist/SHA256SUMS"
+        mv -f "$archive_tmp.gz" "$archive"
+
+        if command -v sha256sum >/dev/null 2>&1; then
+            (cd "$dist" && sha256sum "zov-$target.tar.gz") > "$checksum_tmp"
+        elif command -v shasum >/dev/null 2>&1; then
+            (cd "$dist" && shasum -a 256 "zov-$target.tar.gz") > "$checksum_tmp"
+        elif command -v sha256 >/dev/null 2>&1; then
+            digest=$(sha256 -q "$archive")
+            printf '%s  %s\n' "$digest" "zov-$target.tar.gz" > "$checksum_tmp"
+        else
+            printf '%s\n' "A SHA-256 utility (sha256sum, shasum, or sha256) is required to package releases." >&2
+            exit 1
+        fi
+        mv -f "$checksum_tmp" "$dist/SHA256SUMS"
         printf '%s\n' "Created $dist/zov-$target.tar.gz"
         ;;
     *) exit 2 ;;
