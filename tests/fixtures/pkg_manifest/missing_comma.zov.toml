@@ -1,0 +1,4 @@
+[package]
+name = "bad-separator"
+[dependencies]
+dep = { git = "https://example.invalid/repo.git" rev = "main" }

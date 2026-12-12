@@ -1,0 +1,2 @@
+[package]
+name = "good\u0000evil"

@@ -1,0 +1,4 @@
+[package]
+name = "duplicate-section"
+[package]
+version = "2.0.0"

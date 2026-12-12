@@ -22,7 +22,7 @@ void fatal(const char *fmt, ...)
 
 int main(int argc, char **argv)
 {
-    assert(argc == 5);
+    assert(argc == 22);
     Pkg pkg;
     PkgError error;
     assert(pkg_load(&pkg, argv[1], &error) == 0);
@@ -50,7 +50,7 @@ int main(int argc, char **argv)
     assert(remote_archive != NULL);
     assert(remote_archive->source_type == PKG_DEP_SOURCE_URL);
     assert(strcmp(remote_archive->url,
-                  "https://example.invalid/archive.tar.gz") == 0);
+                  "https://example.invalid/archive#fragment,stable.tar.gz") == 0);
     assert(strcmp(remote_archive->sha256,
                   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") == 0);
 
@@ -71,6 +71,18 @@ int main(int argc, char **argv)
     assert(error.line == 2);
     assert(strstr(error.message, "package.name") != NULL);
     assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[20], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 2);
+    assert(strstr(error.message, "package.name") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[21], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 2);
+    assert(strstr(error.message, "package.name") != NULL);
+    assert(pkg.name[0] == '\0');
     assert(pkg.deps.len == 0);
     assert(pkg.links.len == 0);
     assert(pkg.include_dirs.len == 0);
@@ -86,6 +98,93 @@ int main(int argc, char **argv)
     assert(error.code == PKG_ERROR_IO);
     assert(error.line == 0);
     assert(error.message[0] != '\0');
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[5], &error) != 0);
+    assert(error.code == PKG_ERROR_CONFLICT);
+    assert(error.line == 4);
+    assert(strstr(error.message, "multiple sources") != NULL);
+    assert(pkg.name[0] == '\0');
+    assert(pkg.deps.len == 0);
+
+    assert(pkg_load(&pkg, argv[6], &error) != 0);
+    assert(error.code == PKG_ERROR_DUPLICATE);
+    assert(error.line == 5);
+    assert(strstr(error.message, "duplicate dependency") != NULL);
+    assert(pkg.name[0] == '\0');
+    assert(pkg.deps.len == 0);
+
+    assert(pkg_load(&pkg, argv[7], &error) == 0);
+    assert(strcmp(pkg.name, "zov-\xf0\x9f\x9a\x80") == 0);
+    pkg_free(&pkg);
+
+    assert(pkg_load(&pkg, argv[8], &error) != 0);
+    assert(error.code == PKG_ERROR_SYNTAX);
+    assert(error.line == 4);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[9], &error) != 0);
+    assert(error.code == PKG_ERROR_SYNTAX);
+    assert(error.line == 4);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[10], &error) != 0);
+    assert(error.code == PKG_ERROR_SYNTAX);
+    assert(error.line == 2);
+    assert(strstr(error.message, "NUL") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[11], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 2);
+    assert(strstr(error.message, "package.name") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[12], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 4);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[13], &error) != 0);
+    assert(error.code == PKG_ERROR_DUPLICATE);
+    assert(error.line == 4);
+    assert(strstr(error.message, "duplicate field") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[14], &error) != 0);
+    assert(error.code == PKG_ERROR_DUPLICATE);
+    assert(error.line == 3);
+    assert(strstr(error.message, "package field") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[15], &error) != 0);
+    assert(error.code == PKG_ERROR_DUPLICATE);
+    assert(error.line == 5);
+    assert(strstr(error.message, "c-libraries field") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[16], &error) != 0);
+    assert(error.code == PKG_ERROR_DUPLICATE);
+    assert(error.line == 3);
+    assert(strstr(error.message, "duplicate manifest section") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[17], &error) != 0);
+    assert(error.code == PKG_ERROR_SYNTAX);
+    assert(error.line == 1);
+    assert(strstr(error.message, "array tables") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[18], &error) != 0);
+    assert(error.code == PKG_ERROR_SYNTAX);
+    assert(error.line == 1);
+    assert(strstr(error.message, "after section header") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[19], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 2);
+    assert(strstr(error.message, "package.name") != NULL);
     assert(pkg.name[0] == '\0');
     return 0;
 }
