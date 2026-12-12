@@ -154,7 +154,7 @@ fail:
 
 static int toolchain_target(char *target, size_t cap)
 {
-    const char *os, *arch;
+    const char *os = "", *arch = "";
     int n;
 #ifdef _WIN32
     os = "windows";
@@ -180,6 +180,7 @@ static int toolchain_target(char *target, size_t cap)
     /* The release workflow currently publishes Windows x86-64 only. */
     if (strcmp(arch, "x86_64"))return 0;
 #endif
+    if (!os[0] || !arch[0])return 0;
     n = snprintf(target, cap, "%s-%s", os, arch);
     return n >= 0 && (size_t)n < cap;
 }
