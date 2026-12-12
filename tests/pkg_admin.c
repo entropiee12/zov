@@ -73,7 +73,11 @@ int main(int argc, char **argv)
         && !strcmp(argv[2], "--release")) {
         if (getenv("PKG_ADMIN_TEST_FAIL"))return 23;
         assert(test_mkdir("target", 0700) == 0 || errno == EEXIST);
+#ifdef _WIN32
+        write_text("target/sample_tool.exe", "fixture executable\n", 1);
+#else
         write_text("target/sample_tool", "fixture executable\n", 1);
+#endif
         return 0;
     }
     assert(argc == 2);
@@ -87,8 +91,13 @@ int main(int argc, char **argv)
            < (int)sizeof(compiler));
     assert(snprintf(prefix, sizeof(prefix), "%s/prefix", argv[1])
            < (int)sizeof(prefix));
-    assert(snprintf(installed, sizeof(installed), "%s/bin/sample_tool", prefix)
-           < (int)sizeof(installed));
+#ifdef _WIN32
+    assert(snprintf(installed, sizeof(installed), "%s/bin/sample_tool.exe",
+                    prefix) < (int)sizeof(installed));
+#else
+    assert(snprintf(installed, sizeof(installed), "%s/bin/sample_tool",
+                    prefix) < (int)sizeof(installed));
+#endif
     assert(snprintf(toolhome, sizeof(toolhome), "%s/zov-home", argv[1])
            < (int)sizeof(toolhome));
     assert(snprintf(toolchains, sizeof(toolchains), "%s/toolchains", toolhome)
@@ -113,7 +122,10 @@ int main(int argc, char **argv)
     assert(pkg_admin_install(3, install_args, compiler) == 0);
     assert(read_text(installed, text, sizeof(text)));
     assert(strcmp(text, "fixture executable\n") == 0);
-    assert(stat(installed, &st) == 0 && (st.st_mode & 0111) != 0);
+    assert(stat(installed, &st) == 0);
+#ifndef _WIN32
+    assert((st.st_mode & 0111) != 0);
+#endif
 #ifdef _WIN32
     assert(_putenv_s("PKG_ADMIN_TEST_FAIL", "1") == 0);
 #else
