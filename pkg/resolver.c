@@ -137,7 +137,7 @@ static int append_resolved(ResolveContext *ctx, const Pkg *declaring,
         }
         child_dir[0] = '\0';
         commit[0] = '\0';
-        if (ctx->fetch(dep, declaring->dir, child_dir,
+        if (ctx->fetch(dep, parent_id, id, declaring->dir, child_dir,
                        PKG_RESOLVE_PATH_CAP, commit, 128,
                        ctx->fetch_context, ctx->error) != 0) {
             if (ctx->error->code == PKG_ERROR_NONE)

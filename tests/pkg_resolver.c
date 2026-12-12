@@ -125,13 +125,17 @@ typedef struct FetchState {
     int fail;
 } FetchState;
 
-static int fetch_fixture(const PkgDep *dependency, const char *declaring_dir,
+static int fetch_fixture(const PkgDep *dependency, const char *parent_id,
+                         const char *dependency_id, const char *declaring_dir,
                          char *package_dir, size_t package_dir_cap,
                          char *commit, size_t commit_cap, void *context,
                          PkgError *error)
 {
     FetchState *state = context;
     state->calls++;
+    assert(strcmp(parent_id, "root") == 0);
+    assert(strcmp(dependency_id, dependency->source_type == PKG_DEP_SOURCE_GIT
+                                  ? "root/gitdep" : "root/url_dep") == 0);
     assert(strcmp(declaring_dir, state->expected_declaring_dir) == 0);
     if (state->fail) {
         error->code = PKG_ERROR_IO;
