@@ -110,6 +110,25 @@ static int append_resolved(ResolveContext *ctx, const Pkg *declaring,
             return 0;
         }
     } else {
+        if (dep->source_type == PKG_DEP_SOURCE_GIT && !dep->git[0]) {
+            resolve_error(ctx->error, PKG_ERROR_VALUE, 0,
+                          "Git dependency '%s' requires a nonempty repository URL",
+                          dep->name);
+            return 0;
+        }
+        if (dep->source_type == PKG_DEP_SOURCE_URL && !dep->url[0]) {
+            resolve_error(ctx->error, PKG_ERROR_VALUE, 0,
+                          "URL dependency '%s' requires a nonempty URL",
+                          dep->name);
+            return 0;
+        }
+        if (dep->source_type == PKG_DEP_SOURCE_URL
+            && !validate_sha256(dep->sha256)) {
+            resolve_error(ctx->error, PKG_ERROR_VALUE, 0,
+                          "URL dependency '%s' requires a 64-digit SHA-256",
+                          dep->name);
+            return 0;
+        }
         if (!ctx->fetch) {
             resolve_error(ctx->error, PKG_ERROR_IO, 0,
                           "dependency '%s' requires a package fetch adapter",
