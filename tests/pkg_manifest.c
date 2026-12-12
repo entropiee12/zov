@@ -28,7 +28,7 @@ int main(int argc, char **argv)
     assert(strcmp(pkg.name, "manifest-fixture") == 0);
     assert(strcmp(pkg.version, "2.4.6") == 0);
     assert(strcmp(pkg.edition, "2026") == 0);
-    assert(strcmp(pkg.min_zovc, "0.10.0") == 0);
+    assert(strcmp(pkg.min_zovc, "0.9.0") == 0);
     assert(strcmp(pkg.entry, "app/main.zov") == 0);
     assert(pkg.freestanding == 1);
 
