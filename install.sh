@@ -115,6 +115,7 @@ fi
 install_archive() {
     pkg="$1"
     archive="${pkg}-${TARGET}.tar.gz"
+    manifest="${TMPDIR}/${pkg}-SHA256SUMS"
 
     if [ -n "$FROM_DIR" ]; then
         src_path="${FROM_DIR}/${archive}"
@@ -122,8 +123,14 @@ install_archive() {
             echo "error: archive not found: ${src_path}" >&2
             exit 1
         fi
+        manifest_src="${FROM_DIR}/SHA256SUMS"
+        if [ ! -f "$manifest_src" ]; then
+            echo "error: checksum manifest not found: ${manifest_src}" >&2
+            exit 1
+        fi
         echo "==> installing ${pkg} from ${src_path}..."
         cp "$src_path" "${TMPDIR}/${archive}"
+        cp "$manifest_src" "$manifest"
     else
         url="${BASE_URL}/${archive}"
         echo "==> downloading ${archive} for ${TARGET}..."
@@ -132,7 +139,33 @@ install_archive() {
             echo "       install curl first (e.g. 'pkg install curl' on FreeBSD)." >&2
             exit 1
         fi
+        if ! curl -fsSL "${BASE_URL}/SHA256SUMS" -o "$manifest"; then
+            echo "error: could not download checksum manifest from ${BASE_URL}/SHA256SUMS." >&2
+            exit 1
+        fi
         curl -fsSL "$url" -o "${TMPDIR}/${archive}"
+    fi
+
+    expected=$(awk -v name="$archive" \
+        '$2 == name || $2 == "*" name { count++; value=$1 }
+         END { if (count != 1 || length(value) != 64 || tolower(value) !~ /^[0-9a-f]+$/) exit 1; print tolower(value) }' \
+        "$manifest") || {
+        echo "error: checksum entry for ${archive} is missing or invalid in ${manifest}." >&2
+        exit 1
+    }
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum "${TMPDIR}/${archive}" | awk '{print tolower($1)}')
+    elif command -v shasum >/dev/null 2>&1; then
+        actual=$(shasum -a 256 "${TMPDIR}/${archive}" | awk '{print tolower($1)}')
+    elif command -v sha256 >/dev/null 2>&1; then
+        actual=$(sha256 -q "${TMPDIR}/${archive}" | tr 'A-F' 'a-f')
+    else
+        echo "error: a SHA-256 utility (sha256sum, shasum, or sha256) is required to verify ${archive}." >&2
+        exit 1
+    fi
+    if [ "$actual" != "$expected" ]; then
+        echo "error: SHA-256 verification failed for ${archive}." >&2
+        exit 1
     fi
 
     mkdir -p "${TMPDIR}/${pkg}"

@@ -7,6 +7,7 @@ TinyCC submodule.
 
 import argparse
 from contextlib import redirect_stdout
+import hashlib
 import os
 import platform
 from pathlib import Path
@@ -226,6 +227,9 @@ def run_checks(options, report):
         except (OSError, tarfile.TarError) as error:
             print(f"FAIL: invalid archive: {error}", file=sys.stderr)
             report("Archive contents", False, "Could not read archive")
+        archive = archives[0]
+        checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+        (dist / "SHA256SUMS").write_text(f"{checksum}  {archive.name}\n", encoding="ascii")
         if not report("Local installer", run("sh", "install.sh", "--from-dir",
                                              str(dist), "--prefix", str(prefix))):
             return
