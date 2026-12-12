@@ -25,13 +25,6 @@ when Uncrustify or zovfmt changes tracked source files. CI then tests the
 new commit. CI posts one updated PR comment with Cppcheck findings and any
 formatter errors.
 
-### Optional Codex support
-
-Codex project guidance, agent roles, and reusable skills are optional. They do
-not replace the checks above or add a build dependency. See
-[`docs/codex/README.md`](docs/codex/README.md) for setup, usage, and opt-out
-details.
-
 For fork pull requests, CI reports formatting differences in the job log.
 To reproduce the edits, install the formatter pinned in
 `tools/pr-ready/zov.toml` and run `zovfmt lib/std tools/pkg/main.zov`.
