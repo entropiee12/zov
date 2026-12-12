@@ -71,7 +71,7 @@ int pkg_admin_ensure_directory_tree(const char *path)
 }
 
 int pkg_admin_join_path(char *out, size_t cap, const char *left,
-                     const char *right)
+                        const char *right)
 {
     size_t n = strlen(left);
     int sep = n && left[n - 1] != '/' && left[n - 1] != '\\';

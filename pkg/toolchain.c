@@ -301,20 +301,20 @@ static int toolchain_layout_valid(const char *root)
     if (!pkg_admin_join_path(bin, sizeof(bin), root, "bin")
         || !pkg_admin_join_path(zov, sizeof(zov), bin,
 #ifdef _WIN32
-                      "zov.exe")
+                                "zov.exe")
 #else
-                      "zov")
+                                "zov")
 #endif
         || !pkg_admin_join_path(zovc, sizeof(zovc), bin,
 #ifdef _WIN32
-                      "zovc.exe")
+                                "zovc.exe")
 #else
-                      "zovc")
+                                "zovc")
 #endif
         || !pkg_admin_join_path(stdlib, sizeof(stdlib), root, "lib/std")
         || !pkg_admin_join_path(runtime, sizeof(runtime), root, "include/runtime")
         || !pkg_admin_join_path(runtime_header, sizeof(runtime_header), runtime,
-                      "zov_rt.h"))return 0;
+                                "zov_rt.h"))return 0;
     if (!toolchain_directory(bin) || !pkg_admin_regular_file(zov)
         || !toolchain_directory(stdlib) || !toolchain_directory(runtime)
         || !pkg_admin_regular_file(runtime_header))return 0;
@@ -367,7 +367,7 @@ static int install_toolchain_release(const char *requested,
         || snprintf(archive_url, sizeof(archive_url), "%s/%s", base_url,
                     asset) >= (int)sizeof(archive_url)
         || !pkg_admin_join_path(cache_dir, sizeof(cache_dir), home,
-                      "cache/toolchains")) {
+                                "cache/toolchains")) {
         fprintf(stderr, "zov pkg: toolchain release path is too long\n");
         return 1;
     }
