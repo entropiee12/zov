@@ -27,7 +27,7 @@ typedef struct ResolveContext {
 static void resolve_error(PkgError *error, PkgErrorCode code, size_t line,
                           const char *fmt, ...)
 {
-    if (!error) return;
+    if (!error)return;
     error->code = code;
     error->line = line;
     va_list ap;
@@ -39,7 +39,7 @@ static void resolve_error(PkgError *error, PkgErrorCode code, size_t line,
 static int copy_checked(char *dst, size_t cap, const char *src)
 {
     size_t n = strlen(src);
-    if (n >= cap) return 0;
+    if (n >= cap)return 0;
     memcpy(dst, src, n + 1);
     return 1;
 }
@@ -56,21 +56,21 @@ static int canonical_dir(const char *declaring_dir, const char *requested,
 {
     char joined[PKG_RESOLVE_PATH_CAP];
     if (zov_path_is_absolute(requested)) {
-        if (!copy_checked(joined, sizeof(joined), requested)) return 0;
+        if (!copy_checked(joined, sizeof(joined), requested))return 0;
     } else if (!append_path(joined, sizeof(joined), declaring_dir, requested)) {
         return 0;
     }
     char resolved[PKG_RESOLVE_PATH_CAP];
-    if (!zov_realpath(joined, resolved)) return 0;
+    if (!zov_realpath(joined, resolved))return 0;
     return copy_checked(out, cap, resolved);
 }
 
 static int valid_hex(const char *value, size_t expected_a, size_t expected_b)
 {
     size_t n = strlen(value);
-    if (n != expected_a && n != expected_b) return 0;
+    if (n != expected_a && n != expected_b)return 0;
     for (size_t i = 0; i < n; i++)
-        if (!isxdigit((unsigned char)value[i])) return 0;
+        if (!isxdigit((unsigned char)value[i]))return 0;
     return 1;
 }
 
@@ -293,7 +293,7 @@ int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
     ResolveContext ctx;
     memset(&local_error, 0, sizeof(local_error));
     memset(&result, 0, sizeof(result));
-    if (!error) error = &local_error;
+    if (!error)error = &local_error;
     else memset(error, 0, sizeof(*error));
     if (!manifest_path || !lock) {
         resolve_error(error, PKG_ERROR_VALUE, 0,
@@ -313,7 +313,7 @@ int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
         return -1;
     }
     zov_path_dirname(root_manifest, root_dir, sizeof(root_dir));
-    if (pkg_load(&root, root_manifest, error) != 0) return -1;
+    if (pkg_load(&root, root_manifest, error) != 0)return -1;
     if (strcmp(root.dir, root_dir) != 0) {
         pkg_free(&root);
         resolve_error(error, PKG_ERROR_VALUE, 0,
