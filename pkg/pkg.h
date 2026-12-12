@@ -7,8 +7,16 @@
 
 #include "common.h"
 
+typedef enum PkgDepSource {
+    PKG_DEP_SOURCE_UNSPECIFIED = 0,
+    PKG_DEP_SOURCE_PATH,
+    PKG_DEP_SOURCE_GIT,
+    PKG_DEP_SOURCE_URL,
+} PkgDepSource;
+
 typedef struct PkgDep {
     char name[128];
+    PkgDepSource source_type;
     char path[512];
     char git[512];
     char rev[64];
