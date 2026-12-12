@@ -229,7 +229,17 @@ def run_checks(options, report):
             report("Archive contents", False, "Could not read archive")
         archive = archives[0]
         checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
-        (dist / "SHA256SUMS").write_text(f"{checksum}  {archive.name}\n", encoding="ascii")
+        manifest = dist / "SHA256SUMS"
+        try:
+            manifest_lines = manifest.read_text(encoding="ascii").splitlines()
+        except OSError:
+            manifest_lines = []
+        checksum_matches = [line for line in manifest_lines
+                            if line.split() == [checksum, archive.name]
+                            or line.split() == [checksum, "*" + archive.name]]
+        report("Archive checksum manifest", len(checksum_matches) == 1,
+               "Generated SHA256SUMS contains the archive's correct digest"
+               if len(checksum_matches) == 1 else "SHA256SUMS must contain exactly one matching digest")
         if not report("Local installer", run("sh", "install.sh", "--from-dir",
                                              str(dist), "--prefix", str(prefix))):
             return
@@ -256,6 +266,7 @@ CHECKS = (
     "Nightly metadata", "CES", "Portability tiers", "POSIX", "Hardcoded paths",
     "Workspace hygiene",
     "Build", "Test suite", "ASan / UBSan", "Package", "Archive contents",
+    "Archive checksum manifest",
     "Archive aliases", "Local installer", "Installed aliases",
     *(" ".join(command) for command in VERSION_COMMANDS),
 )

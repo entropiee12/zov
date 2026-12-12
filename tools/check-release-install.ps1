@@ -18,6 +18,10 @@ $archive = Join-Path $distRoot 'zov-windows-x86_64.tar.gz'
 if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
     throw "Expected release archive is missing: $archive"
 }
+$releaseManifest = Join-Path $distRoot 'SHA256SUMS'
+if (-not (Test-Path -LiteralPath $releaseManifest -PathType Leaf)) {
+    throw "Checksum manifest is missing: $releaseManifest"
+}
 
 $workRoot = [IO.Path]::GetFullPath($WorkDir)
 if (Test-Path -LiteralPath $workRoot) {
@@ -27,10 +31,10 @@ New-Item -ItemType Directory -Path $workRoot -Force | Out-Null
 $verifiedDist = Join-Path $workRoot 'dist'
 New-Item -ItemType Directory -Path $verifiedDist -Force | Out-Null
 Copy-Item -LiteralPath $archive -Destination $verifiedDist
+$verifiedManifest = Join-Path $verifiedDist 'SHA256SUMS'
+Copy-Item -LiteralPath $releaseManifest -Destination $verifiedManifest
 $verifiedArchive = Join-Path $verifiedDist 'zov-windows-x86_64.tar.gz'
 $archiveHash = (Get-FileHash -LiteralPath $verifiedArchive -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content -LiteralPath (Join-Path $verifiedDist 'SHA256SUMS') `
-    -Value "$archiveHash  zov-windows-x86_64.tar.gz" -NoNewline
 
 $missingManifest = Join-Path $workRoot 'missing-manifest'
 New-Item -ItemType Directory -Path $missingManifest -Force | Out-Null

@@ -35,22 +35,15 @@ if [ ! -f "$dist/$archive" ]; then
     echo "error: expected release archive is missing: $dist/$archive" >&2
     exit 1
 fi
+if [ ! -f "$dist/SHA256SUMS" ]; then
+    echo "error: checksum manifest is missing: $dist/SHA256SUMS" >&2
+    exit 1
+fi
 
 rm -rf "$work"
 mkdir -p "$work/home" "$work/prefix" "$work/dist"
 cp "$dist/$archive" "$work/dist/$archive"
-
-if command -v sha256sum >/dev/null 2>&1; then
-    (cd "$work/dist" && sha256sum "$archive" > SHA256SUMS)
-elif command -v shasum >/dev/null 2>&1; then
-    (cd "$work/dist" && shasum -a 256 "$archive" > SHA256SUMS)
-elif command -v sha256 >/dev/null 2>&1; then
-    digest=$(sha256 -q "$work/dist/$archive")
-    printf '%s  %s\n' "$digest" "$archive" > "$work/dist/SHA256SUMS"
-else
-    echo "error: a SHA-256 utility is required to verify release archives" >&2
-    exit 1
-fi
+cp "$dist/SHA256SUMS" "$work/dist/SHA256SUMS"
 
 mkdir -p "$work/missing-manifest" "$work/mismatched-manifest" "$work/duplicate-entries"
 cp "$work/dist/$archive" "$work/missing-manifest/$archive"
@@ -58,7 +51,8 @@ cp "$work/dist/$archive" "$work/mismatched-manifest/$archive"
 cp "$work/dist/$archive" "$work/duplicate-entries/$archive"
 mkdir -p "$work/missing-entry"
 cp "$work/dist/$archive" "$work/missing-entry/$archive"
-printf '%s  %s\n' "$(awk 'NR == 1 { print $1 }' "$work/dist/SHA256SUMS")" another-archive.tar.gz > "$work/missing-entry/SHA256SUMS"
+checksum_hash=$(awk -v name="$archive" '$2 == name || $2 == "*" name { print tolower($1); count++ } END { if (count != 1) exit 1 }' "$work/dist/SHA256SUMS")
+printf '%s  %s\n' "$checksum_hash" another-archive.tar.gz > "$work/missing-entry/SHA256SUMS"
 awk -v name="$archive" 'NR == 1 { print $1 "  " name; print $1 "  " name }' "$work/dist/SHA256SUMS" > "$work/duplicate-entries/SHA256SUMS"
 printf '%064d  %s\n' 0 "$archive" > "$work/mismatched-manifest/SHA256SUMS"
 if ./install.sh --from-dir "$work/missing-manifest" --prefix "$work/missing-prefix" >"$work/missing-manifest.log" 2>&1; then
