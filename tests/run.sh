@@ -1448,13 +1448,56 @@ run_package() {
 
     run_limited "$TMP/ws.out" "$TMP/ws.err" "$ZOV" build -C "$wsapp"
     status=$?
-    if [ "$status" -ne 0 ] || [ ! -f "$wsapp/zov.lock" ] \
+    if [ "$status" -ne 0 ] || [ -e "$wsapp/zov.lock" ] \
        || [ ! -f "$wsapp/target/app" ]; then
-        fail "pkg build + zov.lock + target/app (exit $status)"
+        fail "compiler build leaves lock metadata untouched (exit $status)"
         show_file "$TMP/ws.out"
         show_file "$TMP/ws.err"
     else
-        pass "pkg build + zov.lock + target/app"
+        pass "compiler build leaves lock metadata untouched"
+    fi
+
+    run_limited "$TMP/wsrun-empty.out" "$TMP/wsrun-empty.err" \
+        "$ZOV" run -C "$wsapp"
+    status=$?
+    if [ "$status" -eq 0 ] \
+       && grep -q "triple(7)=21" "$TMP/wsrun-empty.out" \
+       && grep -q "sqrt(4)=2" "$TMP/wsrun-empty.out" \
+       && [ ! -e "$wsapp/zov.lock" ]; then
+        pass "pkg run does not create a resolution lock"
+    else
+        fail "pkg run does not create a resolution lock (exit $status)"
+        show_file "$TMP/wsrun-empty.out"
+        show_file "$TMP/wsrun-empty.err"
+    fi
+
+    run_limited "$TMP/wstest-empty.out" "$TMP/wstest-empty.err" \
+        "$ZOV" test -C "$wsapp"
+    status=$?
+    if [ "$status" -eq 0 ] \
+       && grep -q "2 passed, 0 failed" "$TMP/wstest-empty.out" \
+       && [ ! -e "$wsapp/zov.lock" ]; then
+        pass "pkg test does not create a resolution lock"
+    else
+        fail "pkg test does not create a resolution lock (exit $status)"
+        show_file "$TMP/wstest-empty.out"
+        show_file "$TMP/wstest-empty.err"
+    fi
+
+    printf '# resolution lock sentinel\nsource = "git:example/repo@full-commit"\n' \
+        >"$wsapp/zov.lock"
+    cp "$wsapp/zov.lock" "$TMP/ws.lock.expected"
+
+    run_limited "$TMP/ws-rebuild.out" "$TMP/ws-rebuild.err" \
+        "$ZOV" build -C "$wsapp"
+    status=$?
+    if [ "$status" -eq 0 ] \
+       && cmp -s "$wsapp/zov.lock" "$TMP/ws.lock.expected"; then
+        pass "compiler build preserves existing resolution lock"
+    else
+        fail "compiler build preserves existing resolution lock (exit $status)"
+        show_file "$TMP/ws-rebuild.out"
+        show_file "$TMP/ws-rebuild.err"
     fi
 
     run_limited "$TMP/wsrun.out" "$TMP/wsrun.err" \
@@ -1462,10 +1505,11 @@ run_package() {
     status=$?
     if [ "$status" -eq 0 ] \
        && grep -q "triple(7)=21" "$TMP/wsrun.out" \
-       && grep -q "sqrt(4)=2" "$TMP/wsrun.out"; then
-        pass "pkg run output"
+       && grep -q "sqrt(4)=2" "$TMP/wsrun.out" \
+       && cmp -s "$wsapp/zov.lock" "$TMP/ws.lock.expected"; then
+        pass "pkg run output and preserves resolution lock"
     else
-        fail "pkg run output (exit $status)"
+        fail "pkg run output and lock preservation (exit $status)"
         show_file "$TMP/wsrun.out"
         show_file "$TMP/wsrun.err"
     fi
@@ -1473,10 +1517,12 @@ run_package() {
     run_limited "$TMP/wstest.out" "$TMP/wstest.err" \
         "$ZOV" test -C "$wsapp"
     status=$?
-    if [ "$status" -eq 0 ] && grep -q "2 passed, 0 failed" "$TMP/wstest.out"; then
-        pass "pkg test harness"
+    if [ "$status" -eq 0 ] \
+       && grep -q "2 passed, 0 failed" "$TMP/wstest.out" \
+       && cmp -s "$wsapp/zov.lock" "$TMP/ws.lock.expected"; then
+        pass "pkg test harness and preserves resolution lock"
     else
-        fail "pkg test harness (exit $status)"
+        fail "pkg test harness and lock preservation (exit $status)"
         show_file "$TMP/wstest.out"
         show_file "$TMP/wstest.err"
     fi

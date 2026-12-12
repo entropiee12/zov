@@ -32,8 +32,6 @@ typedef struct Pkg {
 /* Returns 0 on success; manifest dir is recorded for path resolution. */
 int pkg_load(Pkg *p, const char *toml_path);
 PkgDep *pkg_find_dep(Pkg *p, const char *name);
-/* Recomputes checksums and rewrites zov.lock; 0 on success. */
-int pkg_write_lock(Pkg *p);
 void pkg_free(Pkg *p);
 
 #endif /* ZOV_PKG_H */

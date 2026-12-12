@@ -409,18 +409,10 @@ static int cmd_project(const char *dir, int release, int test_mode,
         return rc;
     }
     if (test_mode) {
-        if (pkg_write_lock(&pkg) != 0) {
-            pkg_free(&pkg);
-            return 1;
-        }
         /* Spawn directly: cmd.exe cannot execute a "./"-prefixed command. */
         int st = zov_run_executable(out, run_args ? run_args : "");
         pkg_free(&pkg);
         return st >= 0 ? st : 1;
-    }
-    if (pkg_write_lock(&pkg) != 0) {
-        pkg_free(&pkg);
-        return 1;
     }
     printf("built %s\n", out);
     if (run_args != NULL) {
