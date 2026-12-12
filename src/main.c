@@ -303,8 +303,14 @@ static int cmd_project(const char *dir, int release, int test_mode,
     char toml[600];
     snprintf(toml, sizeof(toml), "%s/zov.toml", dir);
     Pkg pkg;
-    if (pkg_load(&pkg, toml) != 0) {
-        fprintf(stderr, "zovc: cannot load '%s'\n", toml);
+    PkgError pkg_error;
+    if (pkg_load(&pkg, toml, &pkg_error) != 0) {
+        if (pkg_error.line > 0)
+            fprintf(stderr, "zovc: manifest error: %s:%zu: %s\n",
+                    toml, pkg_error.line, pkg_error.message);
+        else
+            fprintf(stderr, "zovc: manifest error: %s\n",
+                    pkg_error.message[0] ? pkg_error.message : toml);
         return 1;
     }
 

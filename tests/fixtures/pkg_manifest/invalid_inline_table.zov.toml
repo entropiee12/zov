@@ -1,0 +1,4 @@
+[package]
+name = "bad-inline-table"
+[dependencies]
+git_dep = { git = "https://example.test/repo.git"
