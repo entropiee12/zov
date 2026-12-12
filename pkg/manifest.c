@@ -62,6 +62,94 @@ static void trim(char **ps, char *end)
     *ps = s;
 }
 
+static int only_space(char *s, char *end)
+{
+    while (s < end && (*s == ' ' || *s == '\t' || *s == '\r'))
+        s++;
+    return s == end;
+}
+
+static int hex_digit(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
+static int append_utf8(char *out, size_t outcap, size_t *n, unsigned long cp)
+{
+    unsigned char bytes[4];
+    size_t len;
+    if (cp <= 0x7f) {
+        bytes[0] = (unsigned char)cp;
+        len = 1;
+    } else if (cp <= 0x7ff) {
+        bytes[0] = (unsigned char)(0xc0 | (cp >> 6));
+        bytes[1] = (unsigned char)(0x80 | (cp & 0x3f));
+        len = 2;
+    } else if (cp <= 0xffff && !(cp >= 0xd800 && cp <= 0xdfff)) {
+        bytes[0] = (unsigned char)(0xe0 | (cp >> 12));
+        bytes[1] = (unsigned char)(0x80 | ((cp >> 6) & 0x3f));
+        bytes[2] = (unsigned char)(0x80 | (cp & 0x3f));
+        len = 3;
+    } else if (cp <= 0x10ffff) {
+        bytes[0] = (unsigned char)(0xf0 | (cp >> 18));
+        bytes[1] = (unsigned char)(0x80 | ((cp >> 12) & 0x3f));
+        bytes[2] = (unsigned char)(0x80 | ((cp >> 6) & 0x3f));
+        bytes[3] = (unsigned char)(0x80 | (cp & 0x3f));
+        len = 4;
+    } else {
+        return 0;
+    }
+    if (*n + len >= outcap)
+        return 0;
+    memcpy(out + *n, bytes, len);
+    *n += len;
+    return 1;
+}
+
+static int raw_utf8_char(char *s, char *end, size_t *len,
+                         unsigned long *codepoint)
+{
+    unsigned char lead = (unsigned char)*s;
+    unsigned long cp;
+    size_t n;
+    if (lead < 0x80) {
+        n = 1;
+        cp = lead;
+    } else if (lead >= 0xc2 && lead <= 0xdf) {
+        n = 2;
+        cp = lead & 0x1f;
+    } else if (lead >= 0xe0 && lead <= 0xef) {
+        n = 3;
+        cp = lead & 0x0f;
+    } else if (lead >= 0xf0 && lead <= 0xf4) {
+        n = 4;
+        cp = lead & 0x07;
+    } else {
+        return 0;
+    }
+    if ((size_t)(end - s) < n)
+        return 0;
+    for (size_t i = 1; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if ((c & 0xc0) != 0x80)
+            return 0;
+        cp = (cp << 6) | (c & 0x3f);
+    }
+    if ((n == 2 && cp < 0x80) || (n == 3 && cp < 0x800)
+        || (n == 4 && cp < 0x10000) || (cp >= 0xd800 && cp <= 0xdfff)
+        || cp > 0x10ffff)
+        return 0;
+    *len = n;
+    *codepoint = cp;
+    return 1;
+}
+
 static int parse_quoted(char **pv, char *end, char *out, size_t outcap)
 {
     char *s = *pv;
@@ -73,13 +161,79 @@ static int parse_quoted(char **pv, char *end, char *out, size_t outcap)
     while (s < end && *s != '"') {
         if (n + 1 >= outcap)
             return 0;
-        out[n++] = *s++;
+        if (*s == '\\') {
+            s++;
+            if (s == end)
+                return 0;
+            if (*s == 'u' || *s == 'U') {
+                size_t digits = *s == 'u' ? 4 : 8;
+                unsigned long cp = 0;
+                s++;
+                for (size_t i = 0; i < digits; i++) {
+                    int d;
+                    if (s == end || (d = hex_digit(*s)) < 0)
+                        return 0;
+                    cp = (cp << 4) | (unsigned long)d;
+                    s++;
+                }
+                if (cp == 0 || (cp >= 0xd800 && cp <= 0xdfff))
+                    return 0;
+                if (!append_utf8(out, outcap, &n, cp))
+                    return 0;
+                continue;
+            }
+            switch (*s) {
+            case 'b': out[n++] = '\b'; break;
+            case 't': out[n++] = '\t'; break;
+            case 'n': out[n++] = '\n'; break;
+            case 'f': out[n++] = '\f'; break;
+            case 'r': out[n++] = '\r'; break;
+            case '"': out[n++] = '"'; break;
+            case '\\': out[n++] = '\\'; break;
+            default: return 0;
+            }
+            s++;
+        } else {
+            size_t len;
+            unsigned long cp;
+            if (!raw_utf8_char(s, end, &len, &cp)
+                || (cp < 0x20 && cp != '\t')
+                || (cp >= 0x7f && cp <= 0x9f)
+                || n + len >= outcap)
+                return 0;
+            memcpy(out + n, s, len);
+            n += len;
+            s += len;
+        }
     }
     if (s == end)
         return 0;
     out[n] = '\0';
     *pv = s + 1;
     return 1;
+}
+
+static char *find_comment(char *line, char *end)
+{
+    int quoted = 0;
+    int escaped = 0;
+    for (char *s = line; s < end; s++) {
+        if (quoted && escaped) {
+            escaped = 0;
+            continue;
+        }
+        if (quoted && *s == '\\') {
+            escaped = 1;
+            continue;
+        }
+        if (*s == '"') {
+            quoted = !quoted;
+            continue;
+        }
+        if (!quoted && *s == '#')
+            return s;
+    }
+    return end;
 }
 
 typedef DA(char *) StrPtrList;
@@ -92,39 +246,120 @@ static int parse_str_array(char **pv, char *end, StrPtrList *out)
     if (s == end || *s != '[')
         return 0;
     s++;
+    while (s < end && (*s == ' ' || *s == '\t' || *s == '\r'))
+        s++;
+    if (s < end && *s == ']') {
+        s++;
+        if (!only_space(s, end))
+            return 0;
+        *pv = s;
+        return 1;
+    }
     for (;;) {
         char tmp[512];
-        while (s < end && (*s == ' ' || *s == '\t' || *s == ','))
-            s++;
-        if (s < end && *s == ']')
-            return 1;
         if (!parse_quoted(&s, end, tmp, sizeof(tmp)))
             return 0;
         da_push(out, dup_str(tmp));
+        while (s < end && (*s == ' ' || *s == '\t' || *s == '\r'))
+            s++;
+        if (s < end && *s == ']') {
+            s++;
+            if (!only_space(s, end))
+                return 0;
+            *pv = s;
+            return 1;
+        }
+        if (s == end || *s != ',')
+            return 0;
+        s++;
+        while (s < end && (*s == ' ' || *s == '\t' || *s == '\r'))
+            s++;
+        if (s < end && *s == ']') {
+            s++;
+            if (!only_space(s, end))
+                return 0;
+            *pv = s;
+            return 1;
+        }
     }
 }
 
 /* { path = "..", git = "..." } -> dep fields */
-static int parse_dep_table(char *s, char *end, PkgDep *dep)
+static int parse_dep_table(char *s, char *end, PkgDep *dep, PkgError *error,
+                           size_t line_number)
 {
+    unsigned int seen_fields = 0;
     while (s < end) {
-        while (s < end && (*s == ' ' || *s == '\t' || *s == ','))
+        while (s < end && (*s == ' ' || *s == '\t' || *s == '\r'))
             s++;
-        if (s < end && *s == '}')
+        if (s < end && *s == '}') {
+            if (dep->source_type == PKG_DEP_SOURCE_UNSPECIFIED) {
+                pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                              "dependency '%s' must declare a source",
+                              dep->name);
+                return 0;
+            }
+            s++;
+            if (!only_space(s, end)) {
+                pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                              "dependency '%s' has trailing inline table content",
+                              dep->name);
+                return 0;
+            }
             return 1;
-        if (s >= end)
+        }
+        if (s >= end) {
+            pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                          "dependency '%s' has an unterminated inline table",
+                          dep->name);
             return 0;
+        }
         char *keq = memchr(s, '=', (size_t)(end - s));
-        if (!keq)
+        if (!keq) {
+            pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                          "dependency '%s' has a malformed inline table",
+                          dep->name);
             return 0;
+        }
         char *ks = s;
         char *ke = keq;
         trim(&ks, ke);
         *ke = '\0';
+        unsigned int field_bit = 0;
+        if (strcmp(ks, "path") == 0)
+            field_bit = 1u << 0;
+        else if (strcmp(ks, "git") == 0)
+            field_bit = 1u << 1;
+        else if (strcmp(ks, "url") == 0)
+            field_bit = 1u << 2;
+        else if (strcmp(ks, "rev") == 0 || strcmp(ks, "tag") == 0)
+            field_bit = 1u << 3;
+        else if (strcmp(ks, "sha256") == 0)
+            field_bit = 1u << 4;
+        if (field_bit && (seen_fields & field_bit)) {
+            pkg_error_set(error, PKG_ERROR_DUPLICATE, line_number,
+                          "dependency '%s' has duplicate field '%s'",
+                          dep->name, ks);
+            return 0;
+        }
+        seen_fields |= field_bit;
         char tmp[512];
         char *v = keq + 1;
-        if (!parse_quoted(&v, end, tmp, sizeof(tmp)))
+        if (!parse_quoted(&v, end, tmp, sizeof(tmp))) {
+            pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                          "dependency '%s' field '%s' must be a string",
+                          dep->name, ks);
             return 0;
+        }
+        if (strcmp(ks, "path") == 0 || strcmp(ks, "git") == 0
+            || strcmp(ks, "url") == 0) {
+            if (dep->source_type != PKG_DEP_SOURCE_UNSPECIFIED) {
+                pkg_error_set(error, PKG_ERROR_CONFLICT, line_number,
+                              "dependency '%s' declares multiple sources",
+                              dep->name);
+                return 0;
+            }
+        }
         if (strcmp(ks, "path") == 0) {
             dep->source_type = PKG_DEP_SOURCE_PATH;
             copy_clamped(dep->path, sizeof(dep->path), tmp);
@@ -142,7 +377,29 @@ static int parse_dep_table(char *s, char *end, PkgDep *dep)
         if (strcmp(ks, "sha256") == 0)
             copy_clamped(dep->sha256, sizeof(dep->sha256), tmp);
         s = v;
+        while (s < end && (*s == ' ' || *s == '\t' || *s == '\r'))
+            s++;
+        if (s < end && *s == ',') {
+            s++;
+            char *next = s;
+            while (next < end && (*next == ' ' || *next == '\t' || *next == '\r'))
+                next++;
+            if (next == end || *next == '}' || *next == ',') {
+                pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                              "dependency '%s' has an empty inline table field",
+                              dep->name);
+                return 0;
+            }
+        } else if (s < end && *s != '}') {
+            pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                          "dependency '%s' inline table fields must be comma-separated",
+                          dep->name);
+            return 0;
+        }
     }
+    pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                  "dependency '%s' has an unterminated inline table",
+                  dep->name);
     return 0;
 }
 
@@ -202,34 +459,57 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
     text[n + 1] = '\0';
     fclose(f);
 
+    char *nul = memchr(text, '\0', (size_t)n);
+    if (nul) {
+        size_t bad_line = 1;
+        for (char *s = text; s < nul; s++)
+            if (*s == '\n')
+                bad_line++;
+        pkg_error_set(error, PKG_ERROR_SYNTAX, bad_line,
+                      "manifest contains an embedded NUL byte");
+        free(text);
+        return 1;
+    }
+
     zov_path_dirname(toml_path, p->dir, sizeof(p->dir));
 
     PkgSection sec = SEC_NONE;
     PkgDep cur_dep;
     int have_cur_dep = 0;
+    unsigned int seen_package_fields = 0;
+    unsigned int seen_clib_fields = 0;
+    unsigned int seen_sections = 0;
     size_t line_number = 0;
     char *line = text;
     while (*line) {
         char *nl = strchr(line, '\n');
         char *end = nl;
         line_number++;
-        char *hash = memchr(line, '#', (size_t)(end - line));
-        if (hash && hash != line)
-            end = hash; /* trailing comments only */
+        end = find_comment(line, end);
         char *s = line;
         line = nl ? nl + 1 : line + strlen(line);
         trim(&s, end);
         if (!*s)
             continue;
         if (*s == '[') {
+            if (s + 1 < end && s[1] == '[') {
+                pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                              "array tables are not supported in package manifests");
+                goto parse_error;
+            }
             if (have_cur_dep) {
                 da_push(&p->deps, cur_dep);
                 have_cur_dep = 0;
             }
-            char *cb = strchr(s, ']');
+            char *cb = memchr(s + 1, ']', (size_t)(end - (s + 1)));
             if (!cb) {
                 pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
                               "unterminated section header");
+                goto parse_error;
+            }
+            if (!only_space(cb + 1, end)) {
+                pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                              "unexpected content after section header");
                 goto parse_error;
             }
             *cb = '\0';
@@ -239,7 +519,26 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
             size_t nl2 = strlen(ns);
             while (nl2 && (ns[nl2 - 1] == ' ' || ns[nl2 - 1] == '\t'))
                 ns[--nl2] = '\0';
+            unsigned int section_bit = 0;
+            if (strcmp(ns, "package") == 0)
+                section_bit = 1u << 0;
+            else if (strcmp(ns, "c-libraries") == 0)
+                section_bit = 1u << 2;
+            /* The legacy `zov pkg add` appends one dependencies table per
+             * dependency. Accept those repeated tables during migration;
+             * duplicate dependency keys are still rejected below. */
+            if (section_bit && (seen_sections & section_bit)) {
+                pkg_error_set(error, PKG_ERROR_DUPLICATE, line_number,
+                              "duplicate manifest section '[%s]'", ns);
+                goto parse_error;
+            }
+            seen_sections |= section_bit;
             section_from_name(ns, &sec);
+            if (sec == SEC_NONE) {
+                pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                              "unsupported manifest section '[%s]'", ns);
+                goto parse_error;
+            }
             continue;
         }
         char *eq = strchr(s, '=');
@@ -254,6 +553,25 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
         trim(&ks, ke);
         char *v = eq + 1;
         if (sec == SEC_PACKAGE) {
+            unsigned int field_bit = 0;
+            if (strcmp(ks, "freestanding") == 0)
+                field_bit = 1u << 0;
+            else if (strcmp(ks, "name") == 0)
+                field_bit = 1u << 1;
+            else if (strcmp(ks, "version") == 0)
+                field_bit = 1u << 2;
+            else if (strcmp(ks, "edition") == 0)
+                field_bit = 1u << 3;
+            else if (strcmp(ks, "zovc") == 0)
+                field_bit = 1u << 4;
+            else if (strcmp(ks, "entry") == 0)
+                field_bit = 1u << 5;
+            if (field_bit && (seen_package_fields & field_bit)) {
+                pkg_error_set(error, PKG_ERROR_DUPLICATE, line_number,
+                              "duplicate package field '%s'", ks);
+                goto parse_error;
+            }
+            seen_package_fields |= field_bit;
             char tmp[512];
             if (strcmp(ks, "freestanding") == 0) {
                 /* bare boolean: true/false (quoted spelling also fine) */
@@ -261,6 +579,10 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
                     char *vs = v;
                     trim(&vs, end);
                     copy_clamped(tmp, sizeof(tmp), vs);
+                } else if (!only_space(v, end)) {
+                    pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                                  "package.freestanding has trailing content");
+                    goto parse_error;
                 }
                 if (strcmp(tmp, "true") != 0 && strcmp(tmp, "false") != 0
                     && strcmp(tmp, "1") != 0 && strcmp(tmp, "0") != 0) {
@@ -274,6 +596,11 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
                 if (!parse_quoted(&v, end, tmp, sizeof(tmp))) {
                     pkg_error_set(error, PKG_ERROR_VALUE, line_number,
                                   "package.%s must be a string", ks);
+                    goto parse_error;
+                }
+                if (!only_space(v, end)) {
+                    pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                                  "package.%s has trailing content", ks);
                     goto parse_error;
                 }
                 if (strcmp(ks, "name") == 0)
@@ -298,15 +625,19 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
             trim(&v0, end);
             v = v0;
             if (*v == '{') {
-                if (!parse_dep_table(v + 1, end, &cur_dep)) {
-                    pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
-                                  "dependency '%s' has a malformed inline table",
-                                  cur_dep.name);
+                if (!parse_dep_table(v + 1, end, &cur_dep, error,
+                                     line_number)) {
                     goto parse_error;
                 }
             } else {
                 char tmp[512];
                 if (parse_quoted(&v, end, tmp, sizeof(tmp))) {
+                    if (!only_space(v, end)) {
+                        pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                                      "dependency '%s' has trailing content",
+                                      cur_dep.name);
+                        goto parse_error;
+                    }
                     copy_clamped(cur_dep.path, sizeof(cur_dep.path), tmp);
                     cur_dep.source_type = PKG_DEP_SOURCE_PATH;
                 } else {
@@ -316,8 +647,26 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
                     goto parse_error;
                 }
             }
+            if (pkg_find_dep(p, cur_dep.name) != NULL
+                || (have_cur_dep
+                    && strcmp(cur_dep.name, ks) == 0)) {
+                pkg_error_set(error, PKG_ERROR_DUPLICATE, line_number,
+                              "duplicate dependency '%s'", cur_dep.name);
+                goto parse_error;
+            }
             have_cur_dep = 1;
         } else if (sec == SEC_CLIBS) {
+            unsigned int field_bit = 0;
+            if (strcmp(ks, "links") == 0)
+                field_bit = 1u << 0;
+            else if (strcmp(ks, "include_dirs") == 0)
+                field_bit = 1u << 1;
+            if (field_bit && (seen_clib_fields & field_bit)) {
+                pkg_error_set(error, PKG_ERROR_DUPLICATE, line_number,
+                              "duplicate c-libraries field '%s'", ks);
+                goto parse_error;
+            }
+            seen_clib_fields |= field_bit;
             if (strcmp(ks, "links") == 0) {
                 if (!parse_str_array(&v, end, (StrPtrList *)&p->links)) {
                     pkg_error_set(error, PKG_ERROR_VALUE, line_number,

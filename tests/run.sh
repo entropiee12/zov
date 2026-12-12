@@ -1529,6 +1529,10 @@ run_package() {
 }
 
 run_pkg_manifest_api() {
+    printf '[package]\nname = "nul\000hidden"\n' >"$TMP/pkg-manifest-nul.zov.toml"
+    printf '[package]\nname = "x\001y"\n' >"$TMP/pkg-manifest-control.zov.toml"
+    printf '[package]\nname = "x\177y"\n' >"$TMP/pkg-manifest-del.zov.toml"
+    printf '[package]\nname = "x\302\200y"\n' >"$TMP/pkg-manifest-c1.zov.toml"
     if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
         -I"$ROOT/include" "$ROOT/tests/pkg_manifest.c" \
         "$ROOT/pkg/manifest.c" "$ROOT/src/platform.c" \
@@ -1543,7 +1547,24 @@ run_pkg_manifest_api() {
         "$ROOT/tests/fixtures/pkg_manifest/zov.toml" \
         "$ROOT/tests/fixtures/pkg_manifest/invalid.zov.toml" \
         "$ROOT/tests/fixtures/pkg_manifest/invalid_inline_table.zov.toml" \
-        "$ROOT/tests/fixtures/pkg_manifest/missing.zov.toml"; then
+        "$ROOT/tests/fixtures/pkg_manifest/missing.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/conflicting_sources.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/duplicate_dependencies.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/unicode_escape.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/missing_comma.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/trailing_inline_content.zov.toml" \
+        "$TMP/pkg-manifest-nul.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/unicode_nul.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/invalid_array.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/duplicate_revision.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/duplicate_package_field.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/duplicate_clib_field.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/duplicate_package_section.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/array_table.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/trailing_section_content.zov.toml" \
+        "$TMP/pkg-manifest-control.zov.toml" \
+        "$TMP/pkg-manifest-del.zov.toml" \
+        "$TMP/pkg-manifest-c1.zov.toml"; then
         pass "package manifest API fixture"
     else
         fail "package manifest API fixture"

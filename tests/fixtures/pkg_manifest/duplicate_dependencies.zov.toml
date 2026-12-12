@@ -1,0 +1,5 @@
+[package]
+name = "duplicate-dependencies"
+[dependencies]
+dep = "vendor/first"
+dep = "vendor/second"

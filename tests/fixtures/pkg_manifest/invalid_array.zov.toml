@@ -1,0 +1,4 @@
+[package]
+name = "bad-array"
+[c-libraries]
+links = [, "m"]

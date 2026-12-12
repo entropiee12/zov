@@ -1,0 +1,4 @@
+[package]
+name = "conflicting-sources"
+[dependencies]
+dep = { path = "vendor/dep", git = "https://example.test/dep.git" }

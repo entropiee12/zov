@@ -1,0 +1,4 @@
+[package]
+name = "duplicate-revision"
+[dependencies]
+dep = { git = "https://example.invalid/repo.git", rev = "good", rev = "other" }

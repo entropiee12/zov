@@ -9,7 +9,7 @@ freestanding = true
 [dependencies]
 local = "vendor/local"
 remote_git = { git = "https://example.invalid/remote.git", rev = "0123456789abcdef0123456789abcdef01234567" }
-remote_archive = { url = "https://example.invalid/archive.tar.gz", sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+remote_archive = { url = "https://example.invalid/archive#fragment,stable.tar.gz", sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
 
 [c-libraries]
 links = ["m", "z"]

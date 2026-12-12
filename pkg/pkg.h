@@ -43,6 +43,8 @@ typedef enum PkgErrorCode {
     PKG_ERROR_MEMORY,
     PKG_ERROR_SYNTAX,
     PKG_ERROR_VALUE,
+    PKG_ERROR_DUPLICATE,
+    PKG_ERROR_CONFLICT,
 } PkgErrorCode;
 
 typedef struct PkgError {

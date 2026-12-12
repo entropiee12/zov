@@ -1,0 +1,5 @@
+[package]
+name = "duplicate-c-libraries"
+[c-libraries]
+links = ["m"]
+links = ["z"]
