@@ -27,6 +27,70 @@ static void set_error(PkgError *e, PkgErrorCode code, size_t line,
     va_end(ap);
 }
 
+static int scheme_is_file(const char *text, size_t length)
+{
+    static const char name[] = "file";
+    if (length != sizeof(name) - 1)return 0;
+    for (size_t i = 0; i < length; ++i)
+        if (tolower((unsigned char)text[i]) != name[i])return 0;
+    return 1;
+}
+
+int pkg_lock_redact_url(const char *url, char *out, size_t cap)
+{
+    static const char fallback[] = "redacted-url";
+    size_t length = 0, colon = 0, scheme_length, used = 0;
+    const char *authority, *authority_end, *host, *end;
+    if (!url || !out || !cap)return 0;
+    while (length < 4096 && url[length])length++;
+    if (length == 4096)goto malformed;
+    while (colon < length && url[colon] != ':') {
+        unsigned char c = (unsigned char)url[colon];
+        if (!(isalpha(c) || (colon && (isdigit(c) || c == '+' || c == '.' || c == '-'))))
+            break;
+        colon++;
+    }
+    if (!colon || colon >= length || url[colon] != ':'
+        || colon + 2 >= length || url[colon + 1] != '/'
+        || url[colon + 2] != '/')goto malformed;
+    scheme_length = colon;
+    authority = url + colon + 3;
+    end = url + length;
+    for (const char *p = authority; p < end; ++p)
+        if (*p == '?' || *p == '#') { end = p; break; }
+    authority_end = authority;
+    while (authority_end < end && *authority_end != '/')authority_end++;
+    host = authority;
+    for (const char *p = authority; p < authority_end; ++p)
+        if (*p == '@')host = p + 1;
+    if (host == authority_end
+        && !(scheme_is_file(url, scheme_length) && host == authority))
+        goto malformed;
+    for (const char *p = url; p < end; ++p)
+        if ((unsigned char)*p < 0x20 || *p == 0x7f)goto malformed;
+    if (scheme_length + 3 >= cap)goto malformed;
+    memcpy(out, url, scheme_length);
+    used = scheme_length;
+    out[used++] = ':';
+    out[used++] = '/';
+    out[used++] = '/';
+    size_t host_len = (size_t)(authority_end - host);
+    if (host_len >= cap - used)goto malformed;
+    memcpy(out + used, host, host_len);
+    used += host_len;
+    size_t path_len = (size_t)(end - authority_end);
+    if (path_len >= cap - used)goto malformed;
+    memcpy(out + used, authority_end, path_len);
+    used += path_len;
+    out[used] = '\0';
+    return 1;
+
+malformed:
+    if (sizeof(fallback) > cap)return 0;
+    memcpy(out, fallback, sizeof(fallback));
+    return 1;
+}
+
 void pkg_lock_free(PkgLock *lock)
 {
     if (!lock)return;
@@ -407,7 +471,12 @@ static int write_canonical(FILE *f, const PkgLock *lock)
             if (!write_field(f, "git", p->git)
                 || (p->rev[0] && !write_field(f, "rev", p->rev))
                 || !write_field(f, "commit", p->commit))return 0;
-        } else if (!write_field(f, "url", p->url) || !write_field(f, "sha256", p->sha256))return 0;
+        } else {
+            char safe_url[sizeof(p->url)];
+            if (!pkg_lock_redact_url(p->url, safe_url, sizeof(safe_url))
+                || !write_field(f, "url", safe_url)
+                || !write_field(f, "sha256", p->sha256))return 0;
+        }
     }
     return !ferror(f);
 }

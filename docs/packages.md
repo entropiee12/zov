@@ -15,17 +15,25 @@ The downloader verifies TLS certificates and hostnames, limits redirects to HTTP
 The adapter baseline is libgit2 1.0+ and libcurl 7.19.4+. CI installs the host packages through each platform's package manager and checks that both libraries report HTTPS/TLS support. The adapters use each platform package's default TLS backend and certificate trust configuration; the local fixture tests do not exercise live TLS handshakes or platform CA stores. The lower version bounds are declared API baselines; CI currently tests newer packages, so oldest-version compatibility still needs a dedicated run. libgit2 is GPL-2.0 with a linking exception. libcurl uses its curl license (an MIT/X11-style license). Their transitive TLS and compression dependencies retain their own licenses and notices; release bundling and notices must be reviewed if these libraries become runtime dependencies.
 
 Build the development CLI with `make USE_NATIVE_PKG=1`. In that build,
-`zov pkg fetch` and `zov pkg lock` handle path and Git graphs. Git pins
+`zov pkg fetch` and `zov pkg lock` handle path, Git, and URL graphs. URL
+archives are SHA-256 verified before they are unpacked. The native extractor
+supports gzip-compressed tar archives, USTAR, GNU long names, PAX path/size
+records, and safe internal symbolic and hard links; traversal, escaping links,
+and special files are rejected. Extraction uses a private staging directory,
+then publishes into the digest-keyed cache. Offline fetch re-extracts from the
+verified cached archive, repairing modified extracted files.
+
+Git pins
 are reused while the locked source URL and requested revision match the
 manifest. To resolve a moved branch intentionally, remove its pin from
 `zov.lock` before fetching online. Pass `--offline` to require both a
-matching lock pin and a cached checkout. Git checkouts for this mode live
-under `$ZOV_HOME/cache/native-git`, with the normal home fallback.
+matching lock pin and cached source. The native adapters share
+`$ZOV_HOME/cache`: Git checkouts live under `cache/git`, verified URL archives
+under `cache/dl/<sha256>`, and extracted URL packages under `cache/tar/<sha256>`.
+Without `ZOV_HOME`, the cache defaults to `$HOME/.zov/cache`.
 
-Use the default build for URL dependencies and for package commands that
-build or run remote projects. Those commands still use the legacy
-cache and may write a legacy lockfile. Install and distribution targets
-require the default build.
+Remote build/run commands still use the legacy package manager and may write a
+legacy lockfile. Install and distribution targets require the default build.
 
 Compiler commands such as `zov check` and `zov build` work with local dependencies offline. For remote dependencies, use `zov pkg fetch` before compiling locally, or `zov pkg build` to resolve and build. The package manager passes cached dependencies to the offline compiler. Package commands can use the network; `zov pkg build --offline` requires cached dependencies.
 
@@ -102,6 +110,10 @@ sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 ```
 
 Each `id` is unique in the lockfile. `parent_id` is `root` for a direct dependency or the declaring package's `id` for a transitive dependency. Path sources store a path relative to the declaring package's manifest. Git sources store both the requested `rev` when present and the resolved immutable `commit`. URL sources require a SHA-256 digest. Version strings are informational and do not identify a source. Legacy FNV checksums are not cryptographic integrity checks.
+
+URL fetches use the full URL from `zov.toml`. The lockfile stores the URL's
+scheme, host, and path with userinfo, query parameters, and fragments removed;
+the SHA-256 digest pins the exact archive bytes.
 
 ---
 

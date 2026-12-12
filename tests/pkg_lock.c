@@ -51,6 +51,49 @@ int main(int argc, char **argv)
     assert(strcmp(loaded.packages.items[1].parent_id, "root/local") == 0);
     pkg_lock_free(&loaded);
 
+    PkgLock direct = {0};
+    direct.schema_version = 1;
+    PkgLockEntry url_entry;
+    memset(&url_entry, 0, sizeof(url_entry));
+    strcpy(url_entry.id, "root/direct_url");
+    strcpy(url_entry.parent_id, "root");
+    strcpy(url_entry.name, "direct_url");
+    url_entry.source_type = PKG_DEP_SOURCE_URL;
+    strcpy(url_entry.url,
+           "HTTPS://direct-user:direct-pass@example.invalid/pkg.tgz?token=direct-query-secret#direct-fragment-secret");
+    strcpy(url_entry.sha256,
+           "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    da_push(&direct.packages, url_entry);
+    PkgLockEntry malformed_entry;
+    memset(&malformed_entry, 0, sizeof(malformed_entry));
+    strcpy(malformed_entry.id, "root/malformed_url");
+    strcpy(malformed_entry.parent_id, "root");
+    strcpy(malformed_entry.name, "malformed_url");
+    malformed_entry.source_type = PKG_DEP_SOURCE_URL;
+    strcpy(malformed_entry.url,
+           "HtTpS:/bad-user:bad-pass@example.invalid/pkg?token=bad-query-secret");
+    strcpy(malformed_entry.sha256,
+           "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    da_push(&direct.packages, malformed_entry);
+    assert(pkg_lock_write_atomic(&direct, argv[1], &error) == 0);
+    f = fopen(argv[1], "rb");
+    assert(f != NULL);
+    char serialized[8192];
+    size_t serialized_len = fread(serialized, 1, sizeof(serialized) - 1, f);
+    assert(!ferror(f));
+    assert(fclose(f) == 0);
+    serialized[serialized_len] = '\0';
+    assert(strstr(serialized, "HTTPS://example.invalid/pkg.tgz") != NULL);
+    assert(strstr(serialized, "redacted-url") != NULL);
+    assert(!strstr(serialized, "direct-user"));
+    assert(!strstr(serialized, "direct-pass"));
+    assert(!strstr(serialized, "direct-query-secret"));
+    assert(!strstr(serialized, "direct-fragment-secret"));
+    assert(!strstr(serialized, "bad-user"));
+    assert(!strstr(serialized, "bad-pass"));
+    assert(!strstr(serialized, "bad-query-secret"));
+    pkg_lock_free(&direct);
+
     f = fopen(argv[2], "wb");
     assert(f != NULL);
     fputs("[[package]]\nname = \"archive\"\nsource = \"url\"\n"

@@ -93,7 +93,7 @@ if "$zov" pkg fetch --offine > option.log 2>&1; then
     exit 1
 fi
 cmp first.lock zov.lock
-set -- cache-home/cache/native-git/*/"$first"
+set -- cache-home/cache/git/*/"$first"
 test "$#" -eq 1
 checkout=$1
 test -d "$checkout/.git"
@@ -147,6 +147,66 @@ if "$zov" pkg fetch --offline > offline.log 2>&1; then
     exit 1
 fi
 cmp first.lock zov.lock
+
+# URL dependencies are verified before publication and can be rebuilt offline
+# from the digest-addressed archive when their extracted cache is modified.
+mkdir -p "$tmp/url-package"
+printf '%s\n' '[package]' 'name = "archive-child"' > "$tmp/url-package/zov.toml"
+printf '%s\n' 'verified archive payload' > "$tmp/url-package/payload.txt"
+tar -czf "$tmp/archive-child.tar.gz" -C "$tmp/url-package" .
+if command -v sha256sum >/dev/null 2>&1; then
+    archive_sha=$(sha256sum "$tmp/archive-child.tar.gz" | awk '{ print tolower($1) }')
+elif command -v sha256 >/dev/null 2>&1; then
+    archive_sha=$(sha256 -q "$tmp/archive-child.tar.gz" | tr 'A-F' 'a-f')
+else
+    archive_sha=$(shasum -a 256 "$tmp/archive-child.tar.gz" | awk '{ print tolower($1) }')
+fi
+mkdir "$tmp/url-project"
+url_project=$tmp/url-project
+if command -v cygpath >/dev/null 2>&1; then
+    url_project=$(cygpath -am "$url_project")
+fi
+cd "$url_project"
+export ZOV_HOME=./url-cache-home
+printf '%s\n' '[package]' 'name = "url-parent"' '[dependencies]' \
+    "archive_child = { url = \"file://$tmp/archive-child.tar.gz\", sha256 = \"$archive_sha\" }" > zov.toml
+"$zov" pkg fetch
+grep -F "sha256 = \"$archive_sha\"" zov.lock
+test -f "url-cache-home/cache/dl/$archive_sha"
+test -f "url-cache-home/cache/tar/$archive_sha/payload.txt"
+printf '%s\n' tampered > "url-cache-home/cache/tar/$archive_sha/payload.txt"
+"$zov" pkg fetch --offline
+grep -F 'verified archive payload' "url-cache-home/cache/tar/$archive_sha/payload.txt"
+grep -F "sha256 = \"$archive_sha\"" zov.lock
+
+# A digest-verified package with no manifest is rejected after extraction.
+# Its read-only member must not leave a private Windows staging directory.
+mkdir "$tmp/read-only-package"
+printf '%s\n' 'read-only archive member' > "$tmp/read-only-package/payload.txt"
+chmod 444 "$tmp/read-only-package/payload.txt"
+tar -czf "$tmp/read-only-package.tar.gz" -C "$tmp/read-only-package" .
+if command -v sha256sum >/dev/null 2>&1; then
+    readonly_sha=$(sha256sum "$tmp/read-only-package.tar.gz" | awk '{ print tolower($1) }')
+elif command -v sha256 >/dev/null 2>&1; then
+    readonly_sha=$(sha256 -q "$tmp/read-only-package.tar.gz" | tr 'A-F' 'a-f')
+else
+    readonly_sha=$(shasum -a 256 "$tmp/read-only-package.tar.gz" | awk '{ print tolower($1) }')
+fi
+cp zov.lock valid-url.lock
+printf '%s\n' '[package]' 'name = "url-parent"' '[dependencies]' \
+    "readonly_child = { url = \"file://$tmp/read-only-package.tar.gz\", sha256 = \"$readonly_sha\" }" > zov.toml
+if "$zov" pkg fetch > missing-manifest.log 2>&1; then
+    exit 1
+fi
+grep -F 'does not contain a regular zov.toml package manifest' missing-manifest.log
+cmp valid-url.lock zov.lock
+test ! -e "url-cache-home/cache/tar/$readonly_sha"
+for stage in url-cache-home/cache/tar/.stage-*; do
+    if [ -e "$stage" ]; then
+        exit 1
+    fi
+done
+
 printf '%s\n' 'lock_version = invalid' > zov.lock
 cp zov.lock malformed.lock
 if "$zov" pkg lock > invalid.log 2>&1; then

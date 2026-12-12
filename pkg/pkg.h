@@ -93,6 +93,8 @@ int pkg_lock_load(PkgLock *lock, const char *path, PkgError *error);
 /* Validate and atomically replace path with canonical lock version 1. */
 int pkg_lock_write_atomic(const PkgLock *lock, const char *path,
                           PkgError *error);
+/* Produces a lock-safe URL with userinfo, query and fragment removed. */
+int pkg_lock_redact_url(const char *url, char *out, size_t out_cap);
 void pkg_lock_free(PkgLock *lock);
 
 /* Resolve a manifest into lock version 1 records. Local path dependencies are

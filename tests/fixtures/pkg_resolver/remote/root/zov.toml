@@ -3,4 +3,5 @@ name = "remote_root"
 
 [dependencies]
 gitdep = { git = "https://example.invalid/repo.git", rev = "v1" }
-url_dep = { url = "https://example.invalid/archive.tgz", sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }
+url_dep = { url = "HTTPS://fixture-user:fixture-pass@example.invalid/releases/archive.tgz?token=fixture-query-secret#fixture-fragment-secret", sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }
+bad_url = { url = "hTtps:/broken-user:broken-pass@example.invalid/pkg.tgz?token=malformed-query-secret#malformed-fragment-secret", sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }

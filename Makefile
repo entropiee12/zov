@@ -39,7 +39,7 @@ test-analysis-api: FORCE
 
 test-pkg-native: FORCE
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
-	+USE_NATIVE_PKG=1 sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
+	+NATIVE_PKG_TEST=1 USE_NATIVE_PKG=1 sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
 	+@status=0; sh tests/pkg_native_cli.sh "$$(pwd)/zov" || status=$$?; \
 	    $(NATIVE_PKG_ENV) sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias || exit $$?; \
 	    exit "$$status"

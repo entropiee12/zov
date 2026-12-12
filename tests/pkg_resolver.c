@@ -134,8 +134,17 @@ static int fetch_fixture(const PkgDep *dependency, const char *parent_id,
     FetchState *state = context;
     state->calls++;
     assert(strcmp(parent_id, "root") == 0);
-    assert(strcmp(dependency_id, dependency->source_type == PKG_DEP_SOURCE_GIT
-                                  ? "root/gitdep" : "root/url_dep") == 0);
+    const char *expected_id = dependency->source_type == PKG_DEP_SOURCE_GIT
+                              ? "root/gitdep"
+                              : !strcmp(dependency->name, "url_dep")
+                                ? "root/url_dep" : "root/bad_url";
+    assert(strcmp(dependency_id, expected_id) == 0);
+    if (!strcmp(dependency->name, "url_dep"))
+        assert(strcmp(dependency->url,
+            "HTTPS://fixture-user:fixture-pass@example.invalid/releases/archive.tgz?token=fixture-query-secret#fixture-fragment-secret") == 0);
+    if (!strcmp(dependency->name, "bad_url"))
+        assert(strcmp(dependency->url,
+            "hTtps:/broken-user:broken-pass@example.invalid/pkg.tgz?token=malformed-query-secret#malformed-fragment-secret") == 0);
     assert(strcmp(declaring_dir, state->expected_declaring_dir) == 0);
     if (state->fail) {
         error->code = PKG_ERROR_IO;
@@ -168,8 +177,8 @@ static void test_remote_fetch(const char *fixtures)
     state.calls = 0;
     state.fail = 0;
     assert(pkg_resolve(manifest, fetch_fixture, &state, &lock, &error) == 0);
-    assert(state.calls == 2);
-    assert(lock.packages.len == 2);
+    assert(state.calls == 3);
+    assert(lock.packages.len == 3);
     PkgLockEntry *git = find_entry(&lock, "root/gitdep");
     PkgLockEntry *url = find_entry(&lock, "root/url_dep");
     assert(git && git->source_type == PKG_DEP_SOURCE_GIT);
@@ -180,6 +189,43 @@ static void test_remote_fetch(const char *fixtures)
     assert(url && url->source_type == PKG_DEP_SOURCE_URL);
     assert(strcmp(url->sha256,
                   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") == 0);
+    assert(strcmp(url->url, "HTTPS://example.invalid/releases/archive.tgz") == 0);
+    PkgLockEntry *bad_url = find_entry(&lock, "root/bad_url");
+    assert(bad_url && strcmp(bad_url->url, "redacted-url") == 0);
+    char serialized_path[1024];
+    assert(snprintf(serialized_path, sizeof(serialized_path),
+                    "%s/remote/url-redaction.lock", fixtures)
+           < (int)sizeof(serialized_path));
+    /* Exercise the persistence boundary even when callers construct a raw
+     * lock entry directly instead of going through pkg_resolve(). */
+    strcpy(url->url,
+           "https://direct-user:direct-pass@example.invalid/archive.tgz?token=direct-query-secret#direct-fragment-secret");
+    strcpy(bad_url->url,
+           "hTtps:/malformed-user:malformed-pass@example.invalid/archive.tgz?token=direct-malformed-secret");
+    assert(pkg_lock_write_atomic(&lock, serialized_path, &error) == 0);
+    FILE *serialized = fopen(serialized_path, "rb");
+    assert(serialized != NULL);
+    char contents[8192];
+    size_t contents_len = fread(contents, 1, sizeof(contents) - 1, serialized);
+    assert(!ferror(serialized));
+    assert(fclose(serialized) == 0);
+    contents[contents_len] = '\0';
+    assert(!strstr(contents, "fixture-user"));
+    assert(!strstr(contents, "fixture-pass"));
+    assert(!strstr(contents, "fixture-query-secret"));
+    assert(!strstr(contents, "fixture-fragment-secret"));
+    assert(!strstr(contents, "broken-user"));
+    assert(!strstr(contents, "broken-pass"));
+    assert(!strstr(contents, "malformed-query-secret"));
+    assert(!strstr(contents, "malformed-fragment-secret"));
+    assert(!strstr(contents, "direct-user"));
+    assert(!strstr(contents, "direct-pass"));
+    assert(!strstr(contents, "direct-query-secret"));
+    assert(!strstr(contents, "direct-fragment-secret"));
+    assert(!strstr(contents, "malformed-user"));
+    assert(!strstr(contents, "malformed-pass"));
+    assert(!strstr(contents, "direct-malformed-secret"));
+    assert(remove(serialized_path) == 0);
     pkg_lock_free(&lock);
 
     PkgLock no_fetch_lock = {0};

@@ -203,7 +203,7 @@ static int append_resolved(ResolveContext *ctx, const Pkg *declaring,
         }
         break;
     case PKG_DEP_SOURCE_URL:
-        if (!copy_checked(entry.url, sizeof(entry.url), dep->url)
+        if (!pkg_lock_redact_url(dep->url, entry.url, sizeof(entry.url))
             || !copy_checked(entry.sha256, sizeof(entry.sha256), dep->sha256)) {
             resolve_error(ctx->error, PKG_ERROR_VALUE, 0,
                           "URL fields exceed the lockfile limit for '%s'",

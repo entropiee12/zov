@@ -3,11 +3,33 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "cli.h"
+#include "archive.h"
+#include "download.h"
 #include "git.h"
+#include "integrity.h"
 #include "platform.h"
 
 #include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
+#include <time.h>
+
+#ifdef _WIN32
+#include <process.h>
+#include <sys/stat.h>
+#include <windows.h>
+#define pkg_getpid _getpid
+#define pkg_rename _rename
+#else
+#include <dirent.h>
+#include <unistd.h>
+#define pkg_getpid getpid
+#define pkg_rename rename
+#endif
+
+#define PKG_CLI_PATH_CAP 4096
 
 typedef struct FetchContext {
     PkgLock prior;
@@ -15,6 +37,9 @@ typedef struct FetchContext {
     int offline;
     char cache_root[4096];
 } FetchContext;
+
+static int path_exists(const char *path);
+static int regular_file_exists(const char *path);
 
 static int cli_error(PkgError *error, PkgErrorCode code, const char *message)
 {
@@ -27,12 +52,12 @@ static int cli_error(PkgError *error, PkgErrorCode code, const char *message)
 static int cache_root(FetchContext *ctx, PkgError *error)
 {
     const char *home = getenv("ZOV_HOME");
-    const char *suffix = "/cache/native-git";
+    const char *suffix = "/cache";
     char cwd[4096];
     int n;
     if (!home || !*home) {
         home = getenv("HOME");
-        suffix = "/.zov/cache/native-git";
+        suffix = "/.zov/cache";
         if (!home || !*home) {
 #ifdef _WIN32
             home = getenv("TEMP");
@@ -50,34 +75,326 @@ static int cache_root(FetchContext *ctx, PkgError *error)
         n = snprintf(ctx->cache_root, sizeof(ctx->cache_root), "%s/%s%s", cwd, home, suffix);
     }
     if (n < 0 || (size_t)n >= sizeof(ctx->cache_root))
-        return cli_error(error, PKG_ERROR_VALUE, "Git cache path is too long");
+        return cli_error(error, PKG_ERROR_VALUE, "package cache path is too long");
     return 0;
 }
 
-static int fetch_git(const PkgDep *dep, const char *parent_id,
-                     const char *dependency_id, const char *declaring_dir,
-                     char *package_dir, size_t package_dir_cap,
-                     char *commit, size_t commit_cap, void *context,
-                     PkgError *error)
+static int path_is_directory(const char *path)
+{
+#ifdef _WIN32
+    DWORD attributes = GetFileAttributesA(path);
+    return attributes != INVALID_FILE_ATTRIBUTES
+           && (attributes & FILE_ATTRIBUTE_DIRECTORY)
+           && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT);
+#else
+    struct stat st;
+    return lstat(path, &st) == 0 && S_ISDIR(st.st_mode);
+#endif
+}
+
+static int ensure_directory_tree(const char *path)
+{
+    char copy[PKG_CLI_PATH_CAP];
+    size_t length = strlen(path);
+    if (!length || length >= sizeof(copy))return 0;
+    memcpy(copy, path, length + 1);
+    for (size_t i = 1; i < length; ++i) {
+        if (copy[i] != '/' && copy[i] != '\\')continue;
+#ifdef _WIN32
+        if (i == 2 && copy[1] == ':')continue;
+#endif
+        char saved = copy[i];
+        copy[i] = '\0';
+        if (*copy && zov_mkdir(copy, 0700) != 0
+            && (errno != EEXIST || !path_is_directory(copy))) {
+            copy[i] = saved;
+            return 0;
+        }
+        copy[i] = saved;
+    }
+    if (zov_mkdir(copy, 0700) == 0)return 1;
+    return errno == EEXIST && path_is_directory(copy);
+}
+
+static int cache_subpath(const FetchContext *ctx, const char *name,
+                         char *out, size_t cap)
+{
+    int n = snprintf(out, cap, "%s/%s", ctx->cache_root, name);
+    return n >= 0 && (size_t)n < cap;
+}
+
+static void normalize_sha256(const char *input, char output[65])
+{
+    for (size_t i = 0; i < 64; ++i) {
+        char c = input[i];
+        output[i] = c >= 'A' && c <= 'F' ? (char)(c - 'A' + 'a') : c;
+    }
+    output[64] = '\0';
+}
+
+static int cache_file_valid(const char *path, const char *expected)
+{
+    char actual[65], normalized[65];
+    normalize_sha256(expected, normalized);
+    return pkg_sha256_file(path, actual) && strcmp(actual, normalized) == 0;
+}
+
+static int package_root_path(const char *final, const char *relative,
+                             char *out, size_t cap)
+{
+    int n = !strcmp(relative, ".") ? snprintf(out, cap, "%s", final)
+             : snprintf(out, cap, "%s/%s", final, relative);
+    return n >= 0 && (size_t)n < cap;
+}
+
+static int package_root_relative(const char *stage, const char *package_root,
+                                 char *relative, size_t relative_cap)
+{
+    size_t root_len = strlen(stage);
+    if (!strcmp(stage, package_root)) {
+        if (relative_cap < 2)return 0;
+        strcpy(relative, ".");
+    } else {
+        if (strncmp(package_root, stage, root_len)
+            || package_root[root_len] != '/')return 0;
+        size_t len = strlen(package_root + root_len + 1);
+        if (len >= relative_cap)return 0;
+        memcpy(relative, package_root + root_len + 1, len + 1);
+    }
+    return 1;
+}
+
+static int remove_tree(const char *path)
+{
+#ifdef _WIN32
+    DWORD attributes = GetFileAttributesA(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES)return errno == ENOENT;
+    if ((attributes & FILE_ATTRIBUTE_READONLY)
+        && !SetFileAttributesA(path, attributes & ~FILE_ATTRIBUTE_READONLY))
+        return 0;
+    if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT)
+        || !(attributes & FILE_ATTRIBUTE_DIRECTORY))
+        return (attributes & FILE_ATTRIBUTE_DIRECTORY)
+               ? RemoveDirectoryA(path) != 0 : DeleteFileA(path) != 0;
+    char pattern[PKG_CLI_PATH_CAP];
+    if (snprintf(pattern, sizeof(pattern), "%s/*", path)
+        >= (int)sizeof(pattern))return 0;
+    WIN32_FIND_DATAA data;
+    HANDLE handle = FindFirstFileA(pattern, &data);
+    if (handle != INVALID_HANDLE_VALUE) {
+        do {
+            if (!strcmp(data.cFileName, ".") || !strcmp(data.cFileName, ".."))
+                continue;
+            char child[PKG_CLI_PATH_CAP];
+            if (snprintf(child, sizeof(child), "%s/%s", path,
+                         data.cFileName) >= (int)sizeof(child)
+                || !remove_tree(child)) {
+                FindClose(handle);
+                return 0;
+            }
+        } while (FindNextFileA(handle, &data));
+        FindClose(handle);
+    }
+    return RemoveDirectoryA(path) != 0;
+#else
+    struct stat st;
+    if (lstat(path, &st) != 0)return errno == ENOENT;
+    if (!S_ISDIR(st.st_mode))return unlink(path) == 0;
+    DIR *dir = opendir(path);
+    if (!dir)return 0;
+    struct dirent *entry;
+    int ok = 1;
+    while ((entry = readdir(dir)) != NULL) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+            continue;
+        char child[PKG_CLI_PATH_CAP];
+        if (snprintf(child, sizeof(child), "%s/%s", path, entry->d_name)
+            >= (int)sizeof(child) || !remove_tree(child)) {
+            ok = 0;
+            break;
+        }
+    }
+    closedir(dir);
+    return ok && rmdir(path) == 0;
+#endif
+}
+
+static int load_fetch_context(FetchContext *ctx, PkgError *error)
+{
+    if (ctx->prior_loaded)return 0;
+    struct stat st;
+    if (stat("zov.lock", &st) == 0) {
+        if (!S_ISREG(st.st_mode))
+            return cli_error(error, PKG_ERROR_IO,
+                             "zov.lock must be a regular file");
+        if (pkg_lock_load(&ctx->prior, "zov.lock", error) != 0)return -1;
+    } else if (errno != ENOENT) {
+        return cli_error(error, PKG_ERROR_IO, "cannot inspect zov.lock");
+    }
+    if (cache_root(ctx, error) != 0)return -1;
+    ctx->prior_loaded = 1;
+    return 0;
+}
+
+static int path_exists(const char *path)
+{
+#ifdef _WIN32
+    return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+#else
+    struct stat st;
+    return lstat(path, &st) == 0;
+#endif
+}
+
+static int regular_file_exists(const char *path)
+{
+#ifdef _WIN32
+    DWORD attributes = GetFileAttributesA(path);
+    return attributes != INVALID_FILE_ATTRIBUTES
+           && !(attributes & FILE_ATTRIBUTE_DIRECTORY)
+           && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT);
+#else
+    struct stat st;
+    return lstat(path, &st) == 0 && S_ISREG(st.st_mode);
+#endif
+}
+
+static int package_manifest_exists(const char *package_root)
+{
+    char manifest[PKG_CLI_PATH_CAP];
+    if (snprintf(manifest, sizeof(manifest), "%s/zov.toml", package_root)
+        >= (int)sizeof(manifest))return 0;
+    return regular_file_exists(manifest);
+}
+
+static int reserve_stage(const char *tar_root, const char *digest,
+                         char *stage, size_t stage_cap)
+{
+    for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        int n = snprintf(stage, stage_cap, "%s/.stage-%s-%ld-%u", tar_root,
+                         digest, (long)pkg_getpid(), attempt);
+        if (n < 0 || (size_t)n >= stage_cap)return 0;
+        if (zov_mkdir(stage, 0700) == 0)return 1;
+        if (errno != EEXIST)return 0;
+    }
+    return 0;
+}
+
+static int extract_url_package(FetchContext *ctx, const PkgDep *dep,
+                               char *package_dir, size_t package_dir_cap,
+                               PkgError *error)
+{
+    char download_root[PKG_CLI_PATH_CAP], tar_root[PKG_CLI_PATH_CAP];
+    char archive_path[PKG_CLI_PATH_CAP], final[PKG_CLI_PATH_CAP];
+    char digest[65];
+    if (!cache_subpath(ctx, "dl", download_root, sizeof(download_root))
+        || !cache_subpath(ctx, "tar", tar_root, sizeof(tar_root))) {
+        return cli_error(error, PKG_ERROR_VALUE,
+                         "archive cache path is too long");
+    }
+    if (!ensure_directory_tree(download_root)
+        || !ensure_directory_tree(tar_root))
+        return cli_error(error, PKG_ERROR_IO,
+                         "cannot create package archive cache directories");
+    normalize_sha256(dep->sha256, digest);
+    if (snprintf(archive_path, sizeof(archive_path), "%s/%s",
+                 download_root, digest) >= (int)sizeof(archive_path)
+        || snprintf(final, sizeof(final), "%s/%s", tar_root, digest)
+           >= (int)sizeof(final))
+        return cli_error(error, PKG_ERROR_VALUE,
+                         "archive cache path is too long");
+    if (ctx->offline) {
+        if (!regular_file_exists(archive_path)
+            || !cache_file_valid(archive_path, dep->sha256))
+            return cli_error(error, PKG_ERROR_IO,
+                             "verified URL archive is missing from the offline cache");
+    } else if (pkg_download_verified(dep->url, dep->sha256, download_root,
+                                     archive_path, sizeof(archive_path),
+                                     error) != 0) {
+        return -1;
+    }
+
+    if (path_exists(final) && !path_is_directory(final))
+        return cli_error(error, PKG_ERROR_IO,
+                         "archive cache path is not a safe directory");
+
+    char stage[PKG_CLI_PATH_CAP], stage_package_root[PKG_CLI_PATH_CAP];
+    char root_relative[PKG_CLI_PATH_CAP];
+    if (!reserve_stage(tar_root, digest, stage, sizeof(stage)))
+        return cli_error(error, PKG_ERROR_IO,
+                         "cannot reserve a private archive extraction directory");
+    if (pkg_archive_extract_tar_gz(archive_path, stage, stage_package_root,
+                                   sizeof(stage_package_root), error) != 0) {
+        (void)remove_tree(stage);
+        return -1;
+    }
+    if (!package_manifest_exists(stage_package_root)) {
+        (void)remove_tree(stage);
+        return cli_error(error, PKG_ERROR_VALUE,
+                         "URL archive does not contain a regular zov.toml package manifest");
+    }
+    if (!package_root_relative(stage, stage_package_root, root_relative,
+                               sizeof(root_relative))) {
+        (void)remove_tree(stage);
+        return cli_error(error, PKG_ERROR_VALUE,
+                         "cannot record package archive root");
+    }
+
+    char backup[PKG_CLI_PATH_CAP] = "";
+    if (path_exists(final)) {
+        int moved = 0;
+        for (unsigned attempt = 0; attempt < 100; ++attempt) {
+            int n = snprintf(backup, sizeof(backup), "%s/.old-%s-%ld-%u",
+                             tar_root, digest, (long)pkg_getpid(), attempt);
+            if (n < 0 || (size_t)n >= sizeof(backup))break;
+            if (pkg_rename(final, backup) == 0) {
+                moved = 1;
+                break;
+            }
+            if (errno != EEXIST)break;
+        }
+        if (!moved) {
+            (void)remove_tree(stage);
+            return cli_error(error, PKG_ERROR_IO,
+                             "cannot replace an invalid archive cache entry");
+        }
+    }
+    if (pkg_rename(stage, final) != 0) {
+        int saved_errno = errno;
+        if (backup[0]) (void)pkg_rename(backup, final);
+        (void)remove_tree(stage);
+        char message[256];
+        snprintf(message, sizeof(message), "cannot publish extracted archive: %s",
+                 strerror(saved_errno));
+        return cli_error(error, PKG_ERROR_IO, message);
+    }
+    if (backup[0])(void)remove_tree(backup);
+    if (!package_root_path(final, root_relative, package_dir,
+                           package_dir_cap)
+        || !package_manifest_exists(package_dir)) {
+        return cli_error(error, PKG_ERROR_VALUE,
+                         "resolved archive package path is invalid");
+    }
+    return 0;
+}
+
+static int fetch_remote(const PkgDep *dep, const char *parent_id,
+                        const char *dependency_id, const char *declaring_dir,
+                        char *package_dir, size_t package_dir_cap,
+                        char *commit, size_t commit_cap, void *context,
+                        PkgError *error)
 {
     FetchContext *ctx = context;
     const char *pin = NULL;
+    char git_root[PKG_CLI_PATH_CAP];
     (void)declaring_dir;
+    if (load_fetch_context(ctx, error) != 0)return -1;
+    if (dep->source_type == PKG_DEP_SOURCE_URL)
+        return extract_url_package(ctx, dep, package_dir,
+                                   package_dir_cap, error);
     if (dep->source_type != PKG_DEP_SOURCE_GIT)
         return cli_error(error, PKG_ERROR_VALUE,
-                         "native fetch and lock support path and Git dependencies");
-    if (!ctx->prior_loaded) {
-        struct stat st;
-        if (stat("zov.lock", &st) == 0) {
-            if (!S_ISREG(st.st_mode))
-                return cli_error(error, PKG_ERROR_IO, "zov.lock must be a regular file");
-            if (pkg_lock_load(&ctx->prior, "zov.lock", error) != 0)return -1;
-        } else if (errno != ENOENT) {
-            return cli_error(error, PKG_ERROR_IO, "cannot inspect zov.lock");
-        }
-        if (cache_root(ctx, error) != 0)return -1;
-        ctx->prior_loaded = 1;
-    }
+                         "native fetch and lock support path, Git and URL dependencies");
     if (ctx->prior.schema_version == 1) {
         for (size_t i = 0; i < ctx->prior.packages.len; i++) {
             const PkgLockEntry *entry = &ctx->prior.packages.items[i];
@@ -91,7 +408,10 @@ static int fetch_git(const PkgDep *dep, const char *parent_id,
             }
         }
     }
-    return pkg_git_fetch(dep, ctx->cache_root, pin, ctx->offline,
+    if (!cache_subpath(ctx, "git", git_root, sizeof(git_root)))
+        return cli_error(error, PKG_ERROR_VALUE,
+                         "Git cache path is too long");
+    return pkg_git_fetch(dep, git_root, pin, ctx->offline,
                          package_dir, package_dir_cap, commit, commit_cap, error);
 }
 
@@ -114,7 +434,7 @@ int pkg_native_fetch_lock(int argc, char **argv)
     }
     if (stat("zov.toml", &st) != 0 && errno == ENOENT)return -1;
 
-    if (pkg_resolve("zov.toml", fetch_git, &ctx, &lock, &error) != 0
+    if (pkg_resolve("zov.toml", fetch_remote, &ctx, &lock, &error) != 0
         || pkg_lock_write_atomic(&lock, "zov.lock", &error) != 0) {
         fprintf(stderr, "zov pkg: error: %s\n", error.message);
     } else {
