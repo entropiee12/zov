@@ -407,9 +407,9 @@ static size_t windows_long_path_length(const char *root,
     require(root_length <= (size_t)-1 - name_length - 2,
             "Windows long-path fixture base is too large");
     size_t base_length = root_length + name_length + 2;
-    require(base_length < path_limit && path_limit - base_length > 100,
+    require(base_length < path_limit && path_limit - base_length - 1 > 105,
             "TMPDIR is too long for Windows long-name fixtures under 240 characters");
-    size_t available = path_limit - base_length;
+    size_t available = path_limit - base_length - 1;
     return preferred < available ? preferred : available;
 }
 #endif
