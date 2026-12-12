@@ -9,7 +9,25 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#include <io.h>
+#include <process.h>
+#define test_mkdir(path, mode) _mkdir(path)
+#define test_chdir _chdir
+#define test_unlink _unlink
+#define test_rmdir _rmdir
+#define test_chmod _chmod
+#define test_getpid _getpid
+#else
 #include <unistd.h>
+#define test_mkdir mkdir
+#define test_chdir chdir
+#define test_unlink unlink
+#define test_rmdir rmdir
+#define test_chmod chmod
+#define test_getpid getpid
+#endif
 
 static int fetch_calls;
 static int fetch_status;
@@ -92,12 +110,10 @@ static int write_text(const char *path, const char *text)
     return ok;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
-    char dir[256];
-    char path[512], data[8192], before[8192];
-    snprintf(dir, sizeof(dir), "/tmp/zov-init-add-%ld", (long)getpid());
-    if (mkdir(dir, 0700) != 0 || chdir(dir) != 0)return 1;
+    char data[8192], before[8192];
+    if (argc != 2 || test_chdir(argv[1]) != 0)return 1;
 
     char *init_argv[] = { (char *)"zov", (char *)"init", (char *)"demo" };
     if (pkg_native_init_add(3, init_argv) != 0)return 2;
@@ -111,12 +127,14 @@ int main(void)
         || !read_text("demo/zov.toml", data, sizeof(data))
         || strcmp(data, "preserve\n"))return 6;
 
-    if (mkdir("bad-toml", 0700) != 0 || mkdir("bad-toml/zov.toml", 0700) != 0)return 20;
+    if (test_mkdir("bad-toml", 0700) != 0
+        || test_mkdir("bad-toml/zov.toml", 0700) != 0)return 20;
     char *bad_toml_argv[] = { (char *)"zov", (char *)"init", (char *)"bad-toml" };
     if (pkg_native_init_add(3, bad_toml_argv) == 0)return 21;
     if (!write_text("target-manifest", "external file\n")
-        || mkdir("bad-link", 0700) != 0
-        || symlink("../target-manifest", "bad-link/zov.toml") != 0)return 28;
+        || test_mkdir("bad-link", 0700) != 0)return 28;
+#ifndef _WIN32
+    if (symlink("../target-manifest", "bad-link/zov.toml") != 0)return 28;
     char *bad_link_argv[] = { (char *)"zov", (char *)"init", (char *)"bad-link" };
     struct stat link_stat;
     if (pkg_native_init_add(3, bad_link_argv) == 0
@@ -124,8 +142,12 @@ int main(void)
         || !S_ISLNK(link_stat.st_mode)
         || !read_text("target-manifest", data, sizeof(data))
         || strcmp(data, "external file\n"))return 29;
-    if (mkdir("bad-main", 0700) != 0 || mkdir("bad-main/src", 0700) != 0
-        || mkdir("bad-main/src/main.zov", 0700) != 0)return 22;
+#else
+    puts("SKIP: init symlink-preservation regression unavailable on Windows");
+#endif
+    if (test_mkdir("bad-main", 0700) != 0
+        || test_mkdir("bad-main/src", 0700) != 0
+        || test_mkdir("bad-main/src/main.zov", 0700) != 0)return 22;
     char *bad_main_argv[] = { (char *)"zov", (char *)"init", (char *)"bad-main" };
     if (pkg_native_init_add(3, bad_main_argv) == 0)return 23;
 
@@ -162,7 +184,7 @@ int main(void)
     char *existing_argv[] = { (char *)"zov", (char *)"add", (char *)"newdep",
                               (char *)"--path", (char *)"vendor/new" };
     fetch_status = 0;
-    if (chmod("zov.toml", 0644) != 0)return 26;
+    if (test_chmod("zov.toml", 0644) != 0)return 26;
     if (pkg_native_init_add(5, existing_argv) != 0 || fetch_calls != 4)return 15;
     struct stat manifest_stat;
     if (stat("zov.toml", &manifest_stat) != 0
@@ -179,36 +201,6 @@ int main(void)
         || !strstr(data, "links = [\"m\"]"))return 18;
 
     if (pkg_native_init_add(3, (char *[]){ (char *)"zov", (char *)"other", (char *)"" }) != -1)return 19;
-    snprintf(path, sizeof(path), "%s/demo/src/main.zov", dir);
-    unlink(path);
-    snprintf(path, sizeof(path), "%s/demo/zov.toml", dir);
-    unlink(path);
-    snprintf(path, sizeof(path), "%s/demo/.gitignore", dir);
-    unlink(path);
-    snprintf(path, sizeof(path), "%s/demo/src", dir);
-    rmdir(path);
-    snprintf(path, sizeof(path), "%s/demo", dir);
-    rmdir(path);
-    rmdir("bad-toml/zov.toml");
-    rmdir("bad-toml/src");
-    rmdir("bad-toml");
-    unlink("bad-link/zov.toml");
-    rmdir("bad-link/src");
-    rmdir("bad-link");
-    unlink("target-manifest");
-    snprintf(path, sizeof(path), "%s/bad-main/src/main.zov", dir);
-    rmdir(path);
-    snprintf(path, sizeof(path), "%s/bad-main/src", dir);
-    rmdir(path);
-    snprintf(path, sizeof(path), "%s/bad-main/zov.toml", dir);
-    unlink(path);
-    snprintf(path, sizeof(path), "%s/bad-main/.gitignore", dir);
-    unlink(path);
-    snprintf(path, sizeof(path), "%s/bad-main", dir);
-    rmdir(path);
-    unlink("zov.toml");
-    chdir("/");
-    rmdir(dir);
     puts("native package init/add tests passed");
     return 0;
 }

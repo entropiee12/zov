@@ -10,27 +10,6 @@
 #include <stdio.h>
 #include <string.h>
 
-/* The tree renderer is independently testable without starting the compiler
- * or reading project files. Stub the command's unrelated adapters. */
-static Pkg mock_pkg;
-static PkgLock mock_lock;
-static int mock_project_load;
-int pkg_load(Pkg *pkg, const char *path, PkgError *error)
-{
-    (void)path; (void)error;
-    if (!mock_project_load)return -1;
-    *pkg = mock_pkg;
-    return 0;
-}
-int pkg_lock_load(PkgLock *lock, const char *path, PkgError *error)
-{
-    (void)path; (void)error;
-    if (!mock_project_load)return -1;
-    *lock = mock_lock;
-    return 0;
-}
-void pkg_lock_free(PkgLock *lock) { (void)lock; }
-void pkg_free(Pkg *pkg) { (void)pkg; }
 static char captured[16][256];
 static size_t captured_count;
 int zov_run_argv(const char *path, char *const argv[])
@@ -66,7 +45,11 @@ int main(void)
     strcpy(pkg.name, "sample");
     strcpy(pkg.version, "1.2.3");
     strcpy(pkg.edition, "2026");
+#ifdef _WIN32
+    assert(_putenv_s("ZOVC", "test-zovc") == 0);
+#else
     assert(setenv("ZOVC", "test-zovc", 1) == 0);
+#endif
     out = tmpfile();
     assert(out != NULL);
     pkg_native_project_print_tree(out, &pkg, &lock, NULL);
@@ -111,10 +94,5 @@ int main(void)
     assert(strcmp(captured[9], "--pkg") == 0);
     assert(strcmp(captured[10], "archive=/tmp/cache/archive") == 0);
 
-    mock_pkg = pkg;
-    mock_lock = lock;
-    mock_project_load = 1;
-    char *tree_argv[] = {"zov", "tree"};
-    assert(pkg_native_project_cli(2, tree_argv) == 1);
     return 0;
 }

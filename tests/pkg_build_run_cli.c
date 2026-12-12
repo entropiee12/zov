@@ -41,7 +41,11 @@ int main(void)
     lock.packages.len = 2;
     strcpy(entries[0].name, "remote");
     strcpy(entries[1].name, "local");
+#ifdef _WIN32
+    assert(_putenv_s("ZOVC", "test-zovc") == 0);
+#else
     assert(setenv("ZOVC", "test-zovc", 1) == 0);
+#endif
 
     child_status = 17;
     assert(pkg_native_build_run("build", &pkg, &lock, dirs, 1,

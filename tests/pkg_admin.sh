@@ -5,14 +5,23 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=${TMPDIR:-/tmp}/zov-pkg-admin-$$
 mkdir -p "$tmp"
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cc=${CC:-cc}
+exeext=
+test_arg=$tmp
+if [ -n "${OS-}" ] && [ "$OS" = Windows_NT ]; then
+    exeext=.exe
+    if command -v cygpath >/dev/null 2>&1; then
+        test_arg=$(cygpath -am "$tmp")
+    fi
+fi
 
-cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+"$cc" -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
     -I"$root/include" -I"$root/pkg" \
     "$root/tests/pkg_admin.c" "$root/pkg/admin.c" \
     "$root/pkg/manifest.c" "$root/src/platform.c" \
-    -o "$tmp/pkg-admin-test"
+    -o "$tmp/pkg-admin-test$exeext"
 
-"$tmp/pkg-admin-test" "$tmp" >"$tmp/output"
+"$tmp/pkg-admin-test$exeext" "$test_arg" >"$tmp/output"
 grep -qx '0.9.1' "$tmp/output"
 if grep -qx 'not-a-toolchain' "$tmp/output"; then
     echo "toolchain list included a regular file" >&2
