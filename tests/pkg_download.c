@@ -39,6 +39,16 @@ static void read_text(const char *path, char *buf, size_t cap)
     assert(fclose(f) == 0);
 }
 
+static int matches_payload(const char *data, const char *payload)
+{
+    size_t i;
+    if (strcmp(data, payload) == 0)return 1;
+    fprintf(stderr, "downloaded cache content mismatch: ");
+    for (i = 0; data[i]; i++)fprintf(stderr, "%02x ", (unsigned char)data[i]);
+    fputc('\n', stderr);
+    return 0;
+}
+
 int main(void)
 {
     char root[512];
@@ -96,7 +106,7 @@ int main(void)
     assert(error.code == PKG_ERROR_NONE);
     assert(strstr(result, hash) != NULL);
     read_text(result, data, sizeof(data));
-    assert(strcmp(data, payload) == 0);
+    assert(matches_payload(data, payload));
 
     /* A valid cache entry is reused even if the source is no longer available. */
     assert(pkg_download_verified("file:///missing-source", hash, cache,
@@ -109,13 +119,13 @@ int main(void)
                                  cache, result, sizeof(result), &error) < 0);
     assert(error.code == PKG_ERROR_VALUE);
     read_text(result, data, sizeof(data));
-    assert(strcmp(data, payload) == 0);
+    assert(matches_payload(data, payload));
 
     /* Re-hashing catches a modified cache and a verified fetch repairs it. */
     write_text(result, "tampered\n");
     assert(pkg_download_verified(url, hash, cache, result, sizeof(result), &error) == 0);
     read_text(result, data, sizeof(data));
-    assert(strcmp(data, payload) == 0);
+    assert(matches_payload(data, payload));
 
     remove(result);
     remove(source);

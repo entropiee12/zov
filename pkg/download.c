@@ -159,6 +159,15 @@ int pkg_download_verified(const char *url, const char *expected_sha256,
         download_error(error, PKG_ERROR_IO, "cannot create download temporary file");
         return -1;
     }
+#ifdef _WIN32
+    if (_setmode(fd, _O_BINARY) == -1) {
+        close(fd);
+        zov_unlink(temp_path);
+        download_error(error, PKG_ERROR_IO,
+                       "cannot set download temporary file to binary mode");
+        return -1;
+    }
+#endif
     file = fdopen(fd, "wb");
     if (!file) {
         close(fd); fd = -1;
@@ -241,6 +250,11 @@ int pkg_download_verified(const char *url, const char *expected_sha256,
         goto done;
     }
     file = NULL;
+    if (!pkg_sha256_file(temp_path, actual) || strcmp(actual, digest) != 0) {
+        download_error(error, PKG_ERROR_IO,
+                       "download temporary file failed SHA-256 verification");
+        goto done;
+    }
     if (!publish_verified_file(temp_path, final_path)) {
         download_error(error, PKG_ERROR_IO, "cannot publish verified download");
         goto done;
