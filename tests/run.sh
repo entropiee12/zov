@@ -2209,9 +2209,20 @@ EOF
         sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_git_app" "$ZOV"
     if [ $? -eq 0 ] && [ -f "$zov_git_app/zov.lock" ] \
        && grep -Fq 'name = "gitdep"' "$zov_git_app/zov.lock" \
-       && grep -Fq 'source = "git"' "$zov_git_app/zov.lock" \
-       && ! grep -Fq 'lock_version = 1' "$zov_git_app/zov.lock"; then
-        pass "zov pkg fetch git dependency & lock generation"
+       && grep -Fq 'source = "git"' "$zov_git_app/zov.lock"; then
+        if [ "${USE_NATIVE_PKG:-0}" = 1 ]; then
+            if grep -Fq 'lock_version = 1' "$zov_git_app/zov.lock"; then
+                pass "zov pkg fetch git dependency & canonical lock generation"
+            else
+                fail "zov pkg fetch native git dependency lock format"
+                show_file "$TMP/sk_fetch.err"
+            fi
+        elif ! grep -Fq 'lock_version = 1' "$zov_git_app/zov.lock"; then
+            pass "zov pkg fetch git dependency & legacy lock generation"
+        else
+            fail "zov pkg fetch legacy git dependency lock format"
+            show_file "$TMP/sk_fetch.err"
+        fi
     else
         fail "zov pkg fetch git dependency"
         show_file "$TMP/sk_fetch.err"
