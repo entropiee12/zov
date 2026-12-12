@@ -60,7 +60,7 @@ int main(int argc, char **argv)
 {
     char source[4096], manifest[4096], target[4096], compiler[4096];
     char prefix[4096], installed[4096], toolhome[4096], toolchain[4096];
-    char toolchain_file[4096];
+    char toolchain_file[4096], toolchain_link[4096];
     char text[256];
     struct stat st;
     char *install_args[3];
@@ -95,6 +95,9 @@ int main(int argc, char **argv)
     assert(snprintf(toolchain_file, sizeof(toolchain_file),
                     "%s/toolchains/not-a-toolchain", toolhome)
            < (int)sizeof(toolchain_file));
+    assert(snprintf(toolchain_link, sizeof(toolchain_link),
+                    "%s/toolchains/linked-toolchain", toolhome)
+           < (int)sizeof(toolchain_link));
     assert(test_mkdir(source, 0700) == 0);
     write_text(manifest,
                "[package]\nname = \"sample_tool\"\nversion = \"1.0.0\"\n",
@@ -126,6 +129,10 @@ int main(int argc, char **argv)
     assert(pkg_admin_toolchain(2, install_toolchain, toolhome, compiler) == 0);
     assert(directory_exists(toolchain));
     write_text(toolchain_file, "ignore this file\n", 0);
+#ifndef _WIN32
+    /* A symlink to a directory must not be presented as an installed toolchain. */
+    (void)symlink("0.9.1", toolchain_link);
+#endif
     assert(pkg_admin_toolchain(1, list_toolchains, toolhome, compiler) == 0);
     assert(pkg_admin_toolchain(2, bad_toolchain, toolhome, compiler) != 0);
     assert(snprintf(target, sizeof(target), "%s/outside", toolhome)

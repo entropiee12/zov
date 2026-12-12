@@ -340,10 +340,12 @@ static int list_toolchains(const char *directory)
     struct dirent *entry;
     while ((entry = readdir(dir)) != NULL) {
         char candidate[PKG_ADMIN_PATH_CAP];
+        struct stat candidate_st;
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
             continue;
         if (!join_path(candidate, sizeof(candidate), directory, entry->d_name)
-            || !path_is_directory(candidate))continue;
+            || lstat(candidate, &candidate_st) != 0
+            || !S_ISDIR(candidate_st.st_mode))continue;
         if (count == capacity) {
             size_t next = capacity ? capacity * 2 : 8;
             char **grown = (char **)realloc(names, next * sizeof(*names));

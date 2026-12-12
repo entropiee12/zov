@@ -18,4 +18,8 @@ if grep -qx 'not-a-toolchain' "$tmp/output"; then
     echo "toolchain list included a regular file" >&2
     exit 1
 fi
+if grep -qx 'linked-toolchain' "$tmp/output"; then
+    echo "toolchain list included a symlinked directory" >&2
+    exit 1
+fi
 grep -q 'package admin commands passed' "$tmp/output"
