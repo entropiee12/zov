@@ -432,6 +432,7 @@ jobs:
           test -f "$source_dir/vendor/tinycc/COPYING"
           make -C "$source_dir" USE_LIBTCC=1
           "$source_dir/zovc" pkg version
+          make -C "$source_dir" USE_LIBTCC=0 USE_NATIVE_PKG=1 test-pkg-native
 
       - name: Upload Linux dist artifacts
         uses: actions/upload-artifact@v4
