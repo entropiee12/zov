@@ -85,7 +85,7 @@ static void expect_empty_failure(const char *manifest, PkgErrorCode code,
     PkgError error;
     assert(pkg_resolve(manifest, NULL, NULL, &lock, &error) != 0);
     if (error.code != code)
-        fprintf(stderr, "expected resolver error %d, got %d: %s\\n", code,
+        fprintf(stderr, "expected resolver error %d, got %d: %s\n", code,
                 error.code, error.message);
     assert(error.code == code);
     assert(strstr(error.message, message) != NULL);

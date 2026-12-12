@@ -135,13 +135,6 @@ static int append_resolved(ResolveContext *ctx, const Pkg *declaring,
                           dep->name);
             return 0;
         }
-        if (dep->source_type == PKG_DEP_SOURCE_URL
-            && !validate_sha256(dep->sha256)) {
-            resolve_error(ctx->error, PKG_ERROR_VALUE, 0,
-                          "URL dependency '%s' requires a 64-digit SHA-256",
-                          dep->name);
-            return 0;
-        }
         child_dir[0] = '\0';
         commit[0] = '\0';
         if (ctx->fetch(dep, declaring->dir, child_dir,
