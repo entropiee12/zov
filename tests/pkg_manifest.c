@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (c) 2026 entropiee and contributors
+ */
+
+#include "../pkg/pkg.h"
+
+#include <assert.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void fatal(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    va_end(ap);
+    exit(70);
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2);
+    Pkg pkg;
+    assert(pkg_load(&pkg, argv[1]) == 0);
+    assert(strcmp(pkg.name, "manifest-fixture") == 0);
+    assert(strcmp(pkg.version, "2.4.6") == 0);
+    assert(strcmp(pkg.edition, "2026") == 0);
+    assert(strcmp(pkg.min_zovc, "0.10.0") == 0);
+    assert(strcmp(pkg.entry, "app/main.zov") == 0);
+    assert(pkg.freestanding == 1);
+
+    PkgDep *local = pkg_find_dep(&pkg, "local");
+    assert(local != NULL);
+    assert(strcmp(local->path, "vendor/local") == 0);
+
+    PkgDep *remote_git = pkg_find_dep(&pkg, "remote_git");
+    assert(remote_git != NULL);
+    assert(strcmp(remote_git->git, "https://example.invalid/remote.git") == 0);
+    assert(strcmp(remote_git->rev,
+                  "0123456789abcdef0123456789abcdef01234567") == 0);
+
+    PkgDep *remote_archive = pkg_find_dep(&pkg, "remote_archive");
+    assert(remote_archive != NULL);
+    assert(strcmp(remote_archive->url,
+                  "https://example.invalid/archive.tar.gz") == 0);
+    assert(strcmp(remote_archive->sha256,
+                  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") == 0);
+
+    assert(pkg.links.len == 2);
+    assert(strcmp(pkg.links.items[0], "m") == 0);
+    assert(strcmp(pkg.links.items[1], "z") == 0);
+    assert(pkg.include_dirs.len == 2);
+    assert(strcmp(pkg.include_dirs.items[0], "include") == 0);
+    assert(strcmp(pkg.include_dirs.items[1], "vendor/include") == 0);
+
+    pkg_free(&pkg);
+    assert(pkg.deps.len == 0);
+    assert(pkg.links.len == 0);
+    assert(pkg.include_dirs.len == 0);
+    return 0;
+}

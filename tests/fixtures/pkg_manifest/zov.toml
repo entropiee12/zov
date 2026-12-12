@@ -1,0 +1,16 @@
+[package]
+name = "manifest-fixture"
+version = "2.4.6"
+edition = "2026"
+zovc = "0.10.0"
+entry = "app/main.zov"
+freestanding = true
+
+[dependencies]
+local = "vendor/local"
+remote_git = { git = "https://example.invalid/remote.git", rev = "0123456789abcdef0123456789abcdef01234567" }
+remote_archive = { url = "https://example.invalid/archive.tar.gz", sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+
+[c-libraries]
+links = ["m", "z"]
+include_dirs = ["include", "vendor/include"]
