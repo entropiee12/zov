@@ -9,6 +9,10 @@
 #include "pkg.h"
 #include "platform.h"
 
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+
 typedef enum PkgSection {
     SEC_NONE = 0,
     SEC_PACKAGE,
@@ -25,22 +29,24 @@ static void copy_clamped(char *dst, size_t cap, const char *src)
     dst[n] = '\0';
 }
 
-static void pkg_die(const char *fmt, ...)
+static void pkg_error_set(PkgError *error, PkgErrorCode code, size_t line,
+                          const char *fmt, ...)
 {
+    if (!error)
+        return;
+    error->code = code;
+    error->line = line;
     va_list ap;
     va_start(ap, fmt);
-    fprintf(stderr, "zovc: manifest error: ");
-    vfprintf(stderr, fmt, ap);
-    fputc('\n', stderr);
+    vsnprintf(error->message, sizeof(error->message), fmt, ap);
     va_end(ap);
-    exit(1);
 }
 
 static char *dup_str(const char *s)
 {
     char *d = malloc(strlen(s) + 1);
     if (!d)
-        pkg_die("out of memory");
+        fatal("out of memory");
     strcpy(d, s);
     return d;
 }
@@ -99,16 +105,18 @@ static int parse_str_array(char **pv, char *end, StrPtrList *out)
 }
 
 /* { path = "..", git = "..." } -> dep fields */
-static void parse_dep_table(char *s, char *end, PkgDep *dep)
+static int parse_dep_table(char *s, char *end, PkgDep *dep)
 {
     while (s < end) {
         while (s < end && (*s == ' ' || *s == '\t' || *s == ','))
             s++;
-        if (s >= end || *s == '}')
-            return;
+        if (s < end && *s == '}')
+            return 1;
+        if (s >= end)
+            return 0;
         char *keq = memchr(s, '=', (size_t)(end - s));
         if (!keq)
-            return;
+            return 0;
         char *ks = s;
         char *ke = keq;
         trim(&ks, ke);
@@ -116,7 +124,7 @@ static void parse_dep_table(char *s, char *end, PkgDep *dep)
         char tmp[512];
         char *v = keq + 1;
         if (!parse_quoted(&v, end, tmp, sizeof(tmp)))
-            return;
+            return 0;
         if (strcmp(ks, "path") == 0) {
             dep->source_type = PKG_DEP_SOURCE_PATH;
             copy_clamped(dep->path, sizeof(dep->path), tmp);
@@ -135,6 +143,7 @@ static void parse_dep_table(char *s, char *end, PkgDep *dep)
             copy_clamped(dep->sha256, sizeof(dep->sha256), tmp);
         s = v;
     }
+    return 0;
 }
 
 static void section_from_name(const char *name, PkgSection *sec)
@@ -149,20 +158,42 @@ static void section_from_name(const char *name, PkgSection *sec)
         *sec = SEC_NONE;
 }
 
-int pkg_load(Pkg *p, const char *toml_path)
+int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
 {
     memset(p, 0, sizeof(*p));
+    if (error)
+        memset(error, 0, sizeof(*error));
     FILE *f = fopen(toml_path, "rb");
-    if (!f)
+    if (!f) {
+        pkg_error_set(error, PKG_ERROR_IO, 0, "cannot open manifest '%s': %s",
+                      toml_path, strerror(errno));
         return 1;
+    }
     if (fseek(f, 0, SEEK_END) != 0) {
+        pkg_error_set(error, PKG_ERROR_IO, 0, "cannot seek manifest '%s': %s",
+                      toml_path, strerror(errno));
         fclose(f);
         return 1;
     }
     long n = ftell(f);
+    if (n < 0) {
+        pkg_error_set(error, PKG_ERROR_IO, 0,
+                      "cannot read manifest size '%s': %s",
+                      toml_path, strerror(errno));
+        fclose(f);
+        return 1;
+    }
     rewind(f);
     char *text = malloc((size_t)n + 2);
-    if (!text || fread(text, 1, (size_t)n, f) != (size_t)n) {
+    if (!text) {
+        pkg_error_set(error, PKG_ERROR_MEMORY, 0,
+                      "out of memory reading manifest '%s'", toml_path);
+        fclose(f);
+        return 1;
+    }
+    if (fread(text, 1, (size_t)n, f) != (size_t)n) {
+        pkg_error_set(error, PKG_ERROR_IO, 0, "cannot read manifest '%s': %s",
+                      toml_path, strerror(errno));
         fclose(f);
         free(text);
         return 1;
@@ -176,10 +207,12 @@ int pkg_load(Pkg *p, const char *toml_path)
     PkgSection sec = SEC_NONE;
     PkgDep cur_dep;
     int have_cur_dep = 0;
+    size_t line_number = 0;
     char *line = text;
     while (*line) {
         char *nl = strchr(line, '\n');
         char *end = nl;
+        line_number++;
         char *hash = memchr(line, '#', (size_t)(end - line));
         if (hash && hash != line)
             end = hash; /* trailing comments only */
@@ -194,8 +227,11 @@ int pkg_load(Pkg *p, const char *toml_path)
                 have_cur_dep = 0;
             }
             char *cb = strchr(s, ']');
-            if (!cb)
-                pkg_die("unterminated section in manifest");
+            if (!cb) {
+                pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                              "unterminated section header");
+                goto parse_error;
+            }
             *cb = '\0';
             char name[128];
             snprintf(name, sizeof(name), "%s", s + 1);
@@ -207,8 +243,11 @@ int pkg_load(Pkg *p, const char *toml_path)
             continue;
         }
         char *eq = strchr(s, '=');
-        if (!eq)
-            pkg_die("malformed manifest line: '%s'", s);
+        if (!eq) {
+            pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                          "expected key = value");
+            goto parse_error;
+        }
         *eq = '\0';
         char *ks = s;
         char *ke = eq;
@@ -223,11 +262,20 @@ int pkg_load(Pkg *p, const char *toml_path)
                     trim(&vs, end);
                     copy_clamped(tmp, sizeof(tmp), vs);
                 }
+                if (strcmp(tmp, "true") != 0 && strcmp(tmp, "false") != 0
+                    && strcmp(tmp, "1") != 0 && strcmp(tmp, "0") != 0) {
+                    pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                                  "package.freestanding must be a boolean");
+                    goto parse_error;
+                }
                 p->freestanding = (strcmp(tmp, "true") == 0
                                    || strcmp(tmp, "1") == 0);
             } else {
-                if (!parse_quoted(&v, end, tmp, sizeof(tmp)))
-                    pkg_die("package.%s must be a string", ks);
+                if (!parse_quoted(&v, end, tmp, sizeof(tmp))) {
+                    pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                                  "package.%s must be a string", ks);
+                    goto parse_error;
+                }
                 if (strcmp(ks, "name") == 0)
                     copy_clamped(p->name, sizeof(p->name), tmp);
                 if (strcmp(ks, "version") == 0)
@@ -250,22 +298,38 @@ int pkg_load(Pkg *p, const char *toml_path)
             trim(&v0, end);
             v = v0;
             if (*v == '{') {
-                parse_dep_table(v + 1, end, &cur_dep);
+                if (!parse_dep_table(v + 1, end, &cur_dep)) {
+                    pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                                  "dependency '%s' has a malformed inline table",
+                                  cur_dep.name);
+                    goto parse_error;
+                }
             } else {
                 char tmp[512];
                 if (parse_quoted(&v, end, tmp, sizeof(tmp))) {
                     copy_clamped(cur_dep.path, sizeof(cur_dep.path), tmp);
                     cur_dep.source_type = PKG_DEP_SOURCE_PATH;
+                } else {
+                    pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                                  "dependency '%s' must be a path string or inline table",
+                                  cur_dep.name);
+                    goto parse_error;
                 }
             }
             have_cur_dep = 1;
         } else if (sec == SEC_CLIBS) {
             if (strcmp(ks, "links") == 0) {
-                if (!parse_str_array(&v, end, (StrPtrList *)&p->links))
-                    pkg_die("links must be a string array");
+                if (!parse_str_array(&v, end, (StrPtrList *)&p->links)) {
+                    pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                                  "c-libraries.links must be a string array");
+                    goto parse_error;
+                }
             } else if (strcmp(ks, "include_dirs") == 0) {
-                if (!parse_str_array(&v, end, (StrPtrList *)&p->include_dirs))
-                    pkg_die("include_dirs must be a string array");
+                if (!parse_str_array(&v, end, (StrPtrList *)&p->include_dirs)) {
+                    pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                                  "c-libraries.include_dirs must be a string array");
+                    goto parse_error;
+                }
             }
         }
     }
@@ -277,6 +341,11 @@ int pkg_load(Pkg *p, const char *toml_path)
     if (!p->entry[0])
         snprintf(p->entry, sizeof(p->entry), "src/main.zov");
     return 0;
+
+parse_error:
+    free(text);
+    pkg_free(p);
+    return 1;
 }
 
 PkgDep *pkg_find_dep(Pkg *p, const char *name)

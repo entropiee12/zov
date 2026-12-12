@@ -37,8 +37,22 @@ typedef struct Pkg {
     char dir[512]; /* directory containing zov.toml */
 } Pkg;
 
-/* Returns 0 on success; manifest dir is recorded for path resolution. */
-int pkg_load(Pkg *p, const char *toml_path);
+typedef enum PkgErrorCode {
+    PKG_ERROR_NONE = 0,
+    PKG_ERROR_IO,
+    PKG_ERROR_MEMORY,
+    PKG_ERROR_SYNTAX,
+    PKG_ERROR_VALUE,
+} PkgErrorCode;
+
+typedef struct PkgError {
+    PkgErrorCode code;
+    size_t line;
+    char message[256];
+} PkgError;
+
+/* error may be NULL. Returns 0 on success; manifest I/O and parse errors return. */
+int pkg_load(Pkg *p, const char *toml_path, PkgError *error);
 PkgDep *pkg_find_dep(Pkg *p, const char *name);
 void pkg_free(Pkg *p);
 

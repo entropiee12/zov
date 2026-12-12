@@ -1539,11 +1539,34 @@ run_pkg_manifest_api() {
         return
     fi
     if run_limited "$TMP/pkg-manifest-api.out" "$TMP/pkg-manifest-api.err" \
-        "$TMP/pkg-manifest-api-test" "$ROOT/tests/fixtures/pkg_manifest/zov.toml"; then
+        "$TMP/pkg-manifest-api-test" \
+        "$ROOT/tests/fixtures/pkg_manifest/zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/invalid.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/invalid_inline_table.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/missing.zov.toml"; then
         pass "package manifest API fixture"
     else
         fail "package manifest API fixture"
         show_file "$TMP/pkg-manifest-api.err"
+    fi
+}
+
+run_pkg_manifest_diagnostic() {
+    bad_manifest_dir="$TMP/pkg-invalid-manifest"
+    mkdir -p "$bad_manifest_dir"
+    cp "$ROOT/tests/fixtures/pkg_manifest/invalid.zov.toml" \
+        "$bad_manifest_dir/zov.toml"
+    run_limited "$TMP/pkg-invalid-manifest.out" \
+        "$TMP/pkg-invalid-manifest.err" "$ZOV" build -C "$bad_manifest_dir"
+    status=$?
+    if [ "$status" -ne 0 ] \
+       && grep -Fq "$bad_manifest_dir/zov.toml:2: package.name must be a string" \
+          "$TMP/pkg-invalid-manifest.err"; then
+        pass "compiler reports line-numbered manifest errors"
+    else
+        fail "compiler reports line-numbered manifest errors (exit $status)"
+        show_file "$TMP/pkg-invalid-manifest.out"
+        show_file "$TMP/pkg-invalid-manifest.err"
     fi
 }
 
@@ -2619,6 +2642,7 @@ fi
 # ---------------------------------------------------------------------------
 
 run_pkg_manifest_api
+run_pkg_manifest_diagnostic
 run_package
 
 for neg in "$ROOT"/tests/neg/*.zov; do

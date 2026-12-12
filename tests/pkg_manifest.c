@@ -22,9 +22,11 @@ void fatal(const char *fmt, ...)
 
 int main(int argc, char **argv)
 {
-    assert(argc == 2);
+    assert(argc == 5);
     Pkg pkg;
-    assert(pkg_load(&pkg, argv[1]) == 0);
+    PkgError error;
+    assert(pkg_load(&pkg, argv[1], &error) == 0);
+    assert(error.code == PKG_ERROR_NONE);
     assert(strcmp(pkg.name, "manifest-fixture") == 0);
     assert(strcmp(pkg.version, "2.4.6") == 0);
     assert(strcmp(pkg.edition, "2026") == 0);
@@ -63,5 +65,27 @@ int main(int argc, char **argv)
     assert(pkg.deps.len == 0);
     assert(pkg.links.len == 0);
     assert(pkg.include_dirs.len == 0);
+
+    assert(pkg_load(&pkg, argv[2], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 2);
+    assert(strstr(error.message, "package.name") != NULL);
+    assert(pkg.name[0] == '\0');
+    assert(pkg.deps.len == 0);
+    assert(pkg.links.len == 0);
+    assert(pkg.include_dirs.len == 0);
+
+    assert(pkg_load(&pkg, argv[3], &error) != 0);
+    assert(error.code == PKG_ERROR_SYNTAX);
+    assert(error.line == 4);
+    assert(strstr(error.message, "inline table") != NULL);
+    assert(pkg.name[0] == '\0');
+    assert(pkg.deps.len == 0);
+
+    assert(pkg_load(&pkg, argv[4], &error) != 0);
+    assert(error.code == PKG_ERROR_IO);
+    assert(error.line == 0);
+    assert(error.message[0] != '\0');
+    assert(pkg.name[0] == '\0');
     return 0;
 }
