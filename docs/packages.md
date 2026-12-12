@@ -95,7 +95,19 @@ json_codec = { url = "https://example.com/releases/json_codec-0.4.0.tar.gz", sha
 
 ## `zov.lock` Lockfile
 
-Running `zov pkg fetch` or `zov pkg build` generates or updates `zov.lock` in the project root. The C lockfile API reads legacy records for migration diagnostics and writes canonical version 1 records. Lockfile reading is not yet part of ordinary compiler builds.
+Running `zov pkg fetch` or `zov pkg build` generates or updates `zov.lock` in the project root. The C lockfile API writes canonical version 1 records. Lockfile reading is not yet part of ordinary compiler builds.
+
+The native package manager recognizes two unversioned legacy layouts for
+diagnostics: repeated `[[package]]` records and the older `[lock]` records.
+It does not reuse their pins or rewrite them automatically. Before migrating
+one, set every Git dependency's `rev` in `zov.toml` to its intended immutable
+commit, confirm every URL dependency has its intended SHA-256 digest in the
+manifest, and review path dependencies because legacy cached paths are not
+project-relative paths. Then move the old `zov.lock` out of the project and
+run `zov pkg fetch` to create a version 1 lockfile. If a legacy lock with
+package records remains, native `fetch`, `lock`, `tree`, `check`, `build`, and
+`run` stop with a migration diagnostic and leave that file unchanged. Legacy
+checksums are not treated as SHA-256 integrity data.
 
 Example `zov.lock`:
 

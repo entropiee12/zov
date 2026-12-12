@@ -82,6 +82,35 @@ if "$zov" pkg fetch --offline > offline.log 2>&1; then
     exit 1
 fi
 test ! -f zov.lock
+printf '%s\n' '[[package]]' 'name = "child"' 'source = "git"' \
+    "git = \"$source\"" 'rev = "main"' > zov.lock
+cp zov.lock legacy.lock
+if "$zov" pkg fetch --offline > legacy.log 2>&1; then
+    exit 1
+fi
+grep -F 'zov.lock uses a legacy format whose pins cannot be reused safely' legacy.log
+cmp legacy.lock zov.lock
+printf '%s\n' '[lock]' 'name = "child"' \
+    "source = \"git:$source@$first\"" > zov.lock
+cp zov.lock legacy.lock
+if "$zov" pkg fetch --offline > legacy.log 2>&1; then
+    exit 1
+fi
+grep -F 'zov.lock uses a legacy format whose pins cannot be reused safely' legacy.log
+cmp legacy.lock zov.lock
+cp zov.toml git.toml
+printf '%s\n' '[package]' 'name = "parent"' '[dependencies]' \
+    'child = { path = "../source" }' > zov.toml
+printf '%s\n' '[[package]]' 'name = "child"' 'source = "path"' \
+    'path = "../source"' > zov.lock
+cp zov.lock legacy.lock
+if "$zov" pkg fetch --offline > legacy.log 2>&1; then
+    exit 1
+fi
+grep -F 'zov.lock uses a legacy format whose pins cannot be reused safely' legacy.log
+cmp legacy.lock zov.lock
+mv git.toml zov.toml
+rm zov.lock
 "$zov" pkg fetch
 grep -F "commit = \"$first\"" zov.lock
 cp zov.lock first.lock

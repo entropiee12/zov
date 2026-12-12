@@ -38,6 +38,7 @@
 typedef struct FetchContext {
     PkgLock prior;
     int prior_loaded;
+    int cache_loaded;
     int offline;
     char cache_root[4096];
 } FetchContext;
@@ -233,7 +234,7 @@ static int remove_tree(const char *path)
 #endif
 }
 
-static int load_fetch_context(FetchContext *ctx, PkgError *error)
+static int load_prior_lock(FetchContext *ctx, PkgError *error)
 {
     if (ctx->prior_loaded)return 0;
     struct stat st;
@@ -245,11 +246,19 @@ static int load_fetch_context(FetchContext *ctx, PkgError *error)
     } else if (errno != ENOENT) {
         return cli_error(error, PKG_ERROR_IO, "cannot inspect zov.lock");
     }
+    ctx->prior_loaded = 1;
+    return 0;
+}
+
+static int load_fetch_context(FetchContext *ctx, PkgError *error)
+{
+    if (ctx->cache_loaded)return 0;
+    if (load_prior_lock(ctx, error) != 0)return -1;
     if (cache_root(ctx, error) != 0)return -1;
     if (path_exists(ctx->cache_root) && !path_is_directory(ctx->cache_root))
         return cli_error(error, PKG_ERROR_IO,
                          "package cache root is not a safe directory");
-    ctx->prior_loaded = 1;
+    ctx->cache_loaded = 1;
     return 0;
 }
 
@@ -538,6 +547,20 @@ int pkg_native_fetch_lock(int argc, char **argv)
         return -1;
     }
     ctx.offline = offline;
+
+    if (load_prior_lock(&ctx, &error) != 0) {
+        fprintf(stderr, "zov pkg: error: %s\n", error.message);
+        goto done;
+    }
+    if (ctx.prior.schema_version == 0 && ctx.prior.packages.len > 0) {
+        fprintf(stderr,
+                "zov pkg: error: zov.lock uses a legacy format whose pins "
+                "cannot be reused safely; pin each Git dependency to its "
+                "locked commit in zov.toml, retain each URL dependency's "
+                "sha256, then move the legacy zov.lock and run zov pkg fetch "
+                "to create a version 1 lockfile\n");
+        goto done;
+    }
 
     if (is_fetch || is_lock) {
         if (pkg_resolve("zov.toml", fetch_remote, &ctx, &lock, &error) != 0
