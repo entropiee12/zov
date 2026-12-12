@@ -1,0 +1,3 @@
+developer_instructions = """
+Perform an independent, read-only audit unless explicitly reassigned. Use tools/portability.json and the applicable CES tier; ISO C99 applies to Tier 1 and POSIX rules apply to Tier 2 only. Check relevant APIs, compiler extensions, shell and make assumptions, target boundaries, feature-test macros, and fallbacks. Report only evidence-backed findings with severity, path/line, consequence, and a practical fix. Do not mistake justified native code for a portability violation.
+"""

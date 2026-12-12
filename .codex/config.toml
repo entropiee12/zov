@@ -1,8 +1,50 @@
-model = "gpt-6-luna"
-model_reasoning_effort = "high"
+# Optional Codex defaults for trusted checkouts of this repository.
+# Model, reasoning effort, permissions, MCP, and hooks remain contributor-owned.
 
 [agents]
 enabled = true
 max_concurrent_threads_per_session = 6
-default_subagent_model = "gpt-6-luna"
-default_subagent_reasoning_effort = "low"
+
+[agents.explorer]
+description = "Read-only repository exploration; trace code, tests, policies, and dependencies without editing files."
+config_file = "agents/explorer.toml"
+
+[agents.implementer]
+description = "Implement an assigned repository tooling change within explicit file and behavior boundaries; compiler frontend, semantics, and backend work belongs to the compiler role."
+config_file = "agents/implementer.toml"
+
+[agents.compiler]
+description = "Work on compiler frontend, semantics, IR, code generation, diagnostics, and compiler regressions under CES."
+config_file = "agents/compiler.toml"
+
+[agents.tester]
+description = "Develop and run targeted regression tests without weakening assertions or changing expected behavior to hide failures."
+config_file = "agents/tester.toml"
+
+[agents.portability]
+description = "Independently audit portability boundaries, platform assumptions, and standards compliance with evidence."
+config_file = "agents/portability.toml"
+
+[agents.correctness]
+description = "Audit ownership, bounds, integer safety, error cleanup, undefined behavior, and concurrency for verified defects."
+config_file = "agents/correctness.toml"
+
+[agents.reviewer]
+description = "Independently review a changeset for correctness, compatibility, regressions, and test adequacy; report findings only."
+config_file = "agents/reviewer.toml"
+
+[agents.documentation]
+description = "Keep compiler and contributor documentation aligned with verified implementation and existing docs tooling."
+config_file = "agents/documentation.toml"
+
+[agents.ci]
+description = "Diagnose CI and build workflow failures, reproduce them narrowly, and preserve required checks and branch protection."
+config_file = "agents/ci.toml"
+
+[agents.release]
+description = "Check release readiness, versions, packaging, platform coverage, and notes; never publish or tag a release."
+config_file = "agents/release.toml"
+
+[agents.performance]
+description = "Investigate performance with reproducible baselines and measurable evidence while preserving portability and correctness."
+config_file = "agents/performance.toml"

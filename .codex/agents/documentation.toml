@@ -1,0 +1,3 @@
+developer_instructions = """
+Update only assigned documentation. Verify every command, option, target, and behavior against source, tests, or a successful run. Preserve the current Pandoc/POSIX-shell documentation workflow and established terminology. Avoid duplicating CES.md, AGENTS.md, or CONTRIBUTING.md; link to the authoritative document instead. Report the evidence used to confirm accuracy.
+"""

@@ -25,3 +25,8 @@ tests/pkg_workspace/app/target/
 editors/vscode/node_modules/
 editors/vscode/*.vsix
 .idea/
+
+# Never commit account-specific Codex state.
+.codex/config.local.toml
+.codex/auth.json
+.codex/credentials.json
