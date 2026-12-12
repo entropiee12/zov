@@ -215,9 +215,23 @@ static void normalize_hash(const char *in, char out[65])
     out[64] = '\0';
 }
 
-int pkg_download_verified(const char *url, const char *expected_sha256,
-                          const char *cache_dir, char *cached_path,
-                          size_t cached_path_cap, PkgError *error)
+static int has_https_scheme(const char *url)
+{
+    static const char scheme[] = "https://";
+    if (!url)return 0;
+    for (size_t i = 0; i < sizeof(scheme) - 1; ++i) {
+        char c = url[i];
+        if (!c)return 0;
+        if (c >= 'A' && c <= 'Z')c = (char)(c + ('a' - 'A'));
+        if (c != scheme[i])return 0;
+    }
+    return 1;
+}
+
+static int download_verified(const char *url, const char *expected_sha256,
+                             const char *cache_dir, char *cached_path,
+                             size_t cached_path_cap, int https_only,
+                             PkgError *error)
 {
     char digest[65], final_path[4096], temp_path[4128];
     size_t dir_len;
@@ -228,6 +242,7 @@ int pkg_download_verified(const char *url, const char *expected_sha256,
     DownloadSink sink;
     unsigned char bytes[32];
     char actual[65];
+    const char *protocols, *redirect_protocols;
 
     if (error)memset(error, 0, sizeof(*error));
     if (!url || !*url || !cache_dir || !*cache_dir || !cached_path
@@ -235,6 +250,16 @@ int pkg_download_verified(const char *url, const char *expected_sha256,
         download_error(error, PKG_ERROR_VALUE, "invalid download arguments or SHA-256");
         return -1;
     }
+    if (https_only && !has_https_scheme(url)) {
+        download_error(error, PKG_ERROR_VALUE,
+                       "verified toolchain downloads require an HTTPS URL");
+        return -1;
+    }
+    protocols = https_only ? "https" : "http,https";
+    redirect_protocols = https_only ? "https" : "http,https";
+#ifdef ZOV_PKG_TEST
+    if (!https_only)protocols = "http,https,file";
+#endif
     normalize_hash(expected_sha256, digest);
     dir_len = strlen(cache_dir);
     if (dir_len + 1 + 64 + 1 > sizeof(final_path)
@@ -294,22 +319,29 @@ int pkg_download_verified(const char *url, const char *expected_sha256,
     }
     if (!curl_pointer_option(curl, CURLOPT_URL, url, error))goto done;
 #if LIBCURL_VERSION_NUM >= 0x075500
-#ifdef ZOV_PKG_TEST
-    if (!curl_pointer_option(curl, CURLOPT_PROTOCOLS_STR, "http,https,file", error)
-#else
-    if (!curl_pointer_option(curl, CURLOPT_PROTOCOLS_STR, "http,https", error)
-#endif
-        || !curl_pointer_option(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https", error))
+    if (!curl_pointer_option(curl, CURLOPT_PROTOCOLS_STR, protocols, error)
+        || !curl_pointer_option(curl, CURLOPT_REDIR_PROTOCOLS_STR,
+                                redirect_protocols, error))
         goto done;
 #else
-    if (!curl_option(curl, CURLOPT_PROTOCOLS,
-                     (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS
+    long allowed_protocols = https_only ? (long)CURLPROTO_HTTPS
+                                        : (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS);
+    long redirect_protocol_mask = https_only ? (long)CURLPROTO_HTTPS
+                                             : (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS);
 #ifdef ZOV_PKG_TEST
-                            | CURLPROTO_FILE
+    if (!https_only)allowed_protocols |= (long)CURLPROTO_FILE;
 #endif
-                            ), error)
+    if (!curl_option(curl, CURLOPT_PROTOCOLS, allowed_protocols, error)
         || !curl_option(curl, CURLOPT_REDIR_PROTOCOLS,
-                        (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS), error))goto done;
+                        redirect_protocol_mask, error))goto done;
+#endif
+#ifdef ZOV_PKG_TEST
+    {
+        const char *test_cainfo = getenv("ZOV_PKG_TEST_CAINFO");
+        if (test_cainfo && *test_cainfo
+            && !curl_pointer_option(curl, CURLOPT_CAINFO, test_cainfo, error))
+            goto done;
+    }
 #endif
     if (!curl_option(curl, CURLOPT_FOLLOWLOCATION, 1L, error)
         || !curl_option(curl, CURLOPT_MAXREDIRS, 10L, error)
@@ -372,4 +404,21 @@ done:
     if (fd >= 0)close(fd);
     if (result != 0)zov_unlink(temp_path);
     return result;
+}
+
+int pkg_download_verified(const char *url, const char *expected_sha256,
+                          const char *cache_dir, char *cached_path,
+                          size_t cached_path_cap, PkgError *error)
+{
+    return download_verified(url, expected_sha256, cache_dir, cached_path,
+                             cached_path_cap, 0, error);
+}
+
+int pkg_download_verified_https(const char *url,
+                                const char *expected_sha256,
+                                const char *cache_dir, char *cached_path,
+                                size_t cached_path_cap, PkgError *error)
+{
+    return download_verified(url, expected_sha256, cache_dir, cached_path,
+                             cached_path_cap, 1, error);
 }

@@ -16,4 +16,11 @@ int pkg_download_verified(const char *url, const char *expected_sha256,
 int pkg_download_text(const char *url, char *text, size_t text_cap,
                       PkgError *error);
 
+/* HTTPS-only variant for trusted toolchain release archives. Both the
+ * initial request and every redirect must use HTTPS. */
+int pkg_download_verified_https(const char *url,
+                                const char *expected_sha256,
+                                const char *cache_dir, char *cached_path,
+                                size_t cached_path_cap, PkgError *error);
+
 #endif
