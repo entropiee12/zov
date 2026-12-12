@@ -1572,6 +1572,26 @@ run_pkg_manifest_api() {
     fi
 }
 
+run_pkg_lock_api() {
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+        -I"$ROOT/include" "$ROOT/tests/pkg_lock.c" "$ROOT/pkg/lock.c" \
+        -o "$TMP/pkg-lock-api-test" \
+        >"$TMP/pkg-lock-api-build.out" 2>"$TMP/pkg-lock-api-build.err"; then
+        fail "package lock API fixture (build failed)"
+        show_file "$TMP/pkg-lock-api-build.err"
+        return
+    fi
+    if run_limited "$TMP/pkg-lock-api.out" "$TMP/pkg-lock-api.err" \
+        "$TMP/pkg-lock-api-test" "$TMP/zov-lock-api.toml" \
+        "$TMP/zov-lock-legacy.toml" "$TMP/zov-lock-old.toml" \
+        "$TMP/zov-lock-invalid.toml" "$TMP/zov-lock-duplicate.toml"; then
+        pass "package lock API fixture"
+    else
+        fail "package lock API fixture"
+        show_file "$TMP/pkg-lock-api.err"
+    fi
+}
+
 run_pkg_manifest_diagnostic() {
     bad_manifest_dir="$TMP/pkg-invalid-manifest"
     mkdir -p "$bad_manifest_dir"
@@ -2663,6 +2683,7 @@ fi
 # ---------------------------------------------------------------------------
 
 run_pkg_manifest_api
+run_pkg_lock_api
 run_pkg_manifest_diagnostic
 run_package
 
