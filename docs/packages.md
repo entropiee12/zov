@@ -14,6 +14,19 @@ The downloader verifies TLS certificates and hostnames, limits redirects to HTTP
 
 The adapter baseline is libgit2 1.0+ and libcurl 7.19.4+. CI installs the host packages through each platform's package manager and checks that both libraries report HTTPS/TLS support. The adapters use each platform package's default TLS backend and certificate trust configuration; the local fixture tests do not exercise live TLS handshakes or platform CA stores. The lower version bounds are declared API baselines; CI currently tests newer packages, so oldest-version compatibility still needs a dedicated run. libgit2 is GPL-2.0 with a linking exception. libcurl uses its curl license (an MIT/X11-style license). Their transitive TLS and compression dependencies retain their own licenses and notices; release bundling and notices must be reviewed if these libraries become runtime dependencies.
 
+Build the development CLI with `make USE_NATIVE_PKG=1`. In that build,
+`zov pkg fetch` and `zov pkg lock` handle path and Git graphs. Git pins
+are reused while the locked source URL and requested revision match the
+manifest. To resolve a moved branch intentionally, remove its pin from
+`zov.lock` before fetching online. Pass `--offline` to require both a
+matching lock pin and a cached checkout. Git checkouts for this mode live
+under `$ZOV_HOME/cache/native-git`, with the normal home fallback.
+
+Use the default build for URL dependencies and for package commands that
+build or run remote projects. Those commands still use the legacy
+cache and may write a legacy lockfile. Install and distribution targets
+require the default build.
+
 Compiler commands such as `zov check` and `zov build` work with local dependencies offline. For remote dependencies, use `zov pkg fetch` before compiling locally, or `zov pkg build` to resolve and build. The package manager passes cached dependencies to the offline compiler. Package commands can use the network; `zov pkg build --offline` requires cached dependencies.
 
 Use `zov.lock` for dependency locks and `ZOV_HOME` to override the package cache. The `zovc` manifest field specifies the minimum compiler version.

@@ -58,6 +58,20 @@ case $use_tcc in
     *) printf '%s\n' 'USE_LIBTCC must be auto, 0 or 1.' >&2; exit 2 ;;
 esac
 
+native_pkg=${USE_NATIVE_PKG:-0}
+native_objs=
+native_flags=
+native_libs=
+case $goal:$native_pkg in
+    build:1|alias:1)
+        native_flags=$(pkg-config --cflags libgit2 libcurl)
+        native_libs=$(pkg-config --libs libgit2 libcurl)
+        native_objs='pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o'
+        ;;
+    *:0|*:1) ;;
+    *) printf '%s\n' 'USE_NATIVE_PKG must be 0 or 1.' >&2; exit 2 ;;
+esac
+
 case $goal in
     build) goal=zov$exeext ;;
     alias) goal=zovc$exeext ;;
@@ -67,4 +81,6 @@ esac
 exec "$build_make" -f tools/compiler.mk \
     "EXEEXT=$exeext" "PLATFORM_TARGET=$target" "VENDOR_MAKE=$tcc_make" \
     "TCC_DEP=$tcc_dep" "TCC_CFLAGS=$tcc_cflags" "TCC_LIBS=$tcc_libs" \
-    "HOST_PROFILE=$os-$host_arch-$use_tcc" "$@" "$goal"
+    "NATIVE_PKG_OBJS=$native_objs" "NATIVE_PKG_CFLAGS=$native_flags" \
+    "NATIVE_PKG_LIBS=$native_libs" "NATIVE_PKG_DEFINE=${native_objs:+-DZOV_NATIVE_PKG}" \
+    "HOST_PROFILE=$os-$host_arch-$use_tcc-${native_objs:+native-pkg}" "$@" "$goal"

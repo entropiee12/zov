@@ -9,6 +9,9 @@
 #include "zov_version.h"
 #include "cimport.h"
 #include "../pkg/pkg.h"
+#ifdef ZOV_NATIVE_PKG
+#include "../pkg/cli.h"
+#endif
 #include "parser.h"
 #include "modules.h"
 #include "diag.h"
@@ -43,6 +46,7 @@
 /* The package manager is compiled from tools/pkg/main.zov into this binary. */
 int32_t zov_pkg_main(int argc, char **argv);
 
+#ifndef ZOV_NATIVE_PKG
 /* Use the C resolver and canonical atomic writer for path-only fetch/lock
  * commands. Remote sources still fall back to the embedded manager until its
  * fetch adapter is migrated. */
@@ -78,6 +82,8 @@ static int dispatch_pkg_local_lock(int argc, char **argv)
     return 0;
 }
 
+#endif
+
 static int dispatch_pkg(int argc, char **argv)
 {
     /* The embedded manager launches the compiler for local build work. */
@@ -91,7 +97,11 @@ static int dispatch_pkg(int argc, char **argv)
         if (zov_realpath(exe, resolved))exe = resolved;
         zov_setenv("ZOVC", exe);
     }
+#ifdef ZOV_NATIVE_PKG
+    int local_lock_rc = pkg_native_fetch_lock(argc, argv);
+#else
     int local_lock_rc = dispatch_pkg_local_lock(argc, argv);
+#endif
     if (local_lock_rc >= 0)
         return local_lock_rc;
     return (int)zov_pkg_main(argc, argv);

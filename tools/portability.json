@@ -23,7 +23,7 @@
     {"tier": 2, "paths": [
       "src/cimport.c", "src/diag.c", "src/modules.c",
       "pkg/manifest.c", "pkg/lock.c", "pkg/resolver.c",
-      "pkg/git.c", "pkg/git.h", "pkg/download.c", "pkg/download.h",
+      "pkg/cli.c", "pkg/cli.h", "pkg/git.c", "pkg/git.h", "pkg/download.c", "pkg/download.h",
       "src/driver.c", "src/main.c",
       "tools/*.sh", "tools/compiler.mk", "Makefile", "install.sh",
       "tests/*.sh"

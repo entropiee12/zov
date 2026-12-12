@@ -35,8 +35,8 @@ RUNTIMEDIR = $(INCDIR)/runtime
 TCCRUNTIMEDIR = $(LIBDIR)/zov/tinycc
 DISTDIR = dist
 
-zov$(EXEEXT): $(OBJ) build/pkg.o
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ) build/pkg.o $(TCC_LIBS) $(LDLIBS)
+zov$(EXEEXT): $(OBJ) build/pkg.o $(NATIVE_PKG_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ) build/pkg.o $(NATIVE_PKG_OBJS) $(TCC_LIBS) $(LDLIBS) $(NATIVE_PKG_LIBS)
 
 zovc$(EXEEXT): zov$(EXEEXT)
 	@if [ -n "$(EXEEXT)" ]; then cp -f "zov$(EXEEXT)" "$@"; \
@@ -48,6 +48,17 @@ zovc$(EXEEXT): zov$(EXEEXT)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TCC_CFLAGS) -c -o $@ $<
 
 $(OBJ): $(HEADERS) $(TCC_DEP) build/compiler-profile
+
+src/main.o: src/main.c pkg/cli.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(TCC_CFLAGS) $(NATIVE_PKG_DEFINE) -c -o $@ src/main.c
+
+pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o: $(HEADERS) pkg/cli.h pkg/git.h pkg/download.h pkg/integrity.h build/compiler-profile
+
+pkg/git.o: pkg/git.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_PKG_CFLAGS) -c -o $@ pkg/git.c
+
+pkg/download.o: pkg/download.c lib/std/zov_compat.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_PKG_CFLAGS) -c -o $@ pkg/download.c
 
 build/compiler-profile: FORCE
 	@mkdir -p build
@@ -86,8 +97,8 @@ build/analysis-api-test$(EXEEXT): tests/analysis_api.c src/analysis.c src/ast.c 
 test-analysis-api: build/analysis-api-test$(EXEEXT) FORCE
 	./build/analysis-api-test$(EXEEXT)
 
-# The native package adapters are intentionally tested as host modules rather
-# than linked into the bootstrap compiler or release binary in this slice.
+# Test the host adapters directly. The root Makefile also exercises the
+# opt-in CLI using the development compiler.
 test-pkg-native: FORCE
 	sh tests/pkg_native_adapters.sh
 
@@ -100,6 +111,6 @@ dist: FORCE
 
 clean: FORCE
 	rm -rf zov zov.exe zovc zovc.exe zovc-bootstrap zovc-bootstrap.exe sklad \
-	    build $(OBJ) src/main-bootstrap.o .zov-test-bin "$(DISTDIR)" .tcc-built
+	    build $(OBJ) pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o src/main-bootstrap.o .zov-test-bin "$(DISTDIR)" .tcc-built
 
 FORCE:
