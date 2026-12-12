@@ -107,6 +107,12 @@ static void test_failures(const char *fixtures)
     pkg_lock_free(&lock);
     path_join(manifest, sizeof(manifest), fixtures, "missing/root/zov.toml");
     expect_empty_failure(manifest, PKG_ERROR_IO, "path dependency");
+    path_join(manifest, sizeof(manifest), fixtures,
+              "empty_git/root/zov.toml");
+    expect_empty_failure(manifest, PKG_ERROR_VALUE, "nonempty repository URL");
+    path_join(manifest, sizeof(manifest), fixtures,
+              "empty_url/root/zov.toml");
+    expect_empty_failure(manifest, PKG_ERROR_VALUE, "nonempty URL");
 }
 
 typedef struct FetchState {

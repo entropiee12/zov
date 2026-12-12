@@ -1,0 +1,5 @@
+[package]
+name = "empty_git_root"
+
+[dependencies]
+bad = { git = "", rev = "main" }
