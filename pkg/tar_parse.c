@@ -15,6 +15,22 @@
 #define ARCHIVE_META_CAP (1024u * 1024u)
 #define ARCHIVE_EXPANDED_CAP ((uint64_t)1073741824)
 
+static int path_component_is_safe(const char *component, size_t length)
+{
+#ifdef _WIN32
+    /* Win32 ignores trailing dots and spaces. Preserve literal dot segments,
+       which the callers handle explicitly, but reject their aliases. */
+    if (!((length == 1 && component[0] == '.')
+          || (length == 2 && component[0] == '.' && component[1] == '.'))
+        && length && (component[length - 1] == '.'
+                      || component[length - 1] == ' '))return 0;
+#else
+    (void)component;
+    (void)length;
+#endif
+    return 1;
+}
+
 typedef struct PaxOverrides {
     char path[ARCHIVE_PATH_CAP];
     char linkpath[ARCHIVE_PATH_CAP];
@@ -102,6 +118,7 @@ static int normalize_member_path(const char *input, char *out, size_t out_cap,
         while (pos < length && copy[pos] != '/')pos++;
         size_t part = pos - start;
         if (!part)continue;
+        if (!path_component_is_safe(copy + start, part))return 0;
         if (part == 1 && copy[start] == '.')continue;
         if ((part == 2 && copy[start] == '.' && copy[start + 1] == '.')
             || memchr(copy + start, ':', part))return 0;
@@ -154,6 +171,7 @@ static int normalize_symlink_target(const char *link_path, const char *target,
         while (pos < target_len && target_copy[pos] != '/')pos++;
         size_t part = pos - start;
         if (!part || (part == 1 && target_copy[start] == '.'))continue;
+        if (!path_component_is_safe(target_copy + start, part))return 0;
         if (memchr(target_copy + start, ':', part))return 0;
         if (part == 2 && target_copy[start] == '.'
             && target_copy[start + 1] == '.') {

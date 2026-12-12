@@ -570,6 +570,16 @@ static void test_links(const char *root)
     free(gzip.data);
     free(tar.data);
 
+#ifdef _WIN32
+    memset(&tar, 0, sizeof(tar));
+    tar_entry(&tar, "link-out", NULL, 0, 0777, '2', ".. /outside");
+    tar_end(&tar);
+    gzip = gzip_stored(&tar);
+    extract_bad(root, "escaping-win32-symlink", gzip.data, gzip.length);
+    free(gzip.data);
+    free(tar.data);
+#endif
+
     memset(&tar, 0, sizeof(tar));
     tar_entry(&tar, "link-out", NULL, 0, 0777, '2', "/tmp/zov-archive-unsafe-target");
     tar_end(&tar);
@@ -601,7 +611,12 @@ static void test_links(const char *root)
 static void test_rejections(const char *root)
 {
     static const char payload[] = "x";
-    const char *bad_paths[] = {"../escape.txt", "C:/drive.txt"};
+    const char *bad_paths[] = {
+        "../escape.txt", "C:/drive.txt",
+#ifdef _WIN32
+        ".. /escape.txt", ". /escape.txt", "safe./escape.txt",
+#endif
+    };
     char escaped_path[8192];
     path_join(escaped_path, sizeof(escaped_path), root, "escape.txt");
     require(!file_exists(escaped_path), "traversal sentinel already exists");

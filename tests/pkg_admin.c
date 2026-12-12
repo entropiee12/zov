@@ -41,7 +41,7 @@ static void write_text(const char *path, const char *text, int executable)
 
 static int read_text(const char *path, char *out, size_t cap)
 {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen(path, "r");
     size_t n;
     if (!f)return 0;
     n = fread(out, 1, cap - 1, f);

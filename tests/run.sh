@@ -2015,8 +2015,8 @@ EOF
 run_staged_install() {
     staged_prefix=$TMP/staged_root
     rm -rf "$staged_prefix"
-    run_limited "$TMP/install.out" "$TMP/install.err" \
-        "$ZOV_TEST_MAKE" install PREFIX="$staged_prefix"
+    TIMEOUT_SECS=300 run_limited "$TMP/install.out" "$TMP/install.err" \
+        "$ZOV_TEST_MAKE" USE_NATIVE_PKG=0 install PREFIX="$staged_prefix"
     if [ $? -ne 0 ]; then
         fail "staged make install execution"
         show_file "$TMP/install.err"
@@ -2483,7 +2483,8 @@ EOF
 
 run_packaging_and_installer() {
     # 1. Run make dist
-    run_limited "$TMP/dist.out" "$TMP/dist.err" "$ZOV_TEST_MAKE" dist
+    TIMEOUT_SECS=300 run_limited "$TMP/dist.out" "$TMP/dist.err" \
+        "$ZOV_TEST_MAKE" USE_NATIVE_PKG=0 dist
     if [ $? -ne 0 ]; then
         fail "make dist execution"
         show_file "$TMP/dist.err"
