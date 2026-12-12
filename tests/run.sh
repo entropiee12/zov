@@ -2323,7 +2323,10 @@ EOF
         sh -c 'cd "$1" && exec "$2" pkg add tardep --url "file://'"$tar_file"'" --sha256 '"$bad_sha"'' sh "$zov_tamper_app" "$ZOV"
     run_limited "$TMP/sk_tamp_fetch.out" "$TMP/sk_tamp_fetch.err" \
         sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_tamper_app" "$ZOV"
-    if [ $? -ne 0 ] && grep -q "checksum mismatch" "$TMP/sk_tamp_fetch.out"; then
+    if [ $? -ne 0 ] \
+       && { grep -q "checksum mismatch" "$TMP/sk_tamp_fetch.out" \
+            || grep -q "download SHA-256 does not match" \
+               "$TMP/sk_tamp_fetch.err"; }; then
         pass "zov pkg rejects tampered archive checksum"
     else
         fail "zov pkg did not reject tampered archive checksum"
