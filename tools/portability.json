@@ -21,7 +21,7 @@
     ], "boundary": "ISO C99 compiler logic, semantic queries and public portable interfaces"},
     {"tier": 2, "paths": [
       "src/cimport.c", "src/diag.c", "src/modules.c",
-      "pkg/manifest.c", "pkg/lock.c",
+      "pkg/manifest.c", "pkg/lock.c", "pkg/resolver.c",
       "src/driver.c", "src/main.c",
       "tools/*.sh", "tools/compiler.mk", "Makefile", "install.sh",
       "tests/*.sh"

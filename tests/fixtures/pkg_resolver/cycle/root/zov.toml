@@ -1,0 +1,5 @@
+[package]
+name = "cycle_root"
+
+[dependencies]
+a = { path = "../a" }

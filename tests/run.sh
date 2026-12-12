@@ -1592,6 +1592,28 @@ run_pkg_lock_api() {
     fi
 }
 
+run_pkg_resolver_api() {
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+        -I"$ROOT/include" -I"$ROOT/pkg" "$ROOT/tests/pkg_resolver.c" \
+        "$ROOT/pkg/manifest.c" "$ROOT/pkg/lock.c" \
+        "$ROOT/pkg/resolver.c" "$ROOT/src/platform.c" \
+        -o "$TMP/pkg-resolver-api-test" \
+        >"$TMP/pkg-resolver-api-build.out" \
+        2>"$TMP/pkg-resolver-api-build.err"; then
+        fail "package resolver API fixture (build failed)"
+        show_file "$TMP/pkg-resolver-api-build.err"
+        return
+    fi
+    if run_limited "$TMP/pkg-resolver-api.out" \
+        "$TMP/pkg-resolver-api.err" "$TMP/pkg-resolver-api-test" \
+        "$ROOT/tests/fixtures/pkg_resolver"; then
+        pass "package resolver API fixture"
+    else
+        fail "package resolver API fixture"
+        show_file "$TMP/pkg-resolver-api.err"
+    fi
+}
+
 run_pkg_manifest_diagnostic() {
     bad_manifest_dir="$TMP/pkg-invalid-manifest"
     mkdir -p "$bad_manifest_dir"
@@ -2684,6 +2706,7 @@ fi
 
 run_pkg_manifest_api
 run_pkg_lock_api
+run_pkg_resolver_api
 run_pkg_manifest_diagnostic
 run_package
 

@@ -1,0 +1,5 @@
+[package]
+name = "missing_root"
+
+[dependencies]
+absent = { path = "../absent" }

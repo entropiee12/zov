@@ -155,12 +155,16 @@ void zov_path_dirname(const char *path, char *dst, size_t cap)
         if (path[i] == '/' || path[i] == '\\')
             cut = i;
     }
+    if (cut == 0 && path[0] == '/') {
+        snprintf(dst, cap, "/");
+        return;
+    }
     if (cut == 0) {
         snprintf(dst, cap, ".");
         return;
     }
-    if (cut == 1) { /* drive root, e.g. "C:" */
-        snprintf(dst, cap, "%.*s", 1, path);
+    if (cut == 2 && path[1] == ':') { /* drive root, e.g. "C:\\" */
+        snprintf(dst, cap, "%.*s", 3, path);
         return;
     }
     snprintf(dst, cap, "%.*s", (int)cut, path);

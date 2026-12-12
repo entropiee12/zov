@@ -74,6 +74,12 @@ typedef struct PkgError {
     char message[256];
 } PkgError;
 
+typedef int (*PkgResolveFetchFn)(const PkgDep *dependency,
+                                 const char *declaring_dir,
+                                 char *package_dir, size_t package_dir_cap,
+                                 char *commit, size_t commit_cap,
+                                 void *context, PkgError *error);
+
 /* error may be NULL. Returns 0 on success; manifest I/O and parse errors return. */
 int pkg_load(Pkg *p, const char *toml_path, PkgError *error);
 PkgDep *pkg_find_dep(Pkg *p, const char *name);
@@ -86,5 +92,13 @@ int pkg_lock_load(PkgLock *lock, const char *path, PkgError *error);
 int pkg_lock_write_atomic(const PkgLock *lock, const char *path,
                           PkgError *error);
 void pkg_lock_free(PkgLock *lock);
+
+/* Resolve a manifest into lock version 1 records. Local path dependencies are
+ * read directly. For Git and URL dependencies, fetch must materialize the
+ * package and return its directory; Git callbacks must return the exact
+ * checked-out commit and URL callbacks must verify the declared SHA-256.
+ * Initialize lock to zero before calling; free it before reusing it. */
+int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
+                void *context, PkgLock *lock, PkgError *error);
 
 #endif /* ZOV_PKG_H */
