@@ -16,6 +16,7 @@ from ci_changed_paths import (
     parse_name_status_z,
 )
 from check_ci_gate import MATRIX_JOBS, validate_results
+from check_ci_docs import validate as validate_docs
 
 
 class ChangedPathTests(unittest.TestCase):
@@ -27,6 +28,18 @@ class ChangedPathTests(unittest.TestCase):
         for path in ("src/main.c", ".github/workflows/ci.yml", "unknown/file.zz"):
             with self.subTest(path=path):
                 self.assertFalse(classify_paths((path,)).docs_only)
+
+    def test_codex_support_paths_use_the_lightweight_validation_lane(self) -> None:
+        paths = (
+            ".codex/config.toml",
+            ".codex/agents/explorer.toml",
+            ".agents/skills/example/SKILL.md",
+            "docs/codex/README.md",
+            "CONTRIBUTING.md",
+            ".gitignore",
+        )
+        self.assertTrue(classify_paths(paths).docs_only)
+        self.assertFalse(classify_paths((".codex/config.toml", "src/main.c")).docs_only)
 
     def test_empty_paths_require_full_matrix(self) -> None:
         self.assertFalse(classify_paths(()).docs_only)
@@ -80,7 +93,7 @@ class ChangedPathTests(unittest.TestCase):
             git("init", "-q")
             git("config", "user.name", "CI test")
             git("config", "user.email", "ci@example.invalid")
-            (repo / "README.md").write_text("base\n", encoding="utf-8")
+            (repo / "README.md").write_text("Run `make test` for validation.\n", encoding="utf-8")
             git("add", "README.md")
             git("commit", "-qm", "base")
             base = git("rev-parse", "HEAD")
@@ -90,6 +103,14 @@ class ChangedPathTests(unittest.TestCase):
             git("commit", "-qm", "docs")
             head = git("rev-parse", "HEAD")
             self.assertTrue(classify_revisions(repo, "pull_request", base, head).docs_only)
+
+            (repo / "README.md").write_text(
+                "Run `make test` for validation.\nMore prose.\n", encoding="utf-8"
+            )
+            git("add", "README.md")
+            git("commit", "-qm", "add prose beside existing command")
+            prose_head = git("rev-parse", "HEAD")
+            self.assertTrue(classify_revisions(repo, "pull_request", head, prose_head).docs_only)
 
             (repo / "src.c").write_text("int main(void) {}\n", encoding="utf-8")
             git("add", "src.c")
@@ -162,6 +183,41 @@ class GateTests(unittest.TestCase):
     def test_docs_only_cannot_hide_classifier_failure(self) -> None:
         errors = validate_results("pull_request", True, "failure", "success", self.all_results("skipped"))
         self.assertTrue(any("classifier" in error for error in errors))
+
+
+class CodexSupportValidationTests(unittest.TestCase):
+    def test_validates_codex_toml_role_references_and_skill_frontmatter(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            (repo / ".codex/agents").mkdir(parents=True)
+            (repo / ".codex/agents/explorer.toml").write_text('developer_instructions = "Read only"\n')
+            (repo / ".codex/config.toml").write_text(
+                '[agents.explorer]\nconfig_file = "agents/explorer.toml"\n'
+            )
+            skill = repo / ".agents/skills/example/SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text("---\nname: example\ndescription: Validate an example skill.\n---\nRun `tool check`.\n")
+            errors = validate_docs(
+                [".codex/config.toml", ".codex/agents/explorer.toml", ".agents/skills/example/SKILL.md"], repo
+            )
+            self.assertEqual(errors, [])
+
+    def test_rejects_missing_role_reference_invalid_toml_and_skill_name(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            (repo / ".codex").mkdir()
+            (repo / ".codex/config.toml").write_text(
+                '[agents.explorer]\nconfig_file = "agents/missing.toml"\n'
+            )
+            bad_toml = repo / ".codex/bad.toml"
+            bad_toml.write_text("not = [valid\n")
+            skill = repo / ".agents/skills/example/SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text("---\nname: wrong\ndescription: Present.\n---\n")
+            errors = validate_docs([".codex/config.toml", ".codex/bad.toml", ".agents/skills/example/SKILL.md"], repo)
+            self.assertTrue(any("missing or unsafe role file" in error for error in errors))
+            self.assertTrue(any("invalid TOML" in error for error in errors))
+            self.assertTrue(any("must match its directory" in error for error in errors))
 
 
 if __name__ == "__main__":

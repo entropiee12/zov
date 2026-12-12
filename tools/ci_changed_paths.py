@@ -39,6 +39,16 @@ def is_allowlisted_doc(path: str) -> bool:
     return path.startswith("docs/") and path.endswith(".md")
 
 
+def is_allowlisted_codex_support(path: str) -> bool:
+    """Return whether a path belongs to optional Codex contributor support."""
+    return (
+        path == ".gitignore"
+        or path.startswith(".codex/") and path.endswith(".toml")
+        or path.startswith(".agents/skills/") and path.endswith("/SKILL.md")
+        or path.startswith("docs/codex/") and path.endswith(".md")
+    )
+
+
 def parse_name_status_z(data: bytes) -> tuple[str, ...]:
     """Parse `git diff --name-status -z`, including R/C two-path records."""
     if not data:
@@ -80,9 +90,11 @@ def parse_name_status_z(data: bytes) -> tuple[str, ...]:
 def classify_paths(paths: tuple[str, ...]) -> Classification:
     if not paths:
         return Classification(False, reason="no changed paths")
-    if any(not is_allowlisted_doc(path) for path in paths):
-        return Classification(False, paths, "change outside docs allowlist")
-    return Classification(True, paths, "all changed paths are allowlisted documentation")
+    if all(is_allowlisted_doc(path) for path in paths):
+        return Classification(True, paths, "all changed paths are allowlisted documentation")
+    if all(is_allowlisted_doc(path) or is_allowlisted_codex_support(path) for path in paths):
+        return Classification(True, paths, "all changed paths are docs or Codex support")
+    return Classification(False, paths, "change outside docs and Codex support allowlists")
 
 
 EXECUTABLE_INLINE = re.compile(
@@ -149,25 +161,36 @@ def read_revision_doc(repo: Path, revision: str, path: str) -> str | None:
     return None
 
 
+def added_lines(repo: Path, base: str, head: str, path: str) -> str:
+    """Return added lines for a path so unchanged examples do not block CI."""
+    result = subprocess.run(
+        ["git", "diff", "--no-ext-diff", "--no-textconv", "--unified=0", base, head, "--", path],
+        cwd=repo,
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    lines = []
+    for line in result.stdout.decode("utf-8").splitlines():
+        if line.startswith("+") and not line.startswith("+++"):
+            lines.append(line[1:])
+    return "\n".join(lines)
+
+
 def documentation_is_safe(repo: Path, base: str, head: str,
                            paths: tuple[str, ...]) -> tuple[bool, str]:
-    """Require both sides of every changed doc path to contain no code sample."""
+    """Reject newly added executable examples in ordinary documentation."""
     for path in paths:
+        if is_allowlisted_codex_support(path):
+            continue
         if not is_allowlisted_doc(path):
-            return False, "change outside docs allowlist"
-        found = False
-        for revision in (base, head):
-            try:
-                content = read_revision_doc(repo, revision, path)
-            except (OSError, subprocess.CalledProcessError, UnicodeDecodeError, ValueError) as exc:
-                return False, f"documentation content unavailable or invalid: {exc}"
-            if content is None:
-                continue
-            found = True
-            if contains_executable_example(content):
-                return False, f"executable example or code block in {path}"
-        if not found:
-            return False, f"documentation path missing from both revisions: {path}"
+            return False, "change outside docs and Codex support allowlists"
+        try:
+            content = added_lines(repo, base, head, path)
+        except (OSError, subprocess.CalledProcessError, UnicodeDecodeError, ValueError) as exc:
+            return False, f"documentation diff unavailable or invalid: {exc}"
+        if contains_executable_example(content):
+            return False, f"added executable example or code block in {path}"
     return True, "changed documentation has no executable examples"
 
 
