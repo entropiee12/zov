@@ -32,7 +32,8 @@ int main(void)
 {
     Pkg pkg = {0};
     PkgLock lock = {0};
-    PkgLockEntry entries[2] = {{0}};
+    PkgLockEntry entries[2];
+    memset(entries, 0, sizeof entries);
     const char *dirs[] = {"/cache/a", "/cache/path with spaces"};
     const char *run_argv[] = {"--", "argument with spaces", "quote'"};
 

@@ -396,14 +396,39 @@ static void test_root_layouts(const char *root)
     free(tar.data);
 }
 
+#ifdef _WIN32
+static size_t windows_long_path_length(const char *root,
+                                      const char *destination_name,
+                                      size_t preferred)
+{
+    const size_t path_limit = 240;
+    size_t root_length = strlen(root);
+    size_t name_length = strlen(destination_name);
+    require(root_length <= (size_t)-1 - name_length - 2,
+            "Windows long-path fixture base is too large");
+    size_t base_length = root_length + name_length + 2;
+    require(base_length < path_limit && path_limit - base_length > 100,
+            "TMPDIR is too long for Windows long-name fixtures under 240 characters");
+    size_t available = path_limit - base_length;
+    return preferred < available ? preferred : available;
+}
+#endif
+
 static void test_long_names(const char *root)
 {
     Buffer tar = {0};
     char path[8192], destination[8192];
     const char *content = "long path contents";
-    char pax_path[221];
-    memset(pax_path, 'p', sizeof(pax_path) - 1);
-    pax_path[sizeof(pax_path) - 1] = '\0';
+    char pax_path[8192];
+    size_t pax_path_length = 220;
+#ifdef _WIN32
+    pax_path_length = windows_long_path_length(root, "pax-long-path",
+                                               pax_path_length);
+#endif
+    require(pax_path_length > 100 && pax_path_length < sizeof(pax_path),
+            "PAX long-path fixture length is invalid");
+    memset(pax_path, 'p', pax_path_length);
+    pax_path[pax_path_length] = '\0';
     memcpy(pax_path, "long/", 5);
     tar_entry(&tar, "long/", NULL, 0, 0755, '5', NULL);
     make_pax_path(&tar, pax_path, content);
@@ -415,9 +440,16 @@ static void test_long_names(const char *root)
     free(tar.data);
 
     memset(&tar, 0, sizeof(tar));
-    char gnu_path[141];
-    memset(gnu_path, 'g', sizeof(gnu_path) - 1);
-    gnu_path[sizeof(gnu_path) - 1] = '\0';
+    char gnu_path[8192];
+    size_t gnu_path_length = 140;
+#ifdef _WIN32
+    gnu_path_length = windows_long_path_length(root, "gnu-long-path",
+                                               gnu_path_length);
+#endif
+    require(gnu_path_length > 100 && gnu_path_length < sizeof(gnu_path),
+            "GNU long-path fixture length is invalid");
+    memset(gnu_path, 'g', gnu_path_length);
+    gnu_path[gnu_path_length] = '\0';
     memcpy(gnu_path, "gnu/", 4);
     tar_entry(&tar, "gnu/", NULL, 0, 0755, '5', NULL);
     Buffer long_name = {0};

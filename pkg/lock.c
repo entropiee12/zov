@@ -441,12 +441,12 @@ static int put_quoted(FILE *f, const char *s)
     if (fputc('"', f) == EOF)return 0;
     for (; *s; s++) {
         unsigned char c = (unsigned char)*s;
-        if (c == '"' || c == '\\') { if (fputc('\\', f) == EOF)return 0;}
-        if (c == '\b') { if (fputs("\\b", f) == EOF)return 0;}
-        else if (c == '\t') { if (fputs("\\t", f) == EOF)return 0;}
-        else if (c == '\n') { if (fputs("\\n", f) == EOF)return 0;}
-        else if (c == '\f') { if (fputs("\\f", f) == EOF)return 0;}
-        else if (c == '\r') { if (fputs("\\r", f) == EOF)return 0;}
+        if (c == '"' || c == '\\') { if (fputc('\\', f) == EOF)return 0; }
+        if (c == '\b') { if (fputs("\\b", f) == EOF)return 0; }
+        else if (c == '\t') { if (fputs("\\t", f) == EOF)return 0; }
+        else if (c == '\n') { if (fputs("\\n", f) == EOF)return 0; }
+        else if (c == '\f') { if (fputs("\\f", f) == EOF)return 0; }
+        else if (c == '\r') { if (fputs("\\r", f) == EOF)return 0; }
         else if (c != '\b' && c != '\t' && c != '\n' && c != '\f'
                  && c != '\r' && (c < 0x20 || c == 0x7f))return 0;
         else if (c != '\b' && c != '\t' && c != '\n' && c != '\f'
