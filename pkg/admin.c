@@ -159,6 +159,7 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
 {
     const char *source_arg, *prefix, *home;
     char source[PKG_ADMIN_PATH_CAP], manifest[PKG_ADMIN_PATH_CAP];
+    char target_dir[PKG_ADMIN_PATH_CAP];
     char bin[PKG_ADMIN_PATH_CAP], output[PKG_ADMIN_PATH_CAP];
     char destination[PKG_ADMIN_PATH_CAP];
     char cwd[PKG_ADMIN_PATH_CAP];
@@ -215,8 +216,8 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
         return 1;
     }
     if (!join_path(bin, sizeof(bin), prefix, "bin")
-        || !join_path(output, sizeof(output), source, "target")
-        || !join_path(output, sizeof(output), output, package.name)
+        || !join_path(target_dir, sizeof(target_dir), source, "target")
+        || !join_path(output, sizeof(output), target_dir, package.name)
         || !join_path(destination, sizeof(destination), bin, package.name)
         || snprintf(exe_output, sizeof(exe_output), "%s.exe", output)
            >= (int)sizeof(exe_output)) {
@@ -318,6 +319,9 @@ static int list_toolchains(const char *directory)
         do {
             if (!strcmp(data.cFileName, ".") || !strcmp(data.cFileName, ".."))
                 continue;
+            if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                || (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+                continue;
             if (count == capacity) {
                 size_t next = capacity ? capacity * 2 : 8;
                 char **grown = (char **)realloc(names, next * sizeof(*names));
@@ -335,8 +339,11 @@ static int list_toolchains(const char *directory)
     if (!dir)return 0;
     struct dirent *entry;
     while ((entry = readdir(dir)) != NULL) {
+        char candidate[PKG_ADMIN_PATH_CAP];
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
             continue;
+        if (!join_path(candidate, sizeof(candidate), directory, entry->d_name)
+            || !path_is_directory(candidate))continue;
         if (count == capacity) {
             size_t next = capacity ? capacity * 2 : 8;
             char **grown = (char **)realloc(names, next * sizeof(*names));

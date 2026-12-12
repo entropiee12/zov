@@ -12,4 +12,10 @@ cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
     "$root/pkg/manifest.c" "$root/src/platform.c" \
     -o "$tmp/pkg-admin-test"
 
-"$tmp/pkg-admin-test" "$tmp"
+"$tmp/pkg-admin-test" "$tmp" >"$tmp/output"
+grep -qx '0.9.1' "$tmp/output"
+if grep -qx 'not-a-toolchain' "$tmp/output"; then
+    echo "toolchain list included a regular file" >&2
+    exit 1
+fi
+grep -q 'package admin commands passed' "$tmp/output"
