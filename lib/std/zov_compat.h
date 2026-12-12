@@ -34,6 +34,7 @@
 
 #include <sys/types.h>
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -115,8 +116,14 @@ ZOV_COMPAT_FN int zov_rename(const char *oldpath, const char *newpath)
     char new_native[1024];
     oldpath = zov_native_path(old_native, sizeof(old_native), oldpath);
     newpath = zov_native_path(new_native, sizeof(new_native), newpath);
-#endif
+    if (MoveFileExA(oldpath, newpath,
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return 0;
+    errno = EIO;
+    return -1;
+#else
     return rename(oldpath, newpath);
+#endif
 }
 
 #ifdef _WIN32

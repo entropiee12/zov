@@ -24,6 +24,27 @@ typedef struct PkgDep {
     char sha256[128];
 } PkgDep;
 
+typedef struct PkgLockEntry {
+    char id[128];
+    char parent_id[128]; /* "root" for direct dependencies */
+    char name[128];
+    char version[64]; /* informational only; never a source identity */
+    PkgDepSource source_type;
+    char path[512]; /* path relative to the declaring package manifest */
+    char git[512];
+    char rev[128]; /* optional requested selector */
+    char commit[128]; /* immutable resolved Git commit */
+    char url[512];
+    char sha256[65]; /* required for URL sources */
+    char legacy_checksum[32]; /* opaque legacy value; not an integrity hash */
+    char legacy_cached_path[512]; /* migration-only metadata */
+} PkgLockEntry;
+
+typedef struct PkgLock {
+    unsigned int schema_version;
+    DA(PkgLockEntry) packages;
+} PkgLock;
+
 typedef struct Pkg {
     char name[128];
     char version[64];
@@ -57,5 +78,13 @@ typedef struct PkgError {
 int pkg_load(Pkg *p, const char *toml_path, PkgError *error);
 PkgDep *pkg_find_dep(Pkg *p, const char *name);
 void pkg_free(Pkg *p);
+
+/* Initialize PkgLock to zero before first load. Free it before reusing it.
+ * Reads canonical lock version 1 and supported legacy lock records. */
+int pkg_lock_load(PkgLock *lock, const char *path, PkgError *error);
+/* Validate and atomically replace path with canonical lock version 1. */
+int pkg_lock_write_atomic(const PkgLock *lock, const char *path,
+                          PkgError *error);
+void pkg_lock_free(PkgLock *lock);
 
 #endif /* ZOV_PKG_H */
