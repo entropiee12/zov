@@ -25,7 +25,7 @@
 #include <sys/stat.h>
 #include <windows.h>
 #define pkg_getpid _getpid
-#define pkg_rename _rename
+#define pkg_rename rename
 #else
 #include <dirent.h>
 #include <unistd.h>
@@ -368,7 +368,12 @@ static int extract_url_package(FetchContext *ctx, const PkgDep *dep,
                 moved = 1;
                 break;
             }
-            if (errno != EEXIST)break;
+            int rename_error = errno;
+            if (rename_error != EEXIST
+#ifdef _WIN32
+                && !(rename_error == EACCES && path_exists(backup))
+#endif
+                )break;
         }
         if (!moved) {
             (void)remove_tree(stage);
