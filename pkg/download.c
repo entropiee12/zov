@@ -228,6 +228,22 @@ static int has_https_scheme(const char *url)
     return 1;
 }
 
+#ifdef ZOV_PKG_TEST
+static int has_file_scheme(const char *url)
+{
+    static const char scheme[] = "file://";
+    size_t i;
+    if (!url)return 0;
+    for (i = 0; i < sizeof(scheme) - 1; ++i) {
+        char c = url[i];
+        if (!c)return 0;
+        if (c >= 'A' && c <= 'Z')c = (char)(c + ('a' - 'A'));
+        if (c != scheme[i])return 0;
+    }
+    return 1;
+}
+#endif
+
 static int download_verified(const char *url, const char *expected_sha256,
                              const char *cache_dir, char *cached_path,
                              size_t cached_path_cap, int https_only,
@@ -250,7 +266,11 @@ static int download_verified(const char *url, const char *expected_sha256,
         download_error(error, PKG_ERROR_VALUE, "invalid download arguments or SHA-256");
         return -1;
     }
-    if (https_only && !has_https_scheme(url)) {
+    if (https_only && !has_https_scheme(url)
+#ifdef ZOV_PKG_TEST
+        && !has_file_scheme(url)
+#endif
+        ) {
         download_error(error, PKG_ERROR_VALUE,
                        "verified toolchain downloads require an HTTPS URL");
         return -1;
@@ -259,6 +279,7 @@ static int download_verified(const char *url, const char *expected_sha256,
     redirect_protocols = https_only ? "https" : "http,https";
 #ifdef ZOV_PKG_TEST
     if (!https_only)protocols = "http,https,file";
+    else if (has_file_scheme(url))protocols = "https,file";
 #endif
     normalize_hash(expected_sha256, digest);
     dir_len = strlen(cache_dir);
@@ -330,6 +351,7 @@ static int download_verified(const char *url, const char *expected_sha256,
                                              : (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS);
 #ifdef ZOV_PKG_TEST
     if (!https_only)allowed_protocols |= (long)CURLPROTO_FILE;
+    else if (has_file_scheme(url))allowed_protocols |= (long)CURLPROTO_FILE;
 #endif
     if (!curl_option(curl, CURLOPT_PROTOCOLS, allowed_protocols, error)
         || !curl_option(curl, CURLOPT_REDIR_PROTOCOLS,

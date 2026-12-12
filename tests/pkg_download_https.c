@@ -47,8 +47,11 @@ int main(int argc, char **argv)
 {
     char https_valid[512], https_downgrade[512], http_redirect[512];
     char https_cache[512], http_cache[512], downgrade_cache[512];
+    char file_cache[512], file_source[512], file_url[1024];
     char cached[1024];
     PkgError error;
+    FILE *file;
+    size_t i;
     assert(argc == 5);
     assert(mkdir(argv[3], 0700) == 0);
     assert(snprintf(https_valid, sizeof(https_valid),
@@ -70,6 +73,25 @@ int main(int argc, char **argv)
     assert(mkdir(https_cache, 0700) == 0);
     assert(mkdir(http_cache, 0700) == 0);
     assert(mkdir(downgrade_cache, 0700) == 0);
+    assert(snprintf(file_cache, sizeof(file_cache), "%s/file", argv[3])
+           < (int)sizeof(file_cache));
+    assert(snprintf(file_source, sizeof(file_source), "%s/release.tar", argv[3])
+           < (int)sizeof(file_source));
+    assert(mkdir(file_cache, 0700) == 0);
+    file = fopen(file_source, "wb");
+    assert(file != NULL);
+    assert(fwrite(expected_payload, 1, strlen(expected_payload), file)
+           == strlen(expected_payload));
+    assert(fclose(file) == 0);
+#ifdef _WIN32
+    for (i = 0; file_source[i]; ++i)if (file_source[i] == '\\')file_source[i] = '/';
+    assert(snprintf(file_url, sizeof(file_url), "file:///%s", file_source)
+           < (int)sizeof(file_url));
+#else
+    (void)i;
+    assert(snprintf(file_url, sizeof(file_url), "file://%s", file_source)
+           < (int)sizeof(file_url));
+#endif
     set_test_cainfo(argv[4]);
 
     if (pkg_download_verified_https(https_valid, expected_hash, https_cache,
@@ -97,6 +119,11 @@ int main(int argc, char **argv)
                                        downgrade_cache, cached, sizeof(cached),
                                        &error) < 0);
     assert(error.code == PKG_ERROR_VALUE);
+
+    /* Deterministic local release fixtures work only in test builds. */
+    assert(pkg_download_verified_https(file_url, expected_hash, file_cache,
+                                       cached, sizeof(cached), &error) == 0);
+    read_payload(cached);
     puts("pkg HTTPS toolchain download policy tests passed");
     return 0;
 }
