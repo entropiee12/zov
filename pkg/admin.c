@@ -20,11 +20,13 @@
 #include <io.h>
 #define pkg_access _access
 #define pkg_chmod _chmod
+#define pkg_fdopen _fdopen
 #else
 #include <dirent.h>
 #include <unistd.h>
 #define pkg_access access
 #define pkg_chmod chmod
+#define pkg_fdopen fdopen
 #endif
 
 #define PKG_ADMIN_PATH_CAP 4096
@@ -38,10 +40,11 @@ static int path_is_directory(const char *path)
 #ifdef _WIN32
     DWORD attributes = GetFileAttributesA(path);
     return attributes != INVALID_FILE_ATTRIBUTES
-           && (attributes & FILE_ATTRIBUTE_DIRECTORY)
-           && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT);
+           && (attributes & FILE_ATTRIBUTE_DIRECTORY);
 #else
     struct stat st;
+    /* Prefixes may intentionally traverse symlinked directories, including
+     * macOS's /var alias. Windows accepts the corresponding reparse dirs. */
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 #endif
 }
@@ -124,10 +127,9 @@ static int copy_executable(const char *source, const char *destination)
         >= (int)sizeof(temp))goto done;
     fd = zov_mkstemp(temp);
     if (fd < 0)goto done;
-    (void)zov_close(fd);
-    fd = -1;
     in = fopen(source, "rb");
-    out = fopen(temp, "wb");
+    out = pkg_fdopen(fd, "wb");
+    if (out)fd = -1; /* fdopen owns the descriptor from this point on. */
     if (!in || !out)goto done;
     while ((n = fread(buffer, 1, sizeof(buffer), in)) != 0)
         if (fwrite(buffer, 1, n, out) != n)goto done;

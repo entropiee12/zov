@@ -22,4 +22,8 @@ if grep -qx 'linked-toolchain' "$tmp/output"; then
     echo "toolchain list included a symlinked directory" >&2
     exit 1
 fi
+if ! grep -Eq '^(symlink list exclusion and prefix traversal covered|SKIP: symlink regression unavailable)' "$tmp/output"; then
+    echo "symlink regression coverage was not reported" >&2
+    exit 1
+fi
 grep -q 'package admin commands passed' "$tmp/output"
