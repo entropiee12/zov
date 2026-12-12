@@ -326,10 +326,12 @@ static int cmd_project(const char *dir, int release, int test_mode,
         PkgDep *existing = pkg_find_dep(&pkg, cli_pkgs[i].name);
         if (existing) {
             snprintf(existing->path, sizeof(existing->path), "%s", cli_pkgs[i].path);
+            existing->source_type = PKG_DEP_SOURCE_PATH;
         } else {
             PkgDep d;
             memset(&d, 0, sizeof(d));
             snprintf(d.name, sizeof(d.name), "%s", cli_pkgs[i].name);
+            d.source_type = PKG_DEP_SOURCE_PATH;
             snprintf(d.path, sizeof(d.path), "%s", cli_pkgs[i].path);
             da_push(&pkg.deps, d);
         }
@@ -634,6 +636,7 @@ int main(int argc, char **argv)
             for (size_t pi = 0; pi < pkgs.len; pi++) {
                 PkgDep d = {0};
                 snprintf(d.name, sizeof(d.name), "%s", pkgs.items[pi].name);
+                d.source_type = PKG_DEP_SOURCE_PATH;
                 snprintf(d.path, sizeof(d.path), "%s", pkgs.items[pi].path);
                 da_push(&fake_pkg.deps, d);
             }
@@ -703,6 +706,7 @@ int main(int argc, char **argv)
             for (size_t pi = 0; pi < pkgs.len; pi++) {
                 PkgDep d = {0};
                 snprintf(d.name, sizeof(d.name), "%s", pkgs.items[pi].name);
+                d.source_type = PKG_DEP_SOURCE_PATH;
                 snprintf(d.path, sizeof(d.path), "%s", pkgs.items[pi].path);
                 da_push(&fake_pkg.deps, d);
             }
@@ -868,6 +872,7 @@ int main(int argc, char **argv)
     for (size_t pi = 0; pi < cli_pkgs.len; pi++) {
         PkgDep d = {0};
         snprintf(d.name, sizeof(d.name), "%s", cli_pkgs.items[pi].name);
+        d.source_type = PKG_DEP_SOURCE_PATH;
         snprintf(d.path, sizeof(d.path), "%s", cli_pkgs.items[pi].path);
         da_push(&fake_pkg.deps, d);
     }

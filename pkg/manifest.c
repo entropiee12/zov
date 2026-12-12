@@ -117,14 +117,20 @@ static void parse_dep_table(char *s, char *end, PkgDep *dep)
         char *v = keq + 1;
         if (!parse_quoted(&v, end, tmp, sizeof(tmp)))
             return;
-        if (strcmp(ks, "path") == 0)
+        if (strcmp(ks, "path") == 0) {
+            dep->source_type = PKG_DEP_SOURCE_PATH;
             copy_clamped(dep->path, sizeof(dep->path), tmp);
-        if (strcmp(ks, "git") == 0)
+        }
+        if (strcmp(ks, "git") == 0) {
+            dep->source_type = PKG_DEP_SOURCE_GIT;
             copy_clamped(dep->git, sizeof(dep->git), tmp);
+        }
         if (strcmp(ks, "rev") == 0 || strcmp(ks, "tag") == 0)
             copy_clamped(dep->rev, sizeof(dep->rev), tmp);
-        if (strcmp(ks, "url") == 0)
+        if (strcmp(ks, "url") == 0) {
+            dep->source_type = PKG_DEP_SOURCE_URL;
             copy_clamped(dep->url, sizeof(dep->url), tmp);
+        }
         if (strcmp(ks, "sha256") == 0)
             copy_clamped(dep->sha256, sizeof(dep->sha256), tmp);
         s = v;
@@ -247,8 +253,10 @@ int pkg_load(Pkg *p, const char *toml_path)
                 parse_dep_table(v + 1, end, &cur_dep);
             } else {
                 char tmp[512];
-                if (parse_quoted(&v, end, tmp, sizeof(tmp)))
+                if (parse_quoted(&v, end, tmp, sizeof(tmp))) {
                     copy_clamped(cur_dep.path, sizeof(cur_dep.path), tmp);
+                    cur_dep.source_type = PKG_DEP_SOURCE_PATH;
+                }
             }
             have_cur_dep = 1;
         } else if (sec == SEC_CLIBS) {

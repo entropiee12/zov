@@ -34,16 +34,19 @@ int main(int argc, char **argv)
 
     PkgDep *local = pkg_find_dep(&pkg, "local");
     assert(local != NULL);
+    assert(local->source_type == PKG_DEP_SOURCE_PATH);
     assert(strcmp(local->path, "vendor/local") == 0);
 
     PkgDep *remote_git = pkg_find_dep(&pkg, "remote_git");
     assert(remote_git != NULL);
+    assert(remote_git->source_type == PKG_DEP_SOURCE_GIT);
     assert(strcmp(remote_git->git, "https://example.invalid/remote.git") == 0);
     assert(strcmp(remote_git->rev,
                   "0123456789abcdef0123456789abcdef01234567") == 0);
 
     PkgDep *remote_archive = pkg_find_dep(&pkg, "remote_archive");
     assert(remote_archive != NULL);
+    assert(remote_archive->source_type == PKG_DEP_SOURCE_URL);
     assert(strcmp(remote_archive->url,
                   "https://example.invalid/archive.tar.gz") == 0);
     assert(strcmp(remote_archive->sha256,
