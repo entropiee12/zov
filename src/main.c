@@ -8,7 +8,7 @@
 #include "driver.h"
 #include "zov_version.h"
 #include "cimport.h"
-#include "pkg.h"
+#include "../pkg/pkg.h"
 #include "parser.h"
 #include "modules.h"
 #include "diag.h"

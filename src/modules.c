@@ -8,7 +8,7 @@
 
 #include "modules.h"
 #include "parser.h"
-#include "pkg.h"
+#include "../pkg/pkg.h"
 #include "platform.h"
 #include "cimport.h"
 

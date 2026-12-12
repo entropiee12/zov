@@ -6,7 +6,7 @@ LDLIBS = -lm
 # Headers are inexpensive to track as one inventory. The bootstrap and compiler
 # share objects and differ only in the entry point and generated package code.
 CORE = src/lexer.o src/ast.o src/parser.o src/cimport.o src/modules.o \
-       src/pkg.o src/sema.o src/borrow.o src/codegen.o src/driver.o \
+       pkg/manifest.o src/sema.o src/borrow.o src/codegen.o src/driver.o \
        src/diag.o src/frontend.o src/analysis.o src/syntax_cli.o src/native_ir.o \
        src/native_opt.o src/native_lower.o src/platform.o src/native_x86.o \
        src/native_aarch64.o src/native_debug.o src/native_elf.o \
@@ -17,7 +17,7 @@ HEADERS = include/ast.h include/borrow.h include/cimport.h \
        include/native_aarch64.h include/native_coff.h \
        include/native_debug.h include/native_elf.h include/native_ir.h \
        include/native_lower.h include/native_macho.h \
-       include/native_x86.h include/parser.h include/pkg.h \
+       include/native_x86.h include/parser.h pkg/pkg.h \
        include/platform.h include/sema.h include/token.h \
        include/zov_version.h
 STD = lib/std/arena.zov lib/std/env.zov lib/std/fs.zov lib/std/io.zov \
