@@ -17,6 +17,7 @@
 #include <direct.h>
 #include <process.h>
 #define rmdir _rmdir
+#define getcwd _getcwd
 #endif
 
 static void write_text(const char *path, const char *text)
@@ -40,7 +41,7 @@ static void read_text(const char *path, char *buf, size_t cap)
 
 int main(void)
 {
-    char root[256];
+    char root[512];
     char source[512], cache[512], url[1024], result[1024], hash[65], data[128];
     PkgError error;
     PkgSha256 sha;
@@ -52,12 +53,33 @@ int main(void)
     assert(snprintf(root, sizeof(root), "/tmp/zov-pkg-download-%ld", (long)getpid()) < (int)sizeof(root));
     assert(mkdir(root, 0700) == 0);
 #else
-    assert(snprintf(root, sizeof(root), "zov-pkg-download-%ld", (long)_getpid()) < (int)sizeof(root));
+    assert(getcwd(root, sizeof(root)) != NULL);
+    {
+        size_t root_len = strlen(root);
+        assert(root_len + 1 < sizeof(root));
+        if (root_len > 0 && root[root_len - 1] != '/' && root[root_len - 1] != '\\') {
+            root[root_len++] = '/';
+            root[root_len] = 0;
+        }
+        assert(snprintf(root + root_len, sizeof(root) - root_len,
+                        "zov-pkg-download-%ld", (long)_getpid())
+               < (int)(sizeof(root) - root_len));
+    }
+    {
+        size_t i;
+        for (i = 0; root[i]; i++)if (root[i] == '\\')root[i] = '/';
+    }
     assert(_mkdir(root) == 0);
 #endif
     assert(snprintf(source, sizeof(source), "%s/source.tar", root) < (int)sizeof(source));
     assert(snprintf(cache, sizeof(cache), "%s/cache", root) < (int)sizeof(cache));
+#ifdef _WIN32
+    /* A local file URL needs a slash before the drive letter and forward
+     * slashes throughout (for example, file:///D:/tmp/source.tar). */
+    assert(snprintf(url, sizeof(url), "file:///%s", source) < (int)sizeof(url));
+#else
     assert(snprintf(url, sizeof(url), "file://%s", source) < (int)sizeof(url));
+#endif
     write_text(source, payload);
 
     pkg_sha256_init(&sha);
@@ -66,7 +88,11 @@ int main(void)
     pkg_sha256_hex(digest, hash);
     assert(strcmp(hash, valid) == 0);
 
-    assert(pkg_download_verified(url, hash, cache, result, sizeof(result), &error) == 0);
+    if (pkg_download_verified(url, hash, cache, result, sizeof(result), &error) != 0) {
+        fprintf(stderr, "verified local download failed (%d): %s\n",
+                error.code, error.message);
+        return 1;
+    }
     assert(error.code == PKG_ERROR_NONE);
     assert(strstr(result, hash) != NULL);
     read_text(result, data, sizeof(data));
