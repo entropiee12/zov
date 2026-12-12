@@ -129,6 +129,35 @@ jobs:
             -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-install-check') `
             -CompilerPath $compiler
 
+      - name: Verify upgrade from the previous stable release
+        if: matrix.target == 'linux-x86_64' || matrix.target == 'macos-aarch64'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          version=$(python3 tools/zov_version.py --print)
+          upgrade_check=$(python3 - "$version" <<'PY'
+          import re
+          import sys
+
+          match = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-.*)?", sys.argv[1])
+          if match is None:
+              raise SystemExit("invalid canonical release version")
+          print("run" if tuple(map(int, match.groups())) > (0, 10, 0) else "skip")
+          PY
+          )
+          if [ "$upgrade_check" = skip ]; then
+            echo "Skipping upgrade check: this release is not newer than baseline v0.10.0."
+            exit 0
+          fi
+          previous_dist="$RUNNER_TEMP/zov-upgrade-previous-$TARGET"
+          mkdir -p "$previous_dist"
+          gh release download v0.10.0 --repo "$GITHUB_REPOSITORY" \
+            --pattern "zov-$TARGET.tar.gz" --pattern SHA256SUMS --dir "$previous_dist"
+          bash tools/check-release-upgrade.sh "$TARGET" "$previous_dist" dist \
+            "$RUNNER_TEMP/zov-upgrade-work-$TARGET" "$version"
+
       - name: Upload dist artifacts
         uses: actions/upload-artifact@v4
         with:
