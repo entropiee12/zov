@@ -598,6 +598,7 @@ jobs:
           PY
           expected_version=$(python3 tools/zov_version.py --print)
           test "$expected_version" != "${baseline_tag#v}"
+          echo "Testing synthetic $expected_version install and upgrade from $baseline_tag on $TARGET"
           make clean
           make -j2
 
