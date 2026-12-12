@@ -21,6 +21,7 @@
 #include <io.h>
 #else
 #include <fcntl.h>
+#include <sys/types.h>
 #include <unistd.h>
 #endif
 
@@ -30,6 +31,103 @@
 /* Implemented by cli.c; the native add command uses the same resolver and
  * canonical lock writer as explicit fetch. */
 int pkg_native_fetch_lock(int argc, char **argv);
+
+typedef struct PkgAddLock {
+    int fd;
+#ifdef _WIN32
+    HANDLE handle;
+    OVERLAPPED overlapped;
+#endif
+} PkgAddLock;
+
+static int manifest_is_regular(const char *path)
+{
+#ifdef _WIN32
+    DWORD attributes = GetFileAttributesA(path);
+    return attributes != INVALID_FILE_ATTRIBUTES
+        && !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
+#else
+    struct stat st;
+    return lstat(path, &st) == 0 && S_ISREG(st.st_mode);
+#endif
+}
+
+/* Serialize native add operations across processes. The OS releases the
+ * advisory lock when its descriptor closes, including after a crash. Keep the
+ * sidecar in the system temporary directory so project contents stay clean.
+ * Content comparisons also detect many edits from tools that do not honor this
+ * lock, but those comparisons are best-effort against non-cooperating writers. */
+static int acquire_pkg_add_lock(PkgAddLock *lock)
+{
+    char cwd[PKG_INIT_PATH_CAP];
+    const char *temp_dir;
+    char lock_path[PKG_INIT_PATH_CAP];
+    unsigned long long hash = 14695981039346656037ULL;
+#ifdef _WIN32
+    if (!_getcwd(cwd, sizeof(cwd)))return 0;
+    temp_dir = getenv("TEMP");
+    if (!temp_dir || !*temp_dir)temp_dir = ".";
+#else
+    if (!getcwd(cwd, sizeof(cwd)))return 0;
+    temp_dir = getenv("TMPDIR");
+    if (!temp_dir || !*temp_dir)temp_dir = "/tmp";
+#endif
+    for (const unsigned char *p = (const unsigned char *)cwd; *p; ++p) {
+        hash ^= *p;
+        hash *= 1099511628211ULL;
+    }
+    int n = snprintf(lock_path, sizeof(lock_path), "%s/zov-pkg-add-%016llx.lock",
+                     temp_dir, hash);
+    if (n < 0 || (size_t)n >= sizeof(lock_path))return 0;
+#ifdef _WIN32
+    lock->fd = _open(lock_path, _O_CREAT | _O_RDWR | _O_BINARY,
+                     _S_IREAD | _S_IWRITE);
+#else
+    lock->fd = open(lock_path, O_CREAT | O_RDWR, 0600);
+#endif
+    if (lock->fd < 0)return 0;
+#ifdef _WIN32
+    lock->handle = (HANDLE)_get_osfhandle(lock->fd);
+    memset(&lock->overlapped, 0, sizeof(lock->overlapped));
+    if (lock->handle == INVALID_HANDLE_VALUE
+        || !LockFileEx(lock->handle, LOCKFILE_EXCLUSIVE_LOCK, 0,
+                       MAXDWORD, MAXDWORD, &lock->overlapped)) {
+        _close(lock->fd);
+        lock->fd = -1;
+        return 0;
+    }
+#else
+    struct flock request;
+    memset(&request, 0, sizeof(request));
+    request.l_type = F_WRLCK;
+    request.l_whence = SEEK_SET;
+    while (fcntl(lock->fd, F_SETLKW, &request) != 0) {
+        if (errno == EINTR)continue;
+        close(lock->fd);
+        lock->fd = -1;
+        return 0;
+    }
+#endif
+    return 1;
+}
+
+static void release_pkg_add_lock(PkgAddLock *lock)
+{
+    if (!lock || lock->fd < 0)return;
+#ifdef _WIN32
+    (void)UnlockFileEx(lock->handle, 0, MAXDWORD, MAXDWORD,
+                       &lock->overlapped);
+    (void)_close(lock->fd);
+#else
+    struct flock request;
+    memset(&request, 0, sizeof(request));
+    request.l_type = F_UNLCK;
+    request.l_whence = SEEK_SET;
+    (void)fcntl(lock->fd, F_SETLK, &request);
+    (void)close(lock->fd);
+#endif
+    lock->fd = -1;
+}
 
 static int error(const char *message)
 {
@@ -308,6 +406,7 @@ static int atomic_write(const char *path, const char *data, size_t length,
     char temp[PKG_INIT_PATH_CAP];
     int n = snprintf(temp, sizeof(temp), "%s.tmp-XXXXXX", path);
     if (n < 0 || (size_t)n >= sizeof(temp))return 0;
+    if (!manifest_is_regular(path))return 0;
     struct stat original;
     int had_original = stat(path, &original) == 0;
     if (!had_original && errno != ENOENT)return 0;
@@ -346,6 +445,9 @@ static int add_dependency(int argc, char **argv)
     Pkg pkg;
     PkgError parse_error;
     int parse_ok = 0, rc = 1;
+    PkgAddLock add_lock;
+    memset(&add_lock, 0, sizeof(add_lock));
+    add_lock.fd = -1;
     if (argc < 3) {
         fprintf(stderr, "usage: zov pkg add <name> [--git <url> --rev <rev>] [--url <url> --sha256 <hex>] [--path <dir>]\n");
         return 1;
@@ -373,12 +475,19 @@ static int add_dependency(int argc, char **argv)
     if (rev && !git)return error("--rev requires --git");
     if (sha && !url)return error("--sha256 requires --url");
     if (url && !sha)return error("--sha256 is required with --url");
-    if (!read_manifest(&old, &old_len))
-        return error(errno == ENOENT ? "no zov.toml found in current directory" : "cannot read zov.toml");
+    if (!acquire_pkg_add_lock(&add_lock))
+        return error("cannot acquire the package manifest update lock");
+    if (!manifest_is_regular("zov.toml")) {
+        error("zov.toml must be a regular file; symlinks and directories are unsupported");
+        goto done;
+    }
+    if (!read_manifest(&old, &old_len)) {
+        error(errno == ENOENT ? "no zov.toml found in current directory" : "cannot read zov.toml");
+        goto done;
+    }
     if (pkg_load(&pkg, "zov.toml", &parse_error) != 0) {
         fprintf(stderr, "zov pkg: error: cannot add dependency: %s\n", parse_error.message);
-        free(old);
-        return 1;
+        goto done;
     }
     parse_ok = 1;
     if (pkg_find_dep(&pkg, name)) {
@@ -467,6 +576,7 @@ done:
     free(combined);
     free(entry);
     free(old);
+    release_pkg_add_lock(&add_lock);
     return rc;
 }
 

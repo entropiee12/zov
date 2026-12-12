@@ -20,6 +20,8 @@
 #define test_chmod _chmod
 #define test_getpid _getpid
 #else
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #define test_mkdir mkdir
 #define test_chdir chdir
@@ -32,6 +34,9 @@
 static int fetch_calls;
 static int fetch_status;
 static int mutate_manifest_on_fetch_failure;
+#ifndef _WIN32
+static int hold_fetch_for_lock_test;
+#endif
 static int write_text(const char *path, const char *text);
 
 static int read_text(const char *path, char *out, size_t cap)
@@ -98,6 +103,13 @@ int pkg_native_fetch_lock(int argc, char **argv)
     if (fetch_calls == 4 && !strstr(data, "newdep = { path = \"vendor/new\" }"))return 1;
     if (fetch_status && mutate_manifest_on_fetch_failure
         && !write_text("zov.toml", "[package]\nname = \"concurrent\"\n"))return 1;
+#ifndef _WIN32
+    if (hold_fetch_for_lock_test) {
+        struct timespec delay = { 0, 10000000L };
+        if (!write_text("fetch-started", "yes\n"))return 1;
+        while (access("release-fetch", F_OK) != 0)nanosleep(&delay, NULL);
+    }
+#endif
     return fetch_status;
 }
 
@@ -142,6 +154,20 @@ int main(int argc, char **argv)
         || !S_ISLNK(link_stat.st_mode)
         || !read_text("target-manifest", data, sizeof(data))
         || strcmp(data, "external file\n"))return 29;
+    if (test_mkdir("add-link", 0700) != 0
+        || !write_text("add-target.toml",
+            "[package]\nname = \"external\"\nversion = \"1.0.0\"\n")
+        || symlink("../add-target.toml", "add-link/zov.toml") != 0)return 30;
+    if (test_chdir("add-link") != 0)return 31;
+    char *symlink_add_argv[] = { (char *)"zov", (char *)"add", (char *)"blocked",
+                                 (char *)"--path", (char *)"vendor/blocked" };
+    int prior_fetch_calls = fetch_calls;
+    if (pkg_native_init_add(5, symlink_add_argv) == 0
+        || fetch_calls != prior_fetch_calls
+        || lstat("zov.toml", &link_stat) != 0 || !S_ISLNK(link_stat.st_mode)
+        || test_chdir("..") != 0
+        || !read_text("add-target.toml", data, sizeof(data))
+        || strcmp(data, "[package]\nname = \"external\"\nversion = \"1.0.0\"\n"))return 32;
 #else
     puts("SKIP: init symlink-preservation regression unavailable on Windows");
 #endif
@@ -199,6 +225,50 @@ int main(int argc, char **argv)
         || strstr(first_deps + 1, "[dependencies]"))return 17;
     if (!strstr(data, "existing = { path = \"vendor/existing\" }")
         || !strstr(data, "links = [\"m\"]"))return 18;
+
+#ifndef _WIN32
+    char *first_lock_argv[] = { (char *)"zov", (char *)"add", (char *)"firstdep",
+                                (char *)"--path", (char *)"vendor/first" };
+    char *second_lock_argv[] = { (char *)"zov", (char *)"add", (char *)"seconddep",
+                                 (char *)"--path", (char *)"vendor/second" };
+    hold_fetch_for_lock_test = 1;
+    pid_t first = fork();
+    if (first < 0)return 33;
+    if (first == 0)_exit(pkg_native_init_add(5, first_lock_argv));
+    struct timespec short_delay = { 0, 10000000L };
+    int started = 0;
+    for (int attempt = 0; attempt < 200; ++attempt) {
+        if (access("fetch-started", F_OK) == 0) { started = 1; break; }
+        nanosleep(&short_delay, NULL);
+    }
+    hold_fetch_for_lock_test = 0;
+    if (!started) {
+        (void)write_text("release-fetch", "release\n");
+        (void)waitpid(first, NULL, 0);
+        return 34;
+    }
+    pid_t second = fork();
+    if (second < 0) {
+        (void)write_text("release-fetch", "release\n");
+        (void)waitpid(first, NULL, 0);
+        return 35;
+    }
+    if (second == 0)_exit(pkg_native_init_add(5, second_lock_argv));
+    nanosleep(&short_delay, NULL);
+    int second_status = 0;
+    int early = waitpid(second, &second_status, WNOHANG) != 0;
+    (void)write_text("release-fetch", "release\n");
+    int first_status = 0;
+    if (waitpid(first, &first_status, 0) != first
+        || waitpid(second, &second_status, 0) != second
+        || early || !WIFEXITED(first_status) || WEXITSTATUS(first_status) != 0
+        || !WIFEXITED(second_status) || WEXITSTATUS(second_status) != 0)return 36;
+    if (!read_text("zov.toml", data, sizeof(data))
+        || !strstr(data, "firstdep = { path = \"vendor/first\" }")
+        || !strstr(data, "seconddep = { path = \"vendor/second\" }"))return 37;
+#else
+    puts("SKIP: concurrent add serialization regression unavailable on Windows fixture");
+#endif
 
     if (pkg_native_init_add(3, (char *[]){ (char *)"zov", (char *)"other", (char *)"" }) != -1)return 19;
     puts("native package init/add tests passed");
