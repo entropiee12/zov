@@ -18,7 +18,7 @@ enum { LOCK_NONE, LOCK_CANONICAL, LOCK_LEGACY };
 static void set_error(PkgError *e, PkgErrorCode code, size_t line,
                       const char *fmt, ...)
 {
-    if (!e) return;
+    if (!e)return;
     e->code = code;
     e->line = line;
     va_list ap;
@@ -29,7 +29,7 @@ static void set_error(PkgError *e, PkgErrorCode code, size_t line,
 
 void pkg_lock_free(PkgLock *lock)
 {
-    if (!lock) return;
+    if (!lock)return;
     free(lock->packages.items);
     memset(lock, 0, sizeof(*lock));
 }
@@ -37,7 +37,7 @@ void pkg_lock_free(PkgLock *lock)
 static int decode_string(const char *s, char *out, size_t cap)
 {
     size_t n = 0;
-    if (*s++ != '"') return 0;
+    if (*s++ != '"')return 0;
     while (*s && *s != '"') {
         unsigned char c = (unsigned char)*s++;
         int escaped = 0;
@@ -51,12 +51,12 @@ static int decode_string(const char *s, char *out, size_t cap)
             default: return 0;
             }
         }
-        if ((c < 0x20 && !escaped) || n + 1 >= cap) return 0;
+        if ((c < 0x20 && !escaped) || n + 1 >= cap)return 0;
         out[n++] = (char)c;
     }
-    if (*s++ != '"') return 0;
-    while (*s == ' ' || *s == '\t' || *s == '\r') s++;
-    if (*s && *s != '#') return 0;
+    if (*s++ != '"')return 0;
+    while (*s == ' ' || *s == '\t' || *s == '\r')s++;
+    if (*s && *s != '#')return 0;
     out[n] = '\0';
     return 1;
 }
@@ -64,7 +64,7 @@ static int decode_string(const char *s, char *out, size_t cap)
 static int copy_checked(char *dst, size_t cap, const char *src)
 {
     size_t n = strlen(src);
-    if (n >= cap) return 0;
+    if (n >= cap)return 0;
     memcpy(dst, src, n + 1);
     return 1;
 }
@@ -95,10 +95,10 @@ static int string_field(PkgLockEntry *p, const char *key, const char *value)
 #undef FIELD
     if (strcmp(key, "source") == 0) {
         char source[16];
-        if (!decode_string(value, source, sizeof(source))) return 0;
-        if (strcmp(source, "path") == 0) p->source_type = PKG_DEP_SOURCE_PATH;
-        else if (strcmp(source, "git") == 0) p->source_type = PKG_DEP_SOURCE_GIT;
-        else if (strcmp(source, "url") == 0) p->source_type = PKG_DEP_SOURCE_URL;
+        if (!decode_string(value, source, sizeof(source)))return 0;
+        if (strcmp(source, "path") == 0)p->source_type = PKG_DEP_SOURCE_PATH;
+        else if (strcmp(source, "git") == 0)p->source_type = PKG_DEP_SOURCE_GIT;
+        else if (strcmp(source, "url") == 0)p->source_type = PKG_DEP_SOURCE_URL;
         else return 0;
         return 1;
     }
@@ -108,36 +108,36 @@ static int string_field(PkgLockEntry *p, const char *key, const char *value)
 static int set_legacy_source(PkgLockEntry *p, const char *value)
 {
     char source[1100];
-    if (!decode_string(value, source, sizeof(source))) return 0;
+    if (!decode_string(value, source, sizeof(source)))return 0;
     if (strncmp(source, "path:", 5) == 0) {
         p->source_type = PKG_DEP_SOURCE_PATH;
         return copy_checked(p->legacy_cached_path, sizeof(p->legacy_cached_path), source + 5);
     }
     if (strncmp(source, "git:", 4) == 0) {
         char *at = strrchr(source + 4, '@');
-        if (!at || at == source + 4 || !at[1]) return 0;
+        if (!at || at == source + 4 || !at[1])return 0;
         *at++ = '\0';
         p->source_type = PKG_DEP_SOURCE_GIT;
         return copy_checked(p->git, sizeof(p->git), source + 4)
-            && copy_checked(p->rev, sizeof(p->rev), at);
+               && copy_checked(p->rev, sizeof(p->rev), at);
     }
     return 0;
 }
 
 static int valid_sha(const char *s)
 {
-    if (strlen(s) != 64) return 0;
+    if (strlen(s) != 64)return 0;
     for (size_t i = 0; i < 64; i++)
-        if (!isxdigit((unsigned char)s[i])) return 0;
+        if (!isxdigit((unsigned char)s[i]))return 0;
     return 1;
 }
 
 static int valid_git_commit(const char *s)
 {
     size_t n = strlen(s);
-    if (n != 40 && n != 64) return 0;
+    if (n != 40 && n != 64)return 0;
     for (size_t i = 0; i < n; i++)
-        if (!isxdigit((unsigned char)s[i])) return 0;
+        if (!isxdigit((unsigned char)s[i]))return 0;
     return 1;
 }
 
@@ -161,7 +161,7 @@ static int validate_entry(const PkgLockEntry *p, int canonical,
             return 0;
         }
         if (canonical && (p->path[0] == '/' || p->path[0] == '\\'
-            || (isalpha((unsigned char)p->path[0]) && p->path[1] == ':'))) {
+                          || (isalpha((unsigned char)p->path[0]) && p->path[1] == ':'))) {
             set_error(e, PKG_ERROR_VALUE, line, "path source must be relative to its parent manifest");
             return 0;
         }
@@ -190,7 +190,7 @@ static int validate_lock(const PkgLock *lock, PkgError *e)
     }
     for (size_t i = 0; i < lock->packages.len; i++) {
         const PkgLockEntry *p = &lock->packages.items[i];
-        if (!validate_entry(p, 1, e, 0)) return 0;
+        if (!validate_entry(p, 1, e, 0))return 0;
         int parent_found = strcmp(p->parent_id, "root") == 0;
         for (size_t j = 0; j < lock->packages.len; j++) {
             const PkgLockEntry *q = &lock->packages.items[j];
@@ -198,7 +198,7 @@ static int validate_lock(const PkgLock *lock, PkgError *e)
                 set_error(e, PKG_ERROR_DUPLICATE, 0, "duplicate lock package id '%s'", p->id);
                 return 0;
             }
-            if (strcmp(p->parent_id, q->id) == 0) parent_found = 1;
+            if (strcmp(p->parent_id, q->id) == 0)parent_found = 1;
         }
         if (!parent_found) {
             set_error(e, PKG_ERROR_VALUE, 0, "unknown parent_id '%s'", p->parent_id);
@@ -217,7 +217,7 @@ static int validate_lock(const PkgLock *lock, PkgError *e)
                     cursor = &lock->packages.items[j];
                     break;
                 }
-            if (!cursor) break;
+            if (!cursor)break;
             parent = cursor->parent_id;
         }
     }
@@ -233,7 +233,7 @@ int pkg_lock_load(PkgLock *lock, const char *path, PkgError *error)
     DA(unsigned int) seen_fields = {0};
     PkgLock parsed;
     memset(&parsed, 0, sizeof(parsed));
-    if (error) memset(error, 0, sizeof(*error));
+    if (error)memset(error, 0, sizeof(*error));
     if (!lock || !path || !(f = fopen(path, "rb"))) {
         set_error(error, PKG_ERROR_IO, 0, "cannot open lockfile '%s': %s",
                   path ? path : "(null)", strerror(errno));
@@ -246,10 +246,10 @@ int pkg_lock_load(PkgLock *lock, const char *path, PkgError *error)
             set_error(error, PKG_ERROR_SYNTAX, line, "lockfile line is too long");
             goto fail;
         }
-        while (*s == ' ' || *s == '\t') s++;
+        while (*s == ' ' || *s == '\t')s++;
         end = s + strlen(s);
-        while (end > s && (end[-1] == '\n' || end[-1] == '\r' || end[-1] == ' ' || end[-1] == '\t')) *--end = '\0';
-        if (!*s || *s == '#') continue;
+        while (end > s && (end[-1] == '\n' || end[-1] == '\r' || end[-1] == ' ' || end[-1] == '\t'))*--end = '\0';
+        if (!*s || *s == '#')continue;
         if (strcmp(s, "[[package]]") == 0) {
             if (legacy_style == 2) {
                 set_error(error, PKG_ERROR_SYNTAX, line, "cannot mix lock record styles");
@@ -283,8 +283,8 @@ int pkg_lock_load(PkgLock *lock, const char *path, PkgError *error)
         }
         *eq++ = '\0';
         end = s + strlen(s);
-        while (end > s && isspace((unsigned char)end[-1])) *--end = '\0';
-        while (*eq == ' ' || *eq == '\t') eq++;
+        while (end > s && isspace((unsigned char)end[-1]))*--end = '\0';
+        while (*eq == ' ' || *eq == '\t')eq++;
         if (section == LOCK_NONE && strcmp(s, "lock_version") == 0) {
             if (saw_version) {
                 set_error(error, PKG_ERROR_DUPLICATE, line, "duplicate lock_version");
@@ -311,19 +311,19 @@ int pkg_lock_load(PkgLock *lock, const char *path, PkgError *error)
         int field;
         if (section == LOCK_LEGACY && strcmp(s, "source") == 0) {
             char source[1100];
-            if (!decode_string(eq, source, sizeof(source))) field = 0;
+            if (!decode_string(eq, source, sizeof(source)))field = 0;
             else if (strncmp(source, "path:", 5) == 0
                      || strncmp(source, "git:", 4) == 0)
                 field = set_legacy_source(p, eq);
             else field = string_field(p, s, eq);
         } else field = string_field(p, s, eq);
-        if (field == -1 && strcmp(s, "checksum") == 0) field = decode_string(eq, p->legacy_checksum, sizeof(p->legacy_checksum));
+        if (field == -1 && strcmp(s, "checksum") == 0)field = decode_string(eq, p->legacy_checksum, sizeof(p->legacy_checksum));
         if (field <= 0) {
             set_error(error, field == 0 ? PKG_ERROR_SYNTAX : PKG_ERROR_SYNTAX,
                       line, "invalid or unsupported lock field '%s'", s);
             goto fail;
         }
-        if (bit) seen_fields.items[seen_fields.len - 1] |= bit;
+        if (bit)seen_fields.items[seen_fields.len - 1] |= bit;
     }
     if (ferror(f)) {
         set_error(error, PKG_ERROR_IO, line, "error reading lockfile: %s", strerror(errno));
@@ -331,10 +331,10 @@ int pkg_lock_load(PkgLock *lock, const char *path, PkgError *error)
     }
     fclose(f);
     if (saw_version) {
-        if (!canonical) goto fail_closed;
+        if (!canonical)goto fail_closed;
         for (size_t i = 0; i < parsed.packages.len; i++)
-            if (!validate_entry(&parsed.packages.items[i], 1, error, 0)) goto fail_closed;
-        if (!validate_lock(&parsed, error)) goto fail_closed;
+            if (!validate_entry(&parsed.packages.items[i], 1, error, 0))goto fail_closed;
+        if (!validate_lock(&parsed, error))goto fail_closed;
     } else {
         parsed.schema_version = 0; /* recognized legacy data; not canonicalized in place */
         for (size_t i = 0; i < parsed.packages.len; i++) {
@@ -349,7 +349,7 @@ int pkg_lock_load(PkgLock *lock, const char *path, PkgError *error)
                 }
                 p->path[0] = '\0';
             }
-            if (!validate_entry(&parsed.packages.items[i], 0, error, 0)) goto fail_closed;
+            if (!validate_entry(&parsed.packages.items[i], 0, error, 0))goto fail_closed;
         }
     }
     *lock = parsed;
@@ -365,32 +365,32 @@ fail_closed:
 
 static int put_quoted(FILE *f, const char *s)
 {
-    if (fputc('"', f) == EOF) return 0;
+    if (fputc('"', f) == EOF)return 0;
     for (; *s; s++) {
         unsigned char c = (unsigned char)*s;
-        if (c == '"' || c == '\\') { if (fputc('\\', f) == EOF) return 0; }
-        if (c == '\b') { if (fputs("\\b", f) == EOF) return 0; }
-        else if (c == '\t') { if (fputs("\\t", f) == EOF) return 0; }
-        else if (c == '\n') { if (fputs("\\n", f) == EOF) return 0; }
-        else if (c == '\f') { if (fputs("\\f", f) == EOF) return 0; }
-        else if (c == '\r') { if (fputs("\\r", f) == EOF) return 0; }
+        if (c == '"' || c == '\\') { if (fputc('\\', f) == EOF)return 0; }
+        if (c == '\b') { if (fputs("\\b", f) == EOF)return 0; }
+        else if (c == '\t') { if (fputs("\\t", f) == EOF)return 0; }
+        else if (c == '\n') { if (fputs("\\n", f) == EOF)return 0; }
+        else if (c == '\f') { if (fputs("\\f", f) == EOF)return 0; }
+        else if (c == '\r') { if (fputs("\\r", f) == EOF)return 0; }
         else if (c != '\b' && c != '\t' && c != '\n' && c != '\f'
-                 && c != '\r' && (c < 0x20 || c == 0x7f)) return 0;
+                 && c != '\r' && (c < 0x20 || c == 0x7f))return 0;
         else if (c != '\b' && c != '\t' && c != '\n' && c != '\f'
-                 && c != '\r' && fputc(c, f) == EOF) return 0;
+                 && c != '\r' && fputc(c, f) == EOF)return 0;
     }
     return fputc('"', f) != EOF;
 }
 
 static int write_field(FILE *f, const char *key, const char *value)
 {
-    if (fprintf(f, "%s = ", key) < 0 || !put_quoted(f, value)) return 0;
+    if (fprintf(f, "%s = ", key) < 0 || !put_quoted(f, value))return 0;
     return fputc('\n', f) != EOF;
 }
 
 static int write_canonical(FILE *f, const PkgLock *lock)
 {
-    if (fputs("# Generated by zov pkg. Do not edit manually.\nlock_version = 1\n", f) == EOF) return 0;
+    if (fputs("# Generated by zov pkg. Do not edit manually.\nlock_version = 1\n", f) == EOF)return 0;
     for (size_t i = 0; i < lock->packages.len; i++) {
         const PkgLockEntry *p = &lock->packages.items[i];
         const char *source = p->source_type == PKG_DEP_SOURCE_PATH ? "path"
@@ -399,15 +399,15 @@ static int write_canonical(FILE *f, const PkgLock *lock)
             || !write_field(f, "id", p->id)
             || !write_field(f, "parent_id", p->parent_id)
             || !write_field(f, "name", p->name)
-            || !write_field(f, "source", source)) return 0;
-        if (p->version[0] && !write_field(f, "version", p->version)) return 0;
+            || !write_field(f, "source", source))return 0;
+        if (p->version[0] && !write_field(f, "version", p->version))return 0;
         if (p->source_type == PKG_DEP_SOURCE_PATH) {
-            if (!write_field(f, "path", p->path)) return 0;
+            if (!write_field(f, "path", p->path))return 0;
         } else if (p->source_type == PKG_DEP_SOURCE_GIT) {
             if (!write_field(f, "git", p->git)
                 || (p->rev[0] && !write_field(f, "rev", p->rev))
-                || !write_field(f, "commit", p->commit)) return 0;
-        } else if (!write_field(f, "url", p->url) || !write_field(f, "sha256", p->sha256)) return 0;
+                || !write_field(f, "commit", p->commit))return 0;
+        } else if (!write_field(f, "url", p->url) || !write_field(f, "sha256", p->sha256))return 0;
     }
     return !ferror(f);
 }
@@ -418,8 +418,8 @@ int pkg_lock_write_atomic(const PkgLock *lock, const char *path, PkgError *error
     size_t n;
     int fd = -1, ok = 0;
     FILE *f = NULL;
-    if (error) memset(error, 0, sizeof(*error));
-    if (!lock || !path || !validate_lock(lock, error)) return -1;
+    if (error)memset(error, 0, sizeof(*error));
+    if (!lock || !path || !validate_lock(lock, error))return -1;
     n = strlen(path);
     if (n + sizeof(".tmp-XXXXXX") > sizeof(temp)) {
         set_error(error, PKG_ERROR_VALUE, 0, "lockfile path is too long");
@@ -462,7 +462,7 @@ close_stream:
     (void)fclose(f);
     f = NULL;
 done:
-    if (f) (void)fclose(f);
-    if (!ok) (void)zov_unlink(temp);
+    if (f)(void)fclose(f);
+    if (!ok)(void)zov_unlink(temp);
     return ok ? 0 : -1;
 }
