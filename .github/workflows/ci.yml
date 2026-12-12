@@ -415,7 +415,7 @@ jobs:
         run: NATIVE_PKG_TEST=1 make -j4 USE_LIBTCC=0 USE_NATIVE_PKG=1 test
 
       - name: Run sanitizer sweep (ASan / UBSan)
-        run: ZOV_SANITIZE=1 bash tests/run.sh
+        run: NATIVE_PKG_TEST=1 USE_NATIVE_PKG=1 ZOV_SANITIZE=1 bash tests/run.sh
 
       - name: Test packaging and installer
         run: |
