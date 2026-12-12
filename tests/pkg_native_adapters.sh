@@ -24,6 +24,16 @@ git_libs=$(pkg-config --libs libgit2)
 curl_cflags=$(pkg-config --cflags libcurl)
 curl_libs=$(pkg-config --libs libcurl)
 
+# Keep manifest CRLF handling covered on Windows, where the full shell suite is
+# not currently enabled because of unrelated command-line forwarding failures.
+printf '[package]\r\nname = "crlf-fixture"\r\nversion = "1.2.3"\r\n' \
+    > "$tmp/crlf-zov.toml"
+"$cc" -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+    -I"$root/include" -I"$root/pkg" "$root/tests/pkg_manifest_crlf.c" \
+    "$root/pkg/manifest.c" "$root/src/platform.c" \
+    -o "$tmp/pkg-manifest-crlf-test"
+"$tmp/pkg-manifest-crlf-test" "$tmp/crlf-zov.toml"
+
 # Verify that both system libraries have an HTTPS/TLS backend enabled.
 # shellcheck disable=SC2086
 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -O2 $git_cflags $curl_cflags \
