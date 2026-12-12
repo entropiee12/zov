@@ -1,0 +1,9 @@
+[package]
+name = "rootapp"
+version = "1.0.0"
+edition = "2026"
+
+[dependencies]
+alpha = { path = "vendor/alpha" }
+beta = { path = "vendor/beta" }
+same = { path = "vendor/one" }

@@ -1,0 +1,5 @@
+[package]
+name = "invalid_root"
+
+[dependencies]
+bad = { path = "../bad" }
