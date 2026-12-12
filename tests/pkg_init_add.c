@@ -41,9 +41,7 @@ static int write_text(const char *path, const char *text);
 
 static int read_text(const char *path, char *out, size_t cap)
 {
-    /* Manifests are text: normalize Windows CRLF before comparing expected
-       LF content in this fixture. */
-    FILE *f = fopen(path, "r");
+    FILE *f = fopen(path, "rb");
     if (!f)return 0;
     size_t n = fread(out, 1, cap - 1, f);
     int ok = !ferror(f);

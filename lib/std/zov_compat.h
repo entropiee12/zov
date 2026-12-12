@@ -382,7 +382,8 @@ ZOV_COMPAT_FN int zov_mkstemp(char *templ)
 #ifdef _WIN32
     if (!_mktemp(templ))
         return -1;
-    return _open(templ, _O_CREAT | _O_EXCL | _O_RDWR, _S_IREAD | _S_IWRITE);
+    return _open(templ, _O_CREAT | _O_EXCL | _O_RDWR | _O_BINARY,
+                 _S_IREAD | _S_IWRITE);
 #else
     return mkstemp(templ);
 #endif
