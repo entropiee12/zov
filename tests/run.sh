@@ -714,7 +714,7 @@ run_cleanup_provenance() {
         -I"$ROOT/include" "$ROOT/tests/cleanup_provenance.c" \
         "$ROOT/src/ast.c" "$ROOT/src/borrow.c" "$ROOT/src/cimport.c" \
         "$ROOT/src/diag.c" "$ROOT/src/lexer.c" "$ROOT/src/modules.c" \
-        "$ROOT/src/parser.c" "$ROOT/src/pkg.c" "$ROOT/src/sema.c" \
+        "$ROOT/src/parser.c" "$ROOT/pkg/manifest.c" "$ROOT/src/sema.c" \
         "$ROOT/src/platform.c" -lm \
         -o "$TMP/cleanup-provenance-test" >"$TMP/cleanup-provenance-build.out" 2>"$TMP/cleanup-provenance-build.err"; then
         fail "cleanup provenance (build failed)"

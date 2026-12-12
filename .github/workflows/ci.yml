@@ -107,8 +107,8 @@ jobs:
         shell: bash
         continue-on-error: true
         run: |
-          (uncrustify -c uncrustify.cfg --no-backup src/*.c include/*.h &&
-            uncrustify -c uncrustify.cfg --check src/*.c include/*.h) 2>&1 \
+          (uncrustify -c uncrustify.cfg --no-backup src/*.c pkg/*.c include/*.h pkg/*.h &&
+            uncrustify -c uncrustify.cfg --check src/*.c pkg/*.c include/*.h pkg/*.h) 2>&1 \
             | tee "$RUNNER_TEMP/uncrustify.log"
 
       - name: Format Zov sources
@@ -121,7 +121,8 @@ jobs:
         id: patch
         if: steps.uncrustify.outcome == 'success' && steps.zovfmt.outcome == 'success'
         run: |
-          git diff --binary --no-ext-diff -- ':(glob)src/*.c' ':(glob)include/*.h' \
+          git diff --binary --no-ext-diff -- ':(glob)src/*.c' ':(glob)pkg/*.c' \
+            ':(glob)include/*.h' ':(glob)pkg/*.h' \
             ':(glob)lib/std/**/*.zov' tools/pkg/main.zov > "$RUNNER_TEMP/formatting.patch"
           if [ -s "$RUNNER_TEMP/formatting.patch" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -344,7 +345,8 @@ jobs:
             echo "The PR branch moved. Its newer run will format it."
             exit 0
           fi
-          git apply --index --include='src/*.c' --include='include/*.h' \
+          git apply --index --include='src/*.c' --include='pkg/*.c' \
+            --include='include/*.h' --include='pkg/*.h' \
             --include='lib/std/*.zov' --include='tools/pkg/main.zov' \
             "$RUNNER_TEMP/formatting/formatting.patch"
           git -c user.name='github-actions[bot]' \

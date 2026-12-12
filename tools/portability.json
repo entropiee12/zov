@@ -1,7 +1,7 @@
 {
   "version": 1,
   "first_party_scopes": [
-    "src/*.c", "include/*.h", "runtime/*.c", "runtime/*.h", "experimental/*.c", "experiments/*.c",
+    "src/*.c", "include/*.h", "pkg/*.c", "pkg/*.h", "runtime/*.c", "runtime/*.h", "experimental/*.c", "experiments/*.c",
     "tools/*.sh", "tools/*.c", "tools/*.h", "tools/*.ps1", "tools/compiler.mk",
     "Makefile", "install.sh", "install.ps1", "tests/*.sh"
   ],
@@ -15,12 +15,13 @@
       "include/codegen.h", "include/common.h", "include/diag.h",
       "include/frontend.h", "include/modules.h",
       "include/native_ir.h", "include/native_lower.h", "include/parser.h",
-      "include/sema.h", "include/token.h", "include/pkg.h", "include/driver.h",
+      "include/sema.h", "include/token.h", "include/driver.h",
       "include/zov_version.h",
       "runtime/zov_rt.h", "runtime/example/*.c"
     ], "boundary": "ISO C99 compiler logic, semantic queries and public portable interfaces"},
     {"tier": 2, "paths": [
-      "src/cimport.c", "src/diag.c", "src/modules.c", "src/pkg.c",
+      "src/cimport.c", "src/diag.c", "src/modules.c",
+      "pkg/manifest.c", "pkg/pkg.h",
       "src/driver.c", "src/main.c",
       "tools/*.sh", "tools/compiler.mk", "Makefile", "install.sh",
       "tests/*.sh"
