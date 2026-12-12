@@ -167,10 +167,23 @@ url_project=$tmp/url-project
 if command -v cygpath >/dev/null 2>&1; then
     url_project=$(cygpath -am "$url_project")
 fi
+file_url()
+{
+    path=$1
+    if command -v cygpath >/dev/null 2>&1; then
+        path=$(cygpath -am "$path")
+        prefix=file:///
+    else
+        prefix=file://
+    fi
+    path=$(printf '%s' "$path" | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g')
+    printf '%s%s\n' "$prefix" "$path"
+}
+archive_url=$(file_url "$tmp/archive-child.tar.gz")
 cd "$url_project"
 export ZOV_HOME=./url-cache-home
 printf '%s\n' '[package]' 'name = "url-parent"' '[dependencies]' \
-    "archive_child = { url = \"file://$tmp/archive-child.tar.gz\", sha256 = \"$archive_sha\" }" > zov.toml
+    "archive_child = { url = \"$archive_url\", sha256 = \"$archive_sha\" }" > zov.toml
 "$zov" pkg fetch
 grep -F "sha256 = \"$archive_sha\"" zov.lock
 test -f "url-cache-home/cache/dl/$archive_sha"
@@ -194,8 +207,9 @@ else
     readonly_sha=$(shasum -a 256 "$tmp/read-only-package.tar.gz" | awk '{ print tolower($1) }')
 fi
 cp zov.lock valid-url.lock
+readonly_url=$(file_url "$tmp/read-only-package.tar.gz")
 printf '%s\n' '[package]' 'name = "url-parent"' '[dependencies]' \
-    "readonly_child = { url = \"file://$tmp/read-only-package.tar.gz\", sha256 = \"$readonly_sha\" }" > zov.toml
+    "readonly_child = { url = \"$readonly_url\", sha256 = \"$readonly_sha\" }" > zov.toml
 if "$zov" pkg fetch > missing-manifest.log 2>&1; then
     exit 1
 fi
