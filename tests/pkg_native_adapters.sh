@@ -5,7 +5,15 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=${TMPDIR:-/tmp}/zov-pkg-native-$$
 mkdir "$tmp"
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+https_pid=
+cleanup() {
+    if [ -n "$https_pid" ]; then
+        kill "$https_pid" 2>/dev/null || true
+        wait "$https_pid" 2>/dev/null || true
+    fi
+    rm -rf "$tmp"
+}
+trap cleanup EXIT HUP INT TERM
 
 git init -q -b main "$tmp/source"
 git -C "$tmp/source" config user.name 'ZOV package adapter test'
@@ -55,6 +63,28 @@ printf '[package]\r\nname = "crlf-fixture"\r\nversion = "1.2.3"\r\n' \
     "$root/pkg/download.c" "$root/pkg/integrity.c" "$root/src/platform.c" $curl_libs \
     -o "$tmp/pkg-download-test"
 "$tmp/pkg-download-test"
+
+python3 "$root/tests/pkg_download_https_server.py" \
+    "$root/tests/fixtures/pkg-download-test-cert.pem" \
+    "$root/tests/fixtures/pkg-download-test-key.pem" "$tmp/download-ports" &
+https_pid=$!
+attempt=0
+while [ ! -s "$tmp/download-ports" ]; do
+    attempt=$((attempt + 1))
+    if [ "$attempt" -ge 100 ]; then
+        echo "HTTPS download fixture did not start" >&2
+        exit 1
+    fi
+    sleep 0.05
+done
+read -r https_port http_port < "$tmp/download-ports"
+# shellcheck disable=SC2086
+"$cc" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -DZOV_PKG_TEST $curl_cflags \
+    -I"$root/include" -I"$root/pkg" "$root/tests/pkg_download_https.c" \
+    "$root/pkg/download.c" "$root/pkg/integrity.c" "$root/src/platform.c" $curl_libs \
+    -o "$tmp/pkg-download-https-test"
+"$tmp/pkg-download-https-test" "$https_port" "$http_port" "$tmp/download-cache" \
+    "$root/tests/fixtures/pkg-download-test-cert.pem"
 
 printf '%s\n' 'policy fixture' > "$tmp/policy-source"
 # Production builds reject local-file URLs even though the deterministic test

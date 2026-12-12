@@ -78,6 +78,7 @@ fi
 fails=0
 passed=0
 skipped=0
+native_pkg_restore_failed=0
 
 fail() {
     fails=$((fails + 1))
@@ -2014,8 +2015,8 @@ EOF
 run_staged_install() {
     staged_prefix=$TMP/staged_root
     rm -rf "$staged_prefix"
-    run_limited "$TMP/install.out" "$TMP/install.err" \
-        "$ZOV_TEST_MAKE" install PREFIX="$staged_prefix"
+    TIMEOUT_SECS=300 run_limited "$TMP/install.out" "$TMP/install.err" \
+        "$ZOV_TEST_MAKE" USE_NATIVE_PKG=0 install PREFIX="$staged_prefix"
     if [ $? -ne 0 ]; then
         fail "staged make install execution"
         show_file "$TMP/install.err"
@@ -2069,9 +2070,28 @@ run_staged_install() {
         fail "staged zov pkg execution"
         show_file "$TMP/staged_zov.err"
     fi
+
+    # The staged install target rebuilds the repository's zovc alias using
+    # the release-compatible legacy package manager. Restore the requested
+    # native test build before the package integration checks that follow.
+    if [ "${USE_NATIVE_PKG:-0}" = 1 ]; then
+        TIMEOUT_SECS=300 run_limited "$TMP/native_restore.out" "$TMP/native_restore.err" \
+            env NATIVE_PKG_TEST=1 "$ZOV_TEST_MAKE" USE_NATIVE_PKG=1 zovc
+        if [ $? -ne 0 ]; then
+            fail "restore native package test binary after staged install"
+            native_pkg_restore_failed=1
+            show_file "$TMP/native_restore.out"
+            show_file "$TMP/native_restore.err"
+        fi
+    fi
 }
 
 run_pkg_integration() {
+    if [ "${USE_NATIVE_PKG:-0}" = 1 ] && [ "$native_pkg_restore_failed" = 1 ]; then
+        skip "native package integration after binary restore failure"
+        return
+    fi
+
     skhome=$TMP/zov_home
     rm -rf "$skhome"
     mkdir -p "$skhome"
@@ -2209,9 +2229,20 @@ EOF
         sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_git_app" "$ZOV"
     if [ $? -eq 0 ] && [ -f "$zov_git_app/zov.lock" ] \
        && grep -Fq 'name = "gitdep"' "$zov_git_app/zov.lock" \
-       && grep -Fq 'source = "git"' "$zov_git_app/zov.lock" \
-       && ! grep -Fq 'lock_version = 1' "$zov_git_app/zov.lock"; then
-        pass "zov pkg fetch git dependency & lock generation"
+       && grep -Fq 'source = "git"' "$zov_git_app/zov.lock"; then
+        if [ "${USE_NATIVE_PKG:-0}" = 1 ]; then
+            if grep -Fq 'lock_version = 1' "$zov_git_app/zov.lock"; then
+                pass "zov pkg fetch git dependency & canonical lock generation"
+            else
+                fail "zov pkg fetch native git dependency lock format"
+                show_file "$TMP/sk_fetch.err"
+            fi
+        elif ! grep -Fq 'lock_version = 1' "$zov_git_app/zov.lock"; then
+            pass "zov pkg fetch git dependency & legacy lock generation"
+        else
+            fail "zov pkg fetch legacy git dependency lock format"
+            show_file "$TMP/sk_fetch.err"
+        fi
     else
         fail "zov pkg fetch git dependency"
         show_file "$TMP/sk_fetch.err"
@@ -2308,11 +2339,15 @@ EOF
     run_limited "$TMP/sk_tamp_init.out" "$TMP/sk_tamp_init.err" \
         sh -c 'cd "$1" && exec "$2" pkg init' sh "$zov_tamper_app" "$ZOV"
     bad_sha="0000000000000000000000000000000000000000000000000000000000000000"
-    run_limited "$TMP/sk_tamp_add.out" "$TMP/sk_tamp_add.err" \
-        sh -c 'cd "$1" && exec "$2" pkg add tardep --url "file://'"$tar_file"'" --sha256 '"$bad_sha"'' sh "$zov_tamper_app" "$ZOV"
+    cat >>"$zov_tamper_app/zov.toml" <<EOF
+tardep = { url = "file://$tar_file", sha256 = "$bad_sha" }
+EOF
     run_limited "$TMP/sk_tamp_fetch.out" "$TMP/sk_tamp_fetch.err" \
         sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_tamper_app" "$ZOV"
-    if [ $? -ne 0 ] && grep -q "checksum mismatch" "$TMP/sk_tamp_fetch.out"; then
+    if [ $? -ne 0 ] \
+       && { grep -q "checksum mismatch" "$TMP/sk_tamp_fetch.out" \
+            || grep -q "download SHA-256 does not match" \
+               "$TMP/sk_tamp_fetch.err"; }; then
         pass "zov pkg rejects tampered archive checksum"
     else
         fail "zov pkg did not reject tampered archive checksum"
@@ -2322,6 +2357,11 @@ EOF
 }
 
 run_pkg_install() {
+    if [ "${USE_NATIVE_PKG:-0}" = 1 ] && [ "$native_pkg_restore_failed" = 1 ]; then
+        skip "native package install after binary restore failure"
+        return
+    fi
+
     tool_source=$TMP/install_tool
     tool_prefix="$TMP/tool install prefix"
     mkdir -p "$tool_source/src"
@@ -2443,7 +2483,8 @@ EOF
 
 run_packaging_and_installer() {
     # 1. Run make dist
-    run_limited "$TMP/dist.out" "$TMP/dist.err" "$ZOV_TEST_MAKE" dist
+    TIMEOUT_SECS=300 run_limited "$TMP/dist.out" "$TMP/dist.err" \
+        "$ZOV_TEST_MAKE" USE_NATIVE_PKG=0 dist
     if [ $? -ne 0 ]; then
         fail "make dist execution"
         show_file "$TMP/dist.err"

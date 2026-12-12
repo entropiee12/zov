@@ -4,15 +4,51 @@
 
 ## Native package adapter development dependencies
 
-The C package adapters use libgit2 for Git operations and libcurl for HTTP(S) downloads. Build the adapter test target with `pkg-config` (or `pkgconf`) and development headers for both libraries:
+The native C package manager uses libgit2 for Git operations and libcurl for
+HTTP(S) downloads. Build and test it with `pkg-config` (or `pkgconf`) and
+development headers for both libraries:
 
 ```sh
 make test-pkg-native
 ```
 
-The downloader verifies TLS certificates and hostnames, limits redirects to HTTP and HTTPS, and verifies SHA-256 before publishing an archive in the cache. `file://` is enabled only in the local test fixture build. The Git adapter resolves revisions to full commit IDs and permits offline checkout only for an already cached pinned commit. The adapters are exercised by the dedicated test target; they are not yet linked into the release executable, so release archives do not currently require these shared libraries.
+The downloader verifies TLS certificates and hostnames, limits redirects to
+HTTP and HTTPS, and verifies SHA-256 before publishing an archive in the cache.
+`file://` is enabled only in the local test fixture build. The Git adapter
+resolves revisions to full commit IDs and permits offline checkout only for an
+already cached pinned commit. Native package-manager objects are selected with
+`USE_NATIVE_PKG=1`; the default and release builds still use the embedded Zov
+manager, so release archives do not currently link or require these shared
+libraries.
 
 The adapter baseline is libgit2 1.0+ and libcurl 7.19.4+. CI installs the host packages through each platform's package manager and checks that both libraries report HTTPS/TLS support. The adapters use each platform package's default TLS backend and certificate trust configuration; the local fixture tests do not exercise live TLS handshakes or platform CA stores. The lower version bounds are declared API baselines; CI currently tests newer packages, so oldest-version compatibility still needs a dedicated run. libgit2 is GPL-2.0 with a linking exception. libcurl uses its curl license (an MIT/X11-style license). Their transitive TLS and compression dependencies retain their own licenses and notices; release bundling and notices must be reviewed if these libraries become runtime dependencies.
+
+Build the native development CLI with `make USE_NATIVE_PKG=1`. In that build,
+the package commands route to the root-level C99 `pkg/` implementation.
+`zov pkg fetch` and `zov pkg lock` handle path, Git, and URL graphs. URL
+archives are SHA-256 verified before they are unpacked. The native extractor
+supports gzip-compressed tar archives, USTAR, GNU long names, PAX path/size
+records, and safe internal symbolic and hard links; traversal, escaping links,
+and special files are rejected. Extraction uses a private staging directory,
+then publishes into the digest-keyed cache. Offline fetch re-extracts from the
+verified cached archive, repairing modified extracted files.
+
+Git pins
+are reused while the locked source URL and requested revision match the
+manifest. To resolve a moved branch intentionally, remove its pin from
+`zov.lock` before fetching online. Pass `--offline` to require both a
+matching lock pin and cached source. The native adapters share
+`$ZOV_HOME/cache`: Git checkouts live under `cache/git`, verified URL archives
+under `cache/dl/<sha256>`, and extracted URL packages under `cache/tar/<sha256>`.
+Without `ZOV_HOME`, the cache defaults to `$HOME/.zov/cache`.
+
+The native package CLI routes `init`, `add`, `fetch`, `lock`, `tree`, `check`,
+`build`, `run`, `install`, `version`, and `toolchain` commands through C99
+modules. Ordinary `zov check` and `zov build` continue to consume only local
+dependencies; use `zov pkg fetch` first when compiling a remote dependency
+locally. `make install` and `make dist` still require the default build, and
+release archives remain on the embedded-manager path until native package
+integration is promoted to the release build.
 
 Compiler commands such as `zov check` and `zov build` work with local dependencies offline. For remote dependencies, use `zov pkg fetch` before compiling locally, or `zov pkg build` to resolve and build. The package manager passes cached dependencies to the offline compiler. Package commands can use the network; `zov pkg build --offline` requires cached dependencies.
 
@@ -90,6 +126,10 @@ sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 Each `id` is unique in the lockfile. `parent_id` is `root` for a direct dependency or the declaring package's `id` for a transitive dependency. Path sources store a path relative to the declaring package's manifest. Git sources store both the requested `rev` when present and the resolved immutable `commit`. URL sources require a SHA-256 digest. Version strings are informational and do not identify a source. Legacy FNV checksums are not cryptographic integrity checks.
 
+URL fetches use the full URL from `zov.toml`. The lockfile stores the URL's
+scheme, host, and path with userinfo, query parameters, and fragments removed;
+the SHA-256 digest pins the exact archive bytes.
+
 ---
 
 ## Cache Layout (`$ZOV_HOME`)
@@ -164,10 +204,19 @@ my_service v0.1.0
 ### `zov pkg lock`
 Refreshes and verifies the validity of `zov.lock` against `zov.toml`.
 
-### `zov pkg toolchain [status|list|install <version>]`
+### `zov pkg toolchain [status|list|install <release-tag|latest|URL>]`
 - `status`: Displays active `zovc` compiler version and project minimum requirement.
 - `list`: Lists installed toolchain versions under `$ZOV_HOME/toolchains`.
-- `install <version>`: Downloads and installs an official `zovc` toolchain release.
+- `install <release-tag|latest|URL>`: Downloads the matching host release archive,
+  verifies it against that release's `SHA256SUMS`, safely extracts it under
+  `$ZOV_HOME/toolchains/<tag>`, and leaves an existing installation untouched.
+  A numeric version such as `1.2.3` selects tag `v1.2.3`; an explicit tag or
+  `latest` may also be supplied. A URL must point to the matching asset on the
+  official `github.com/entropiee12/zov` release path; arbitrary hosts and asset
+  names are rejected. This command installs files but does not change the
+  active compiler. Release assets currently exist for Linux x86-64/ARM64, macOS
+  x86-64/ARM64, and Windows x86-64; a FreeBSD release asset is not built by the
+  current release workflow.
 
 ### `zov pkg version`
 Displays the active Zov compiler version.

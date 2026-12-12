@@ -411,8 +411,11 @@ jobs:
       - name: Test native package adapters
         run: make test-pkg-native
 
+      - name: Run full suite with native package commands
+        run: NATIVE_PKG_TEST=1 make -j4 USE_LIBTCC=0 USE_NATIVE_PKG=1 test
+
       - name: Run sanitizer sweep (ASan / UBSan)
-        run: ZOV_SANITIZE=1 bash tests/run.sh
+        run: NATIVE_PKG_TEST=1 USE_NATIVE_PKG=1 ZOV_SANITIZE=1 bash tests/run.sh
 
       - name: Test packaging and installer
         run: |
@@ -432,6 +435,7 @@ jobs:
           test -f "$source_dir/vendor/tinycc/COPYING"
           make -C "$source_dir" USE_LIBTCC=1
           "$source_dir/zovc" pkg version
+          make -C "$source_dir" USE_LIBTCC=0 USE_NATIVE_PKG=1 test-pkg-native
 
       - name: Upload Linux dist artifacts
         uses: actions/upload-artifact@v4
@@ -697,7 +701,7 @@ jobs:
           release: false
           update: false
           cache: true
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-pkgconf mingw-w64-x86_64-libgit2 mingw-w64-x86_64-curl make tar gzip coreutils gawk grep sed findutils bash git
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-pkgconf mingw-w64-x86_64-libgit2 mingw-w64-x86_64-curl make tar gzip coreutils gawk grep sed findutils bash git python
 
       - name: Build unified Zov toolchain
         shell: msys2 {0}

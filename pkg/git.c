@@ -68,6 +68,34 @@ static int mkdirs(const char *path)
     return 1;
 }
 
+/* HTTP userinfo and URL queries can contain secrets. SSH URLs may
+ * include a username but may not carry an embedded password. */
+static int scheme_is(const char *source, size_t len, const char *expected)
+{
+    if (strlen(expected) != len)return 0;
+    for (size_t i = 0; i < len; ++i) {
+        unsigned char c = (unsigned char)source[i];
+        if (c >= 'A' && c <= 'Z')c = (unsigned char)(c - 'A' + 'a');
+        if (c != (unsigned char)expected[i])return 0;
+    }
+    return 1;
+}
+
+static int source_has_credentials(const char *source)
+{
+    const char *scheme = strstr(source, "://");
+    if (!scheme)return 0;
+    const char *authority = scheme + 3;
+    const char *end = authority + strcspn(authority, "/?#");
+    const char *at = memchr(authority, '@', (size_t)(end - authority));
+    size_t scheme_len = (size_t)(scheme - source);
+    int ssh = scheme_is(source, scheme_len, "ssh")
+              || scheme_is(source, scheme_len, "git+ssh")
+              || scheme_is(source, scheme_len, "ssh+git");
+    return (at && (!ssh || memchr(authority, ':', (size_t)(at - authority))))
+           || strpbrk(end, "?#") != NULL;
+}
+
 static int valid_oid_text(const char *text)
 {
     size_t len = text ? strlen(text) : 0;
@@ -118,6 +146,23 @@ static int resolve_selector(git_object **out, git_repository *repo,
     return git_revparse_single(out, repo, remote_ref);
 }
 
+static int cache_index_checks_all_files(git_repository *repo)
+{
+    git_index *index = NULL;
+    if (git_repository_index(&index, repo) != 0)return 0;
+    int ok = 1;
+    for (size_t i = 0; i < git_index_entrycount(index); ++i) {
+        const git_index_entry *entry = git_index_get_byindex(index, i);
+        if (!entry || (entry->flags & GIT_INDEX_ENTRY_VALID)
+            || (entry->flags_extended & GIT_INDEX_ENTRY_SKIP_WORKTREE)) {
+            ok = 0;
+            break;
+        }
+    }
+    git_index_free(index);
+    return ok;
+}
+
 static int cached_checkout(const char *path, const char *url,
                            const char *expected, char *commit,
                            size_t commit_cap)
@@ -128,7 +173,8 @@ static int cached_checkout(const char *path, const char *url,
     int ok = 0;
     if (git_repository_open(&repo, path) != 0
         || !repo_origin_matches(repo, url)
-        || !git_repository_head_detached(repo)
+        || git_repository_head_detached(repo) != 1
+        || !cache_index_checks_all_files(repo)
         || git_repository_head(&head, repo) != 0
         || git_reference_peel(&object, head, GIT_OBJECT_COMMIT) != 0)
         goto done;
@@ -138,7 +184,9 @@ static int cached_checkout(const char *path, const char *url,
     status_options.version = GIT_STATUS_OPTIONS_VERSION;
     status_options.show = GIT_STATUS_SHOW_INDEX_AND_WORKDIR;
     status_options.flags |= GIT_STATUS_OPT_INCLUDE_UNTRACKED
-                            | GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
+                            | GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS
+                            | GIT_STATUS_OPT_INCLUDE_IGNORED
+                            | GIT_STATUS_OPT_RECURSE_IGNORED_DIRS;
     if (git_status_list_new(&status, repo, &status_options) != 0
         || git_status_list_entrycount(status) != 0) {
         git_status_list_free(status);
@@ -247,6 +295,11 @@ int pkg_git_fetch(const PkgDep *dep, const char *cache_root,
         || !cache_root || !*cache_root || !package_dir || !commit
         || !package_dir_cap || !commit_cap) {
         pkg_error_set(error, PKG_ERROR_VALUE, "invalid Git fetch arguments");
+        return -1;
+    }
+    if (source_has_credentials(dep->git)) {
+        pkg_error_set(error, PKG_ERROR_VALUE,
+                      "Git source URLs cannot contain credentials, query strings or fragments");
         return -1;
     }
     if (locked_commit && *locked_commit && !valid_oid_text(locked_commit)) {

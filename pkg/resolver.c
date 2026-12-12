@@ -176,9 +176,11 @@ static int append_resolved(ResolveContext *ctx, const Pkg *declaring,
     memset(&entry, 0, sizeof(entry));
     if (!copy_checked(entry.id, sizeof(entry.id), id)
         || !copy_checked(entry.parent_id, sizeof(entry.parent_id), parent_id)
-        || !copy_checked(entry.name, sizeof(entry.name), dep->name)) {
+        || !copy_checked(entry.name, sizeof(entry.name), dep->name)
+        || !copy_checked(entry.resolved_dir, sizeof(entry.resolved_dir),
+                         child_dir)) {
         resolve_error(ctx->error, PKG_ERROR_VALUE, 0,
-                      "dependency fields exceed the lockfile limit: %s",
+                      "dependency fields or resolved path exceed the limit: %s",
                       dep->name);
         return 0;
     }
@@ -203,7 +205,7 @@ static int append_resolved(ResolveContext *ctx, const Pkg *declaring,
         }
         break;
     case PKG_DEP_SOURCE_URL:
-        if (!copy_checked(entry.url, sizeof(entry.url), dep->url)
+        if (!pkg_lock_redact_url(dep->url, entry.url, sizeof(entry.url))
             || !copy_checked(entry.sha256, sizeof(entry.sha256), dep->sha256)) {
             resolve_error(ctx->error, PKG_ERROR_VALUE, 0,
                           "URL fields exceed the lockfile limit for '%s'",
