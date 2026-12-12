@@ -579,19 +579,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ matrix.target }}
         run: |
-          test "$(python3 tools/zov_version.py --print)" = 0.10.0
+          baseline_tag=$(sed -n 's/^baseline_tag=//p' tools/check-release-upgrade.sh)
+          test -n "$baseline_tag"
+          test "$(python3 tools/zov_version.py --print)" = "${baseline_tag#v}"
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           version_header = Path("include/zov_version.h")
           source = version_header.read_text()
-          baseline = "#define ZOV_VERSION_PATCH 0\n"
-          if source.count(baseline) != 1:
-              raise SystemExit("expected exactly one v0.10.0 patch definition")
-          version_header.write_text(source.replace(
-              baseline, "#define ZOV_VERSION_PATCH 1\n", 1))
+          pattern = re.compile(r"^#define ZOV_VERSION_PATCH ([0-9]+)$", re.MULTILINE)
+          match = pattern.search(source)
+          if match is None or len(pattern.findall(source)) != 1:
+              raise SystemExit("expected exactly one canonical patch definition")
+          patch = str(int(match.group(1)) + 1)
+          version_header.write_text(pattern.sub(
+              f"#define ZOV_VERSION_PATCH {patch}", source, count=1))
           PY
-          test "$(python3 tools/zov_version.py --print)" = 0.10.1
+          expected_version=$(python3 tools/zov_version.py --print)
+          test "$expected_version" != "${baseline_tag#v}"
           make clean
           make -j2
 
@@ -602,10 +608,10 @@ jobs:
             "$RUNNER_TEMP/zov-clean-install-$TARGET"
 
           mkdir -p "$previous_dist"
-          gh release download v0.10.0 --repo "$GITHUB_REPOSITORY" \
+          gh release download "$baseline_tag" --repo "$GITHUB_REPOSITORY" \
             --pattern "zov-$TARGET.tar.gz" --pattern SHA256SUMS --dir "$previous_dist"
           bash tools/check-release-upgrade.sh "$TARGET" "$previous_dist" \
-            "$current_dist" "$RUNNER_TEMP/zov-upgrade-work-$TARGET" 0.10.1
+            "$current_dist" "$RUNNER_TEMP/zov-upgrade-work-$TARGET" "$expected_version"
 
   test-windows:
     name: Test (Windows x86_64)
