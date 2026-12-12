@@ -551,6 +551,69 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  test-release-install-upgrade:
+    name: Test (${{ matrix.target }} install and upgrade)
+    needs: [changed-paths, docs-validation]
+    if: >-
+      always() &&
+      (needs.changed-paths.result != 'success' ||
+       needs.changed-paths.outputs.docs_only != 'true' ||
+       needs.docs-validation.result != 'success')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-latest
+          - target: macos-aarch64
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build synthetic next-version release and test install plus upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          baseline_tag=$(sed -n 's/^baseline_tag=//p' tools/check-release-upgrade.sh)
+          test -n "$baseline_tag"
+          test "$(python3 tools/zov_version.py --print)" = "${baseline_tag#v}"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          version_header = Path("include/zov_version.h")
+          source = version_header.read_text()
+          pattern = re.compile(r"^#define ZOV_VERSION_PATCH ([0-9]+)$", re.MULTILINE)
+          match = pattern.search(source)
+          if match is None or len(pattern.findall(source)) != 1:
+              raise SystemExit("expected exactly one canonical patch definition")
+          patch = str(int(match.group(1)) + 1)
+          version_header.write_text(pattern.sub(
+              f"#define ZOV_VERSION_PATCH {patch}", source, count=1))
+          PY
+          expected_version=$(python3 tools/zov_version.py --print)
+          test "$expected_version" != "${baseline_tag#v}"
+          echo "Testing synthetic $expected_version install and upgrade from $baseline_tag on $TARGET"
+          make clean
+          make -j2
+
+          current_dist="$RUNNER_TEMP/zov-current-dist-$TARGET"
+          previous_dist="$RUNNER_TEMP/zov-previous-dist-$TARGET"
+          make dist TARGET="$TARGET" DISTDIR="$current_dist"
+          bash tools/check-release-install.sh "$TARGET" "$current_dist" \
+            "$RUNNER_TEMP/zov-clean-install-$TARGET"
+
+          mkdir -p "$previous_dist"
+          gh release download "$baseline_tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern "zov-$TARGET.tar.gz" --pattern SHA256SUMS --dir "$previous_dist"
+          bash tools/check-release-upgrade.sh "$TARGET" "$previous_dist" \
+            "$current_dist" "$RUNNER_TEMP/zov-upgrade-work-$TARGET" "$expected_version"
+
   test-windows:
     name: Test (Windows x86_64)
     needs: [changed-paths, docs-validation]
