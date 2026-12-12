@@ -12,8 +12,8 @@
 #include <string.h>
 
 void pkg_native_project_print_tree(FILE *out, const Pkg *pkg,
-                                  const PkgLock *lock,
-                                  const char *const *package_dirs)
+                                   const PkgLock *lock,
+                                   const char *const *package_dirs)
 {
     fprintf(out, "%s v%s\n", pkg->name, pkg->version);
     for (size_t i = 0; i < lock->packages.len; ++i) {

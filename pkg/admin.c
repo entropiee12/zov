@@ -153,7 +153,7 @@ done:
     if (in)fclose(in);
     if (out)fclose(out);
     if (fd >= 0)zov_close(fd);
-    if (!ok && temp[0]) (void)zov_unlink(temp);
+    if (!ok && temp[0])(void)zov_unlink(temp);
     return ok;
 }
 
@@ -222,7 +222,7 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
         || !join_path(output, sizeof(output), target_dir, package.name)
         || !join_path(destination, sizeof(destination), bin, package.name)
         || snprintf(exe_output, sizeof(exe_output), "%s.exe", output)
-           >= (int)sizeof(exe_output)) {
+        >= (int)sizeof(exe_output)) {
         fprintf(stderr, "zov pkg: package or destination path is too long\n");
         pkg_free(&package);
         return 1;

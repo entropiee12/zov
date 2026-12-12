@@ -304,7 +304,7 @@ static int extract_url_package(FetchContext *ctx, const PkgDep *dep,
     if (snprintf(archive_path, sizeof(archive_path), "%s/%s",
                  download_root, digest) >= (int)sizeof(archive_path)
         || snprintf(final, sizeof(final), "%s/%s", tar_root, digest)
-           >= (int)sizeof(final))
+        >= (int)sizeof(final))
         return cli_error(error, PKG_ERROR_VALUE,
                          "archive cache path is too long");
     if (ctx->offline) {
@@ -365,7 +365,7 @@ static int extract_url_package(FetchContext *ctx, const PkgDep *dep,
     }
     if (pkg_rename(stage, final) != 0) {
         int saved_errno = errno;
-        if (backup[0]) (void)pkg_rename(backup, final);
+        if (backup[0])(void)pkg_rename(backup, final);
         (void)remove_tree(stage);
         char message[256];
         snprintf(message, sizeof(message), "cannot publish extracted archive: %s",

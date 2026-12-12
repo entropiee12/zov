@@ -589,7 +589,7 @@ static int path_parents_are_directories(const char *path,
 }
 
 int pkg_tar_validate(EntryList *entries, ArchiveEntry ***sorted_out,
-                            PkgError *error)
+                     PkgError *error)
 {
     ArchiveEntry **sorted = malloc(entries->len * sizeof(*sorted));
     if (!sorted) {
@@ -619,7 +619,7 @@ int pkg_tar_validate(EntryList *entries, ArchiveEntry ***sorted_out,
         }
         if (entry->type == ARCHIVE_HARDLINK) {
             ArchiveEntry *target = entry_lookup(sorted, entries->len,
-                                                 entry->link_target);
+                                                entry->link_target);
             if (!target || target->type != ARCHIVE_FILE) {
                 archive_errorf(error, PKG_ERROR_VALUE,
                                "archive hardlink target is not a regular file: %s",

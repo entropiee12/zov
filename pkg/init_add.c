@@ -45,7 +45,7 @@ static int manifest_is_regular(const char *path)
 #ifdef _WIN32
     DWORD attributes = GetFileAttributesA(path);
     return attributes != INVALID_FILE_ATTRIBUTES
-        && !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
+           && !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
 #else
     struct stat st;
     return lstat(path, &st) == 0 && S_ISREG(st.st_mode);
@@ -176,7 +176,7 @@ static int write_if_absent(const char *path, const char *content)
 #ifdef _WIN32
         DWORD attributes = GetFileAttributesA(path);
         return attributes != INVALID_FILE_ATTRIBUTES
-            && !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
+               && !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
 #else
         struct stat existing;
         return lstat(path, &existing) == 0 && S_ISREG(existing.st_mode);
@@ -198,7 +198,7 @@ static int write_if_absent(const char *path, const char *content)
 static int valid_package_name_char(unsigned char c)
 {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-        || (c >= '0' && c <= '9') || c == '-' || c == '_';
+           || (c >= '0' && c <= '9') || c == '-' || c == '_';
 }
 
 static void package_name_from_dir(const char *dir, char name[128])
@@ -345,9 +345,9 @@ static int dependencies_insert_offset(const char *text, size_t length,
                    || text[trimmed_end - 1] == '\r'))
             trimmed_end--;
         int header = trimmed_end > trimmed_start + 1
-            && text[trimmed_start] == '['
-            && memchr(text + trimmed_start + 1, ']',
-                      trimmed_end - trimmed_start - 1) != NULL;
+                     && text[trimmed_start] == '['
+                     && memchr(text + trimmed_start + 1, ']',
+                               trimmed_end - trimmed_start - 1) != NULL;
         if (header) {
             size_t close = trimmed_start + 1;
             while (close < trimmed_end && text[close] != ']')close++;
@@ -377,7 +377,7 @@ static int dependencies_insert_offset(const char *text, size_t length,
 }
 
 static int current_file_matches(const char *path, const char *expected,
-                               size_t expected_length)
+                                size_t expected_length)
 {
     FILE *f = fopen(path, "rb");
     if (!f)return 0;
@@ -452,7 +452,7 @@ static int add_dependency(int argc, char **argv)
         fprintf(stderr, "usage: zov pkg add <name> [--git <url> --rev <rev>] [--url <url> --sha256 <hex>] [--path <dir>]\n");
         return 1;
     }
-    if (!*name) return error("dependency name must not be empty");
+    if (!*name)return error("dependency name must not be empty");
     if (strlen(name) >= sizeof(((PkgDep *)0)->name))
         return error("dependency name is too long");
     for (const unsigned char *p = (const unsigned char *)name; *p; ++p)

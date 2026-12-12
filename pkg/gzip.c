@@ -85,7 +85,7 @@ static int inflate_flush(InflateOutput *output)
 {
     if (output->chunk_used
         && fwrite(output->chunk, 1, output->chunk_used, output->file)
-           != output->chunk_used) {
+        != output->chunk_used) {
         archive_error(output->error, PKG_ERROR_IO,
                       "cannot write decompressed archive temporary file");
         output->failed = 1;
@@ -272,8 +272,8 @@ static int inflate_codes(BitReader *reader, InflateOutput *output,
                 || back > output->member_size)return 0;
             while (length--) {
                 unsigned char byte = output->window[(output->window_pos
-                                                      - back)
-                                                     & (DEFLATE_WINDOW - 1)];
+                                                     - back)
+                                                    & (DEFLATE_WINDOW - 1)];
                 if (!inflate_emit(output, byte))return 0;
             }
         } else {
