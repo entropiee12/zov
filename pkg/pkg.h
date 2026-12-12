@@ -38,6 +38,7 @@ typedef struct PkgLockEntry {
     char sha256[65]; /* required for URL sources */
     char legacy_checksum[32]; /* opaque legacy value; not an integrity hash */
     char legacy_cached_path[512]; /* migration-only metadata */
+    char resolved_dir[1024]; /* transient package directory; never serialized */
 } PkgLockEntry;
 
 typedef struct PkgLock {

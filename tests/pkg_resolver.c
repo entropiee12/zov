@@ -51,7 +51,7 @@ static void expect_entry(PkgLock *lock, const char *id, const char *parent,
 
 static void test_nested_paths(const char *fixtures)
 {
-    char manifest[1024];
+    char manifest[1024], expected_dir[1024], requested_dir[1024];
     PkgLock lock = {0};
     PkgError error;
     path_join(manifest, sizeof(manifest), fixtures,
@@ -75,6 +75,16 @@ static void test_nested_paths(const char *fixtures)
     expect_entry(&lock, "root/beta/common/leaf", "root/beta/common", "leaf",
                  "../leaf", "0.4.0");
     expect_entry(&lock, "root/same", "root", "same", "vendor/one", "1.0.0");
+    path_join(requested_dir, sizeof(requested_dir), fixtures,
+              "nested/root/vendor/alpha");
+    assert(zov_realpath(requested_dir, expected_dir) != NULL);
+    assert(strcmp(find_entry(&lock, "root/alpha")->resolved_dir,
+                  expected_dir) == 0);
+    path_join(requested_dir, sizeof(requested_dir), fixtures,
+              "nested/root/common");
+    assert(zov_realpath(requested_dir, expected_dir) != NULL);
+    assert(strcmp(find_entry(&lock, "root/alpha/common")->resolved_dir,
+                  expected_dir) == 0);
     pkg_lock_free(&lock);
 }
 
@@ -186,10 +196,12 @@ static void test_remote_fetch(const char *fixtures)
                   "0123456789abcdef0123456789abcdef01234567") == 0);
     assert(strcmp(git->git, "https://example.invalid/repo.git") == 0);
     assert(strcmp(git->rev, "v1") == 0);
+    assert(strcmp(git->resolved_dir, materialized) == 0);
     assert(url && url->source_type == PKG_DEP_SOURCE_URL);
     assert(strcmp(url->sha256,
                   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") == 0);
     assert(strcmp(url->url, "HTTPS://example.invalid/releases/archive.tgz") == 0);
+    assert(strcmp(url->resolved_dir, materialized) == 0);
     PkgLockEntry *bad_url = find_entry(&lock, "root/bad_url");
     assert(bad_url && strcmp(bad_url->url, "redacted-url") == 0);
     char serialized_path[1024];

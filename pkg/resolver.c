@@ -176,9 +176,11 @@ static int append_resolved(ResolveContext *ctx, const Pkg *declaring,
     memset(&entry, 0, sizeof(entry));
     if (!copy_checked(entry.id, sizeof(entry.id), id)
         || !copy_checked(entry.parent_id, sizeof(entry.parent_id), parent_id)
-        || !copy_checked(entry.name, sizeof(entry.name), dep->name)) {
+        || !copy_checked(entry.name, sizeof(entry.name), dep->name)
+        || !copy_checked(entry.resolved_dir, sizeof(entry.resolved_dir),
+                         child_dir)) {
         resolve_error(ctx->error, PKG_ERROR_VALUE, 0,
-                      "dependency fields exceed the lockfile limit: %s",
+                      "dependency fields or resolved path exceed the limit: %s",
                       dep->name);
         return 0;
     }

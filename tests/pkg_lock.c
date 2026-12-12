@@ -29,6 +29,7 @@ int main(int argc, char **argv)
     strcpy(path.name, "local");
     path.source_type = PKG_DEP_SOURCE_PATH;
     strcpy(path.path, "../vendor/local");
+    strcpy(path.resolved_dir, "/tmp/transient-package-directory");
     da_push(&lock.packages, path);
     PkgLockEntry git;
     memset(&git, 0, sizeof(git));
@@ -46,6 +47,7 @@ int main(int argc, char **argv)
     assert(pkg_lock_load(&loaded, argv[1], &error) == 0);
     assert(loaded.schema_version == 1 && loaded.packages.len == 2);
     assert(strcmp(loaded.packages.items[0].path, "../vendor/local") == 0);
+    assert(loaded.packages.items[0].resolved_dir[0] == '\0');
     assert(strcmp(loaded.packages.items[1].commit, git.commit) == 0);
     assert(strcmp(loaded.packages.items[1].version, git.version) == 0);
     assert(strcmp(loaded.packages.items[1].parent_id, "root/local") == 0);
@@ -59,6 +61,8 @@ int main(int argc, char **argv)
     strcpy(url_entry.parent_id, "root");
     strcpy(url_entry.name, "direct_url");
     url_entry.source_type = PKG_DEP_SOURCE_URL;
+    strcpy(url_entry.resolved_dir,
+           "/transient/path-must-not-persist");
     strcpy(url_entry.url,
            "HTTPS://direct-user:direct-pass@example.invalid/pkg.tgz?token=direct-query-secret#direct-fragment-secret");
     strcpy(url_entry.sha256,
@@ -83,6 +87,8 @@ int main(int argc, char **argv)
     assert(!ferror(f));
     assert(fclose(f) == 0);
     serialized[serialized_len] = '\0';
+    assert(!strstr(serialized, "resolved_dir"));
+    assert(!strstr(serialized, "transient/path-must-not-persist"));
     assert(strstr(serialized, "HTTPS://example.invalid/pkg.tgz") != NULL);
     assert(strstr(serialized, "redacted-url") != NULL);
     assert(!strstr(serialized, "direct-user"));
