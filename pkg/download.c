@@ -58,14 +58,18 @@ static int curl_option(CURL *curl, CURLoption option, long value,
     return 0;
 }
 
-static int curl_pointer_option(CURL *curl, CURLoption option, const void *value,
-                               PkgError *error)
+static int curl_option_result(CURLcode cc, PkgError *error)
 {
-    CURLcode cc = curl_easy_setopt(curl, option, value);
     if (cc == CURLE_OK)return 1;
     download_error(error, PKG_ERROR_IO, "cannot configure secure download request");
     return 0;
 }
+
+#define curl_pointer_option(curl, option, value, error) \
+    curl_option_result(curl_easy_setopt((curl), (option), (value)), (error))
+#define curl_string_option(curl, option, value, error) \
+    curl_option_result(curl_easy_setopt((curl), (option), (char *)(value)), \
+                       (error))
 
 static int curl_size_option(CURL *curl, CURLoption option, curl_off_t value,
                             PkgError *error)
@@ -147,14 +151,14 @@ int pkg_download_text(const char *url, char *text, size_t text_cap,
                        "cannot initialize libcurl request");
         return -1;
     }
-    if (!curl_pointer_option(curl, CURLOPT_URL, url, error))goto done;
+    if (!curl_string_option(curl, CURLOPT_URL, url, error))goto done;
 #if LIBCURL_VERSION_NUM >= 0x075500
 #ifdef ZOV_PKG_TEST
-    if (!curl_pointer_option(curl, CURLOPT_PROTOCOLS_STR, "https,file", error)
+    if (!curl_string_option(curl, CURLOPT_PROTOCOLS_STR, "https,file", error)
 #else
-    if (!curl_pointer_option(curl, CURLOPT_PROTOCOLS_STR, "https", error)
+    if (!curl_string_option(curl, CURLOPT_PROTOCOLS_STR, "https", error)
 #endif
-        || !curl_pointer_option(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https", error))
+        || !curl_string_option(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https", error))
         goto done;
 #else
     if (!curl_option(curl, CURLOPT_PROTOCOLS,
@@ -174,8 +178,8 @@ int pkg_download_text(const char *url, char *text, size_t text_cap,
         || !curl_pointer_option(curl, CURLOPT_WRITEDATA, &sink, error)
         || !curl_size_option(curl, CURLOPT_MAXFILESIZE_LARGE,
                              (curl_off_t)(text_cap - 1), error)
-        || !curl_pointer_option(curl, CURLOPT_USERAGENT,
-                                "zov-package-toolchain/1", error))goto done;
+        || !curl_string_option(curl, CURLOPT_USERAGENT,
+                               "zov-package-toolchain/1", error))goto done;
     cc = curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, receive_text);
     if (cc != CURLE_OK) {
         download_error(error, PKG_ERROR_IO,
@@ -338,11 +342,11 @@ static int download_verified(const char *url, const char *expected_sha256,
         download_error(error, PKG_ERROR_MEMORY, "cannot initialize libcurl request");
         goto done;
     }
-    if (!curl_pointer_option(curl, CURLOPT_URL, url, error))goto done;
+    if (!curl_string_option(curl, CURLOPT_URL, url, error))goto done;
 #if LIBCURL_VERSION_NUM >= 0x075500
-    if (!curl_pointer_option(curl, CURLOPT_PROTOCOLS_STR, protocols, error)
-        || !curl_pointer_option(curl, CURLOPT_REDIR_PROTOCOLS_STR,
-                                redirect_protocols, error))
+    if (!curl_string_option(curl, CURLOPT_PROTOCOLS_STR, protocols, error)
+        || !curl_string_option(curl, CURLOPT_REDIR_PROTOCOLS_STR,
+                               redirect_protocols, error))
         goto done;
 #else
     long allowed_protocols = https_only ? (long)CURLPROTO_HTTPS
@@ -361,7 +365,7 @@ static int download_verified(const char *url, const char *expected_sha256,
     {
         const char *test_cainfo = getenv("ZOV_PKG_TEST_CAINFO");
         if (test_cainfo && *test_cainfo
-            && !curl_pointer_option(curl, CURLOPT_CAINFO, test_cainfo, error))
+            && !curl_string_option(curl, CURLOPT_CAINFO, test_cainfo, error))
             goto done;
     }
 #endif
@@ -373,8 +377,8 @@ static int download_verified(const char *url, const char *expected_sha256,
         || !curl_pointer_option(curl, CURLOPT_WRITEDATA, &sink, error)
         || !curl_size_option(curl, CURLOPT_MAXFILESIZE_LARGE,
                              PKG_DOWNLOAD_MAX_BYTES, error)
-        || !curl_pointer_option(curl, CURLOPT_USERAGENT,
-                                "zov-package-fetch/1", error))goto done;
+        || !curl_string_option(curl, CURLOPT_USERAGENT,
+                               "zov-package-fetch/1", error))goto done;
     cc = curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, receive_data);
     if (cc != CURLE_OK) {
         download_error(error, PKG_ERROR_IO, "cannot configure download data handler");

@@ -96,6 +96,16 @@ static int path_is_directory(const char *path)
 #endif
 }
 
+static int parent_is_directory(const char *path)
+{
+#ifdef _WIN32
+    return path_is_directory(path);
+#else
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+#endif
+}
+
 static int ensure_directory_tree(const char *path)
 {
     char copy[PKG_CLI_PATH_CAP];
@@ -110,7 +120,7 @@ static int ensure_directory_tree(const char *path)
         char saved = copy[i];
         copy[i] = '\0';
         if (*copy && zov_mkdir(copy, 0700) != 0
-            && (errno != EEXIST || !path_is_directory(copy))) {
+            && (errno != EEXIST || !parent_is_directory(copy))) {
             copy[i] = saved;
             return 0;
         }
@@ -236,6 +246,9 @@ static int load_fetch_context(FetchContext *ctx, PkgError *error)
         return cli_error(error, PKG_ERROR_IO, "cannot inspect zov.lock");
     }
     if (cache_root(ctx, error) != 0)return -1;
+    if (path_exists(ctx->cache_root) && !path_is_directory(ctx->cache_root))
+        return cli_error(error, PKG_ERROR_IO,
+                         "package cache root is not a safe directory");
     ctx->prior_loaded = 1;
     return 0;
 }

@@ -56,7 +56,8 @@ int main(void)
     pkg_native_project_print_tree(out, &pkg, &lock, NULL);
     assert_stream(out, "sample v1.2.3\n");
 
-    PkgLockEntry entries[3] = {{0}};
+    PkgLockEntry entries[3];
+    memset(entries, 0, sizeof entries);
     lock.packages.items = entries;
     lock.packages.len = 3;
     strcpy(entries[0].name, "local");

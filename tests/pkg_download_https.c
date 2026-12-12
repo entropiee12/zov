@@ -10,11 +10,14 @@
 #include <string.h>
 #include <sys/stat.h>
 #ifdef _WIN32
+#include <direct.h>
 #include <io.h>
+#define test_mkdir(path, mode) _mkdir(path)
 #define access _access
 #define F_OK 0
 #else
 #include <unistd.h>
+#define test_mkdir(path, mode) mkdir(path, mode)
 #endif
 
 static const char expected_hash[] =
@@ -53,7 +56,7 @@ int main(int argc, char **argv)
     FILE *file;
     size_t i;
     assert(argc == 5);
-    assert(mkdir(argv[3], 0700) == 0);
+    assert(test_mkdir(argv[3], 0700) == 0);
     assert(snprintf(https_valid, sizeof(https_valid),
                     "https://localhost:%s/valid", argv[1])
            < (int)sizeof(https_valid));
@@ -70,14 +73,14 @@ int main(int argc, char **argv)
     assert(snprintf(downgrade_cache, sizeof(downgrade_cache), "%s/downgrade",
                     argv[3])
            < (int)sizeof(downgrade_cache));
-    assert(mkdir(https_cache, 0700) == 0);
-    assert(mkdir(http_cache, 0700) == 0);
-    assert(mkdir(downgrade_cache, 0700) == 0);
+    assert(test_mkdir(https_cache, 0700) == 0);
+    assert(test_mkdir(http_cache, 0700) == 0);
+    assert(test_mkdir(downgrade_cache, 0700) == 0);
     assert(snprintf(file_cache, sizeof(file_cache), "%s/file", argv[3])
            < (int)sizeof(file_cache));
     assert(snprintf(file_source, sizeof(file_source), "%s/release.tar", argv[3])
            < (int)sizeof(file_source));
-    assert(mkdir(file_cache, 0700) == 0);
+    assert(test_mkdir(file_cache, 0700) == 0);
     file = fopen(file_source, "wb");
     assert(file != NULL);
     assert(fwrite(expected_payload, 1, strlen(expected_payload), file)
