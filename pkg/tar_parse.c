@@ -135,7 +135,7 @@ static int normalize_symlink_target(const char *link_path, const char *target,
     char *last = strrchr(path_copy, '/');
     if (last)*last = '\0';
     else path_copy[0] = '\0';
-    for (size_t i = 0; path_copy[i]; ++i) {
+    for (size_t i = 0; path_copy[i];) {
         if (result_len && result_len + 1 >= sizeof(result))return 0;
         if (result_len)result[result_len++] = '/';
         size_t start = i;
@@ -144,6 +144,7 @@ static int normalize_symlink_target(const char *link_path, const char *target,
         if (part >= sizeof(result) - result_len)return 0;
         memcpy(result + result_len, path_copy + start, part);
         result_len += part;
+        if (path_copy[i] == '/')i++;
     }
     if (result_len)result[result_len] = '\0';
     size_t pos = 0;

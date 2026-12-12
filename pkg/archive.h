@@ -13,4 +13,7 @@ int pkg_archive_extract_tar_gz(const char *archive_path,
                                size_t package_root_cap,
                                PkgError *error);
 
+/* Remove an owned staging directory without following symbolic links. */
+int pkg_archive_remove_tree(const char *path);
+
 #endif

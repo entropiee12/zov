@@ -22,14 +22,11 @@
 #define pkg_chmod _chmod
 #define pkg_fdopen _fdopen
 #else
-#include <dirent.h>
 #include <unistd.h>
 #define pkg_access access
 #define pkg_chmod chmod
 #define pkg_fdopen fdopen
 #endif
-
-#define PKG_ADMIN_PATH_CAP 4096
 
 char *zov_realpath(const char *path, char *resolved);
 int zov_run_argv(const char *path, char *const argv[]);
@@ -49,7 +46,7 @@ static int path_is_directory(const char *path)
 #endif
 }
 
-static int ensure_directory_tree(const char *path)
+int pkg_admin_ensure_directory_tree(const char *path)
 {
     char copy[PKG_ADMIN_PATH_CAP];
     size_t length = strlen(path);
@@ -73,7 +70,7 @@ static int ensure_directory_tree(const char *path)
     return errno == EEXIST && path_is_directory(copy);
 }
 
-static int join_path(char *out, size_t cap, const char *left,
+int pkg_admin_join_path(char *out, size_t cap, const char *left,
                      const char *right)
 {
     size_t n = strlen(left);
@@ -93,7 +90,7 @@ static int valid_executable_name(const char *name)
     return 1;
 }
 
-static int regular_file(const char *path)
+int pkg_admin_regular_file(const char *path)
 {
 #ifdef _WIN32
     DWORD a = GetFileAttributesA(path);
@@ -114,7 +111,7 @@ static int copy_executable(const char *source, const char *destination)
     size_t n;
     unsigned char buffer[16384];
     temp[0] = '\0';
-    if (!regular_file(source))goto done;
+    if (!pkg_admin_regular_file(source))goto done;
     size_t destination_length = strlen(destination);
     if (destination_length >= sizeof(parent))goto done;
     memcpy(parent, destination, destination_length + 1);
@@ -194,7 +191,7 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
             return 1;
         }
         static char local_prefix[PKG_ADMIN_PATH_CAP];
-        if (!join_path(local_prefix, sizeof(local_prefix), home, ".local")) {
+        if (!pkg_admin_join_path(local_prefix, sizeof(local_prefix), home, ".local")) {
             fprintf(stderr, "zov pkg: install prefix is too long\n");
             return 1;
         }
@@ -204,7 +201,7 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
         fprintf(stderr, "zov pkg: cannot resolve package path %s\n", source_arg);
         return 1;
     }
-    if (!join_path(manifest, sizeof(manifest), source, "zov.toml")) {
+    if (!pkg_admin_join_path(manifest, sizeof(manifest), source, "zov.toml")) {
         fprintf(stderr, "zov pkg: package path is too long\n");
         return 1;
     }
@@ -217,10 +214,10 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
         pkg_free(&package);
         return 1;
     }
-    if (!join_path(bin, sizeof(bin), prefix, "bin")
-        || !join_path(target_dir, sizeof(target_dir), source, "target")
-        || !join_path(output, sizeof(output), target_dir, package.name)
-        || !join_path(destination, sizeof(destination), bin, package.name)
+    if (!pkg_admin_join_path(bin, sizeof(bin), prefix, "bin")
+        || !pkg_admin_join_path(target_dir, sizeof(target_dir), source, "target")
+        || !pkg_admin_join_path(output, sizeof(output), target_dir, package.name)
+        || !pkg_admin_join_path(destination, sizeof(destination), bin, package.name)
         || snprintf(exe_output, sizeof(exe_output), "%s.exe", output)
         >= (int)sizeof(exe_output)) {
         fprintf(stderr, "zov pkg: package or destination path is too long\n");
@@ -256,9 +253,9 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
         pkg_free(&package);
         return rc < 0 ? 1 : rc;
     }
-    if (!regular_file(output)) {
+    if (!pkg_admin_regular_file(output)) {
 #ifdef _WIN32
-        if (regular_file(exe_output)) {
+        if (pkg_admin_regular_file(exe_output)) {
             char exe_destination[PKG_ADMIN_PATH_CAP];
             strcpy(output, exe_output);
             if (snprintf(exe_destination, sizeof(exe_destination), "%s.exe",
@@ -276,7 +273,7 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
             return 1;
         }
     }
-    if (!ensure_directory_tree(bin)) {
+    if (!pkg_admin_ensure_directory_tree(bin)) {
         fprintf(stderr, "zov pkg: cannot create install directory %s\n", bin);
         pkg_free(&package);
         return 1;
@@ -289,145 +286,4 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
     printf("installed %s\n", destination);
     pkg_free(&package);
     return 0;
-}
-
-static int valid_toolchain_name(const char *name)
-{
-    if (!name || !*name || !strcmp(name, ".") || !strcmp(name, ".."))return 0;
-    for (const unsigned char *p = (const unsigned char *)name; *p; ++p)
-        if (*p == '/' || *p == '\\' || *p < 0x20 || *p == 0x7f)return 0;
-    return 1;
-}
-
-static int compare_names(const void *a, const void *b)
-{
-    const char *const *left = (const char *const *)a;
-    const char *const *right = (const char *const *)b;
-    return strcmp(*left, *right);
-}
-
-static int list_toolchains(const char *directory)
-{
-    char **names = NULL;
-    size_t count = 0, capacity = 0;
-#ifdef _WIN32
-    char pattern[PKG_ADMIN_PATH_CAP];
-    WIN32_FIND_DATAA data;
-    HANDLE handle;
-    if (snprintf(pattern, sizeof(pattern), "%s/*", directory)
-        >= (int)sizeof(pattern))return 0;
-    handle = FindFirstFileA(pattern, &data);
-    if (handle != INVALID_HANDLE_VALUE) {
-        do {
-            if (!strcmp(data.cFileName, ".") || !strcmp(data.cFileName, ".."))
-                continue;
-            if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-                || (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
-                continue;
-            if (count == capacity) {
-                size_t next = capacity ? capacity * 2 : 8;
-                char **grown = (char **)realloc(names, next * sizeof(*names));
-                if (!grown) { FindClose(handle); goto fail; }
-                names = grown; capacity = next;
-            }
-            names[count] = (char *)malloc(strlen(data.cFileName) + 1);
-            if (!names[count]) { FindClose(handle); goto fail; }
-            strcpy(names[count++], data.cFileName);
-        } while (FindNextFileA(handle, &data));
-        FindClose(handle);
-    }
-#else
-    DIR *dir = opendir(directory);
-    if (!dir)return 0;
-    struct dirent *entry;
-    while ((entry = readdir(dir)) != NULL) {
-        char candidate[PKG_ADMIN_PATH_CAP];
-        struct stat candidate_st;
-        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
-            continue;
-        if (!join_path(candidate, sizeof(candidate), directory, entry->d_name)
-            || lstat(candidate, &candidate_st) != 0
-            || !S_ISDIR(candidate_st.st_mode))continue;
-        if (count == capacity) {
-            size_t next = capacity ? capacity * 2 : 8;
-            char **grown = (char **)realloc(names, next * sizeof(*names));
-            if (!grown) { closedir(dir); goto fail; }
-            names = grown; capacity = next;
-        }
-        names[count] = (char *)malloc(strlen(entry->d_name) + 1);
-        if (!names[count]) { closedir(dir); goto fail; }
-        strcpy(names[count++], entry->d_name);
-    }
-    closedir(dir);
-#endif
-    qsort(names, count, sizeof(*names), compare_names);
-    puts("installed toolchains:");
-    if (!count)printf("  (none in %s)\n", directory);
-    for (size_t i = 0; i < count; ++i)printf("%s\n", names[i]);
-    for (size_t i = 0; i < count; ++i)free(names[i]);
-    free(names);
-    return 1;
-fail:
-    for (size_t i = 0; i < count; ++i)free(names[i]);
-    free(names);
-    return 0;
-}
-
-int pkg_admin_toolchain(int argc, char **argv, const char *home,
-                        const char *compiler)
-{
-    const char *sub = argc > 0 && argv[0] ? argv[0] : "status";
-    char directory[PKG_ADMIN_PATH_CAP], destination[PKG_ADMIN_PATH_CAP];
-    if (!home || !*home)home = "/tmp/.zov";
-    if (!join_path(directory, sizeof(directory), home, "toolchains")) {
-        fprintf(stderr, "zov pkg: toolchain directory is too long\n");
-        return 1;
-    }
-    if (!strcmp(sub, "status")) {
-        char *version_argv[] = {(char *)"zovc", (char *)"--version", NULL};
-        if (!compiler || !*compiler)compiler = "zovc";
-        fputs("active toolchain: ", stdout);
-        fflush(stdout);
-        if (zov_run_argv(compiler, version_argv) != 0)return 1;
-        struct stat st;
-        if (stat("zov.toml", &st) == 0 && S_ISREG(st.st_mode)) {
-            Pkg package;
-            PkgError error;
-            memset(&package, 0, sizeof(package));
-            memset(&error, 0, sizeof(error));
-            if (pkg_load(&package, "zov.toml", &error) == 0
-                && package.min_zovc[0])
-                printf("package minimum required compiler: %s\n",
-                       package.min_zovc);
-            pkg_free(&package);
-        }
-        return 0;
-    }
-    if (!strcmp(sub, "list")) {
-        if (!ensure_directory_tree(directory)) {
-            fprintf(stderr, "zov pkg: cannot create toolchain directory %s\n",
-                    directory);
-            return 1;
-        }
-        return list_toolchains(directory) ? 0 : 1;
-    }
-    if (!strcmp(sub, "install")) {
-        if (argc < 2 || !valid_toolchain_name(argv[1])) {
-            fprintf(stderr, "usage: zov pkg toolchain install <version|url>\n");
-            return 1;
-        }
-        if (!join_path(destination, sizeof(destination), directory, argv[1])) {
-            fprintf(stderr, "zov pkg: toolchain path is too long\n");
-            return 1;
-        }
-        if (!ensure_directory_tree(destination)) {
-            fprintf(stderr, "zov pkg: cannot create toolchain directory %s\n",
-                    destination);
-            return 1;
-        }
-        printf("zov pkg: toolchain %s installed to %s\n", argv[1], destination);
-        return 0;
-    }
-    fprintf(stderr, "zov pkg toolchain: unknown subcommand '%s'\n", sub);
-    return 1;
 }

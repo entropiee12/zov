@@ -34,6 +34,13 @@ typedef struct DownloadSink {
     int failed;
 } DownloadSink;
 
+typedef struct TextSink {
+    char *text;
+    size_t used;
+    size_t cap;
+    int failed;
+} TextSink;
+
 static void download_error(PkgError *e, PkgErrorCode code, const char *message)
 {
     if (!e)return;
@@ -88,6 +95,104 @@ static size_t receive_data(char *data, size_t size, size_t nmemb, void *context)
     pkg_sha256_update(&sink->hash, data, n);
     sink->bytes += (curl_off_t)n;
     return n;
+}
+
+static size_t receive_text(char *data, size_t size, size_t nmemb,
+                           void *context)
+{
+    TextSink *sink = (TextSink *)context;
+    size_t n;
+    if (size && nmemb > (size_t)-1 / size) {
+        sink->failed = 1;
+        return 0;
+    }
+    n = size * nmemb;
+    if (n > sink->cap - sink->used - 1
+        || (n && memchr(data, '\0', n))) {
+        sink->failed = 1;
+        return 0;
+    }
+    memcpy(sink->text + sink->used, data, n);
+    sink->used += n;
+    sink->text[sink->used] = '\0';
+    return n;
+}
+
+int pkg_download_text(const char *url, char *text, size_t text_cap,
+                      PkgError *error)
+{
+    enum { PKG_DOWNLOAD_TEXT_MAX = 1024 * 1024 };
+    CURL *curl = NULL;
+    CURLcode cc;
+    TextSink sink;
+    int result = -1;
+    if (error)memset(error, 0, sizeof(*error));
+    if (!url || !*url || !text || text_cap < 2
+        || text_cap > PKG_DOWNLOAD_TEXT_MAX + 1u) {
+        download_error(error, PKG_ERROR_VALUE,
+                       "invalid text download arguments or size limit");
+        return -1;
+    }
+    text[0] = '\0';
+    memset(&sink, 0, sizeof(sink));
+    sink.text = text;
+    sink.cap = text_cap;
+    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
+        download_error(error, PKG_ERROR_IO, "cannot initialize libcurl");
+        return -1;
+    }
+    curl = curl_easy_init();
+    if (!curl) {
+        download_error(error, PKG_ERROR_MEMORY,
+                       "cannot initialize libcurl request");
+        return -1;
+    }
+    if (!curl_pointer_option(curl, CURLOPT_URL, url, error))goto done;
+#if LIBCURL_VERSION_NUM >= 0x075500
+#ifdef ZOV_PKG_TEST
+    if (!curl_pointer_option(curl, CURLOPT_PROTOCOLS_STR, "https,file", error)
+#else
+    if (!curl_pointer_option(curl, CURLOPT_PROTOCOLS_STR, "https", error)
+#endif
+        || !curl_pointer_option(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https", error))
+        goto done;
+#else
+    if (!curl_option(curl, CURLOPT_PROTOCOLS,
+#ifdef ZOV_PKG_TEST
+                     (long)(CURLPROTO_HTTPS | CURLPROTO_FILE), error)
+#else
+                     (long)CURLPROTO_HTTPS, error)
+#endif
+        || !curl_option(curl, CURLOPT_REDIR_PROTOCOLS,
+                        (long)CURLPROTO_HTTPS, error))goto done;
+#endif
+    if (!curl_option(curl, CURLOPT_FOLLOWLOCATION, 1L, error)
+        || !curl_option(curl, CURLOPT_MAXREDIRS, 10L, error)
+        || !curl_option(curl, CURLOPT_SSL_VERIFYPEER, 1L, error)
+        || !curl_option(curl, CURLOPT_SSL_VERIFYHOST, 2L, error)
+        || !curl_option(curl, CURLOPT_FAILONERROR, 1L, error)
+        || !curl_pointer_option(curl, CURLOPT_WRITEDATA, &sink, error)
+        || !curl_size_option(curl, CURLOPT_MAXFILESIZE_LARGE,
+                             (curl_off_t)(text_cap - 1), error)
+        || !curl_pointer_option(curl, CURLOPT_USERAGENT,
+                                "zov-package-toolchain/1", error))goto done;
+    cc = curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, receive_text);
+    if (cc != CURLE_OK) {
+        download_error(error, PKG_ERROR_IO,
+                       "cannot configure text download data handler");
+        goto done;
+    }
+    cc = curl_easy_perform(curl);
+    if (cc != CURLE_OK || sink.failed) {
+        download_error(error, PKG_ERROR_IO,
+                       sink.failed ? "downloaded text is invalid or exceeds size limit"
+                                   : curl_easy_strerror(cc));
+        goto done;
+    }
+    result = 0;
+done:
+    curl_easy_cleanup(curl);
+    return result;
 }
 
 static int ensure_dir(const char *path)

@@ -6,6 +6,9 @@ tmp=${TMPDIR:-/tmp}/zov-pkg-admin-$$
 mkdir -p "$tmp"
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 cc=${CC:-cc}
+pkg_config=${PKG_CONFIG:-pkg-config}
+curl_cflags=$($pkg_config --cflags libcurl)
+curl_libs=$($pkg_config --libs libcurl)
 exeext=
 test_arg=$tmp
 if [ -n "${OS-}" ] && [ "$OS" = Windows_NT ]; then
@@ -16,9 +19,13 @@ if [ -n "${OS-}" ] && [ "$OS" = Windows_NT ]; then
 fi
 
 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
-    -I"$root/include" -I"$root/pkg" \
+    -DZOV_PKG_TEST -I"$root/include" -I"$root/pkg" $curl_cflags \
     "$root/tests/pkg_admin.c" "$root/pkg/admin.c" \
-    "$root/pkg/manifest.c" "$root/src/platform.c" \
+    "$root/pkg/toolchain.c" \
+    "$root/pkg/manifest.c" "$root/pkg/archive.c" \
+    "$root/pkg/gzip.c" "$root/pkg/tar_parse.c" \
+    "$root/pkg/download.c" "$root/pkg/integrity.c" \
+    "$root/src/platform.c" $curl_libs \
     -o "$tmp/pkg-admin-test$exeext"
 
 "$tmp/pkg-admin-test$exeext" "$test_arg" >"$tmp/output"

@@ -380,6 +380,12 @@ static int remove_tree(const char *path)
 #endif
 }
 
+int pkg_archive_remove_tree(const char *path)
+{
+    if (!path || !*path)return 0;
+    return remove_tree(path);
+}
+
 static int clear_destination(const char *destination)
 {
 #ifdef _WIN32

@@ -11,4 +11,9 @@ int pkg_download_verified(const char *url, const char *expected_sha256,
                           const char *cache_dir, char *cached_path,
                           size_t cached_path_cap, PkgError *error);
 
+/* Fetch a small HTTPS text resource into a caller-owned NUL-terminated buffer.
+ * The final byte is reserved for the terminator; oversized input fails. */
+int pkg_download_text(const char *url, char *text, size_t text_cap,
+                      PkgError *error);
+
 #endif

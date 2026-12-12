@@ -475,6 +475,26 @@ static void test_links(const char *root)
             "safe symlink target changed");
     require(file_exists(target), "symlink target is missing");
     free(tar.data);
+
+    /* Released Unix toolchains contain bin/zovc -> zov.  The link's parent
+     * directory must resolve to bin/zov without reading past that prefix. */
+    memset(&tar, 0, sizeof(tar));
+    tar_entry(&tar, "bin", NULL, 0, 0755, '5', NULL);
+    tar_entry(&tar, "bin/zov", data, sizeof(data) - 1, 0755, '0', NULL);
+    tar_entry(&tar, "bin/zovc", NULL, 0, 0777, '2', "zov");
+    tar_end(&tar);
+    extract_ok(root, "valid-nested-symlink", &tar, destination,
+               sizeof(destination), "bin");
+    path_join(path, sizeof(path), destination, "bin/zovc");
+    path_join(target, sizeof(target), destination, "bin/zov");
+    link_length = readlink(path, link_text, sizeof(link_text) - 1);
+    require(lstat(path, &link_stat) == 0 && S_ISLNK(link_stat.st_mode)
+            && link_length == (ssize_t)strlen("zov"),
+            "nested toolchain symlink was not created");
+    link_text[link_length] = '\0';
+    require(strcmp(link_text, "zov") == 0 && file_exists(target),
+            "nested toolchain symlink target changed");
+    free(tar.data);
 #endif
 
     /* The file is materialized before the symlink is created. On Windows the

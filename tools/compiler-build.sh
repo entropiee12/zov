@@ -72,7 +72,7 @@ case $goal:$native_pkg in
             printf '%s\n' 'NATIVE_PKG_TEST must be 0 or 1.' >&2; exit 2
         fi
         native_libs=$(pkg-config --libs libgit2 libcurl)
-        native_objs='pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o'
+        native_objs='pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/toolchain.o pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o'
         ;;
     *:0|*:1) ;;
     *) printf '%s\n' 'USE_NATIVE_PKG must be 0 or 1.' >&2; exit 2 ;;

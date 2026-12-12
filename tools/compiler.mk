@@ -53,7 +53,7 @@ $(OBJ): $(HEADERS) $(TCC_DEP) build/compiler-profile
 src/main.o: src/main.c pkg/cli.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TCC_CFLAGS) $(NATIVE_PKG_DEFINE) -c -o $@ src/main.c
 
-pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o: $(HEADERS) pkg/cli.h pkg/git.h pkg/download.h pkg/integrity.h pkg/archive.h pkg/gzip.h pkg/tar_internal.h pkg/admin.h pkg/init_add.h pkg/project_cli.h pkg/build_run_cli.h build/compiler-profile
+pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/toolchain.o pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o: $(HEADERS) pkg/cli.h pkg/git.h pkg/download.h pkg/integrity.h pkg/archive.h pkg/gzip.h pkg/tar_internal.h pkg/admin.h pkg/init_add.h pkg/project_cli.h pkg/build_run_cli.h build/compiler-profile
 
 pkg/git.o: pkg/git.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_PKG_CFLAGS) -c -o $@ pkg/git.c
@@ -71,7 +71,10 @@ pkg/tar_parse.o: pkg/tar_parse.c pkg/tar_internal.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/tar_parse.c
 
 pkg/admin.o: pkg/admin.c pkg/admin.h $(HEADERS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/admin.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_PKG_CFLAGS) -c -o $@ pkg/admin.c
+
+pkg/toolchain.o: pkg/toolchain.c pkg/admin.h pkg/archive.h pkg/download.h pkg/integrity.h $(HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_PKG_CFLAGS) -c -o $@ pkg/toolchain.c
 
 pkg/init_add.o: pkg/init_add.c pkg/init_add.h $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/init_add.c
@@ -135,6 +138,6 @@ dist: FORCE
 
 clean: FORCE
 	rm -rf zov zov.exe zovc zovc.exe zovc-bootstrap zovc-bootstrap.exe sklad \
-	    build $(OBJ) pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o src/main-bootstrap.o .zov-test-bin "$(DISTDIR)" .tcc-built
+	    build $(OBJ) pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/toolchain.o pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o src/main-bootstrap.o .zov-test-bin "$(DISTDIR)" .tcc-built
 
 FORCE:

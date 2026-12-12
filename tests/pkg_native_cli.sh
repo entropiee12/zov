@@ -235,9 +235,125 @@ test -f target/app || test -f target/app.exe
 "$zov" pkg run --offline > run.log
 grep -F 'triple(7)=21' run.log
 
+case $(uname -s) in
+    Darwin) toolchain_os=macos ;;
+    Linux*) toolchain_os=linux ;;
+    MINGW*|MSYS*|CYGWIN*) toolchain_os=windows ;;
+    *) printf '%s\n' "unsupported native test host: $(uname -s)" >&2; exit 1 ;;
+esac
+case $(uname -m) in
+    x86_64|amd64) toolchain_arch=x86_64 ;;
+    aarch64|arm64) toolchain_arch=aarch64 ;;
+    *) printf '%s\n' "unsupported native test architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+toolchain_target=$toolchain_os-$toolchain_arch
+toolchain_payload=$tmp/toolchain-payload
+toolchain_release=$tmp/toolchain-releases/releases/download/test-version
+mkdir -p "$toolchain_payload/bin" "$toolchain_payload/lib/std" \
+    "$toolchain_payload/include/runtime" "$toolchain_release"
+if [ "$toolchain_os" = windows ]; then
+    : > "$toolchain_payload/bin/zov.exe"
+    cp "$toolchain_payload/bin/zov.exe" "$toolchain_payload/bin/zovc.exe"
+else
+    : > "$toolchain_payload/bin/zov"
+    chmod 755 "$toolchain_payload/bin/zov"
+    ln -s zov "$toolchain_payload/bin/zovc"
+fi
+cp "$root/runtime/zov_rt.h" "$toolchain_payload/include/runtime/zov_rt.h"
+toolchain_asset=zov-$toolchain_target.tar.gz
+tar -czf "$toolchain_release/$toolchain_asset" -C "$toolchain_payload" .
+if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$toolchain_release" && sha256sum "$toolchain_asset") > "$toolchain_release/SHA256SUMS"
+elif command -v sha256 >/dev/null 2>&1; then
+    toolchain_sha=$(sha256 -q "$toolchain_release/$toolchain_asset" | tr 'A-F' 'a-f')
+    printf '%s  %s\n' "$toolchain_sha" "$toolchain_asset" > "$toolchain_release/SHA256SUMS"
+else
+    (cd "$toolchain_release" && shasum -a 256 "$toolchain_asset") > "$toolchain_release/SHA256SUMS"
+fi
+toolchain_base=$tmp/toolchain-releases/releases
+if command -v cygpath >/dev/null 2>&1; then
+    toolchain_base=$(cygpath -am "$toolchain_base")
+    toolchain_base=file:///$toolchain_base
+else
+    toolchain_base=file://$toolchain_base
+fi
+export ZOV_TEST_RELEASE_BASE_URL=$toolchain_base
 "$zov" pkg toolchain install test-version
+test -f "native-zov-home/toolchains/test-version/bin/zov" \
+    || test -f "native-zov-home/toolchains/test-version/bin/zov.exe"
+printf '%s\n' preserve > native-zov-home/toolchains/test-version/sentinel
+if "$zov" pkg toolchain install test-version > existing-toolchain.log 2>&1; then
+    exit 1
+fi
+grep -F 'already exists' existing-toolchain.log
+grep -F preserve native-zov-home/toolchains/test-version/sentinel
+
+latest_release=$tmp/toolchain-releases/releases/latest/download
+mkdir -p "$latest_release"
+cp "$toolchain_release/$toolchain_asset" "$latest_release/$toolchain_asset"
+cp "$toolchain_release/SHA256SUMS" "$latest_release/SHA256SUMS"
+"$zov" pkg toolchain install latest
+test -f native-zov-home/toolchains/latest/bin/zov \
+    || test -f native-zov-home/toolchains/latest/bin/zov.exe
+
+url_tag_release=$tmp/toolchain-releases/releases/download/url-test
+mkdir -p "$url_tag_release"
+cp "$toolchain_release/$toolchain_asset" "$url_tag_release/$toolchain_asset"
+cp "$toolchain_release/SHA256SUMS" "$url_tag_release/SHA256SUMS"
+toolchain_release_url=https://github.com/entropiee12/zov/releases/download/url-test/$toolchain_asset
+"$zov" pkg toolchain install "$toolchain_release_url"
+test -f native-zov-home/toolchains/url-test/bin/zov \
+    || test -f native-zov-home/toolchains/url-test/bin/zov.exe
+
+# A checksum mismatch must fail before creating a toolchain directory.
+bad_checksum_release=$tmp/toolchain-releases/releases/download/bad-checksum
+mkdir -p "$bad_checksum_release"
+cp "$toolchain_release/$toolchain_asset" "$bad_checksum_release/$toolchain_asset"
+printf '%s  %s\n' \
+    '0000000000000000000000000000000000000000000000000000000000000000' \
+    "$toolchain_asset" > "$bad_checksum_release/SHA256SUMS"
+if "$zov" pkg toolchain install bad-checksum > bad-checksum.log 2>&1; then
+    exit 1
+fi
+grep -F 'SHA-256 does not match' bad-checksum.log
+test ! -e native-zov-home/toolchains/bad-checksum
+
+# A digest-valid but incomplete archive is rejected and its staging tree removed.
+bad_layout_payload=$tmp/toolchain-bad-layout
+bad_layout_release=$tmp/toolchain-releases/releases/download/bad-layout
+mkdir -p "$bad_layout_payload/bin" "$bad_layout_release"
+if [ "$toolchain_os" = windows ]; then
+    : > "$bad_layout_payload/bin/zov.exe"
+else
+    : > "$bad_layout_payload/bin/zov"
+    chmod 755 "$bad_layout_payload/bin/zov"
+fi
+tar -czf "$bad_layout_release/$toolchain_asset" -C "$bad_layout_payload" .
+if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$bad_layout_release" && sha256sum "$toolchain_asset") \
+        > "$bad_layout_release/SHA256SUMS"
+elif command -v sha256 >/dev/null 2>&1; then
+    bad_layout_sha=$(sha256 -q "$bad_layout_release/$toolchain_asset" | tr 'A-F' 'a-f')
+    printf '%s  %s\n' "$bad_layout_sha" "$toolchain_asset" \
+        > "$bad_layout_release/SHA256SUMS"
+else
+    (cd "$bad_layout_release" && shasum -a 256 "$toolchain_asset") \
+        > "$bad_layout_release/SHA256SUMS"
+fi
+if "$zov" pkg toolchain install bad-layout > bad-layout.log 2>&1; then
+    exit 1
+fi
+grep -F 'does not contain a valid Zov toolchain layout' bad-layout.log
+test ! -e native-zov-home/toolchains/bad-layout
+for stage in native-zov-home/toolchains/.toolchain-install-*; do
+    if [ -e "$stage" ]; then
+        exit 1
+    fi
+done
+
 "$zov" pkg toolchain list > toolchains.log
 grep -F 'test-version' toolchains.log
+grep -F 'latest' toolchains.log
 "$zov" pkg toolchain status > status.log
 grep -F 'active toolchain:' status.log
 
