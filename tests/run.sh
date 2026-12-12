@@ -1528,6 +1528,25 @@ run_package() {
     fi
 }
 
+run_pkg_manifest_api() {
+    if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+        -I"$ROOT/include" "$ROOT/tests/pkg_manifest.c" \
+        "$ROOT/pkg/manifest.c" "$ROOT/src/platform.c" \
+        -o "$TMP/pkg-manifest-api-test" \
+        >"$TMP/pkg-manifest-api-build.out" 2>"$TMP/pkg-manifest-api-build.err"; then
+        fail "package manifest API fixture (build failed)"
+        show_file "$TMP/pkg-manifest-api-build.err"
+        return
+    fi
+    if run_limited "$TMP/pkg-manifest-api.out" "$TMP/pkg-manifest-api.err" \
+        "$TMP/pkg-manifest-api-test" "$ROOT/tests/fixtures/pkg_manifest/zov.toml"; then
+        pass "package manifest API fixture"
+    else
+        fail "package manifest API fixture"
+        show_file "$TMP/pkg-manifest-api.err"
+    fi
+}
+
 run_sanitizer() {
     ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
     export ASAN_OPTIONS
@@ -2599,6 +2618,7 @@ fi
 # Package flow and negative diagnostics
 # ---------------------------------------------------------------------------
 
+run_pkg_manifest_api
 run_package
 
 for neg in "$ROOT"/tests/neg/*.zov; do
