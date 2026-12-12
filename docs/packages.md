@@ -210,7 +210,7 @@ Refreshes and verifies the validity of `zov.lock` against `zov.toml`.
 - `install <release-tag|latest|URL>`: Downloads the matching host release archive,
   verifies it against that release's `SHA256SUMS`, safely extracts it under
   `$ZOV_HOME/toolchains/<tag>`, and leaves an existing installation untouched.
-  A numeric version such as `0.10.0` selects tag `v0.10.0`; an explicit tag or
+  A numeric version such as `1.2.3` selects tag `v1.2.3`; an explicit tag or
   `latest` may also be supplied. A URL must point to the matching asset on the
   official `github.com/entropiee12/zov` release path; arbitrary hosts and asset
   names are rejected. This command installs files but does not change the
