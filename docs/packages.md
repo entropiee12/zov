@@ -21,7 +21,11 @@ already cached pinned commit. Native package-manager objects are selected with
 manager, so release archives do not currently link or require these shared
 libraries.
 
-The adapter baseline is libgit2 1.0+ and libcurl 7.19.4+. CI installs the host packages through each platform's package manager and checks that both libraries report HTTPS/TLS support. The adapters use each platform package's default TLS backend and certificate trust configuration; the local fixture tests do not exercise live TLS handshakes or platform CA stores. The lower version bounds are declared API baselines; CI currently tests newer packages, so oldest-version compatibility still needs a dedicated run. libgit2 is GPL-2.0 with a linking exception. libcurl uses its curl license (an MIT/X11-style license). Their transitive TLS and compression dependencies retain their own licenses and notices; release bundling and notices must be reviewed if these libraries become runtime dependencies.
+The adapter baseline is libgit2 1.0+ and libcurl 7.19.4+. CI installs the host packages through each platform's package manager and checks that both libraries report HTTPS/TLS support. The adapters use each platform package's default TLS backend and certificate trust configuration; the local fixture tests do not exercise live TLS handshakes or platform CA stores. The lower version bounds are declared API baselines; CI currently tests newer packages, so oldest-version compatibility still needs a dedicated run. libgit2 is GPL-2.0 with a linking exception. libcurl uses its curl license (an MIT/X11-style license). Their transitive TLS and compression dependencies retain their own licenses and notices; the selected release bundle will include notices for every distributed library.
+
+The Windows CI build uses the MSYS2 `libgit2-winhttp` and `curl-winssl`
+packages so native Git and HTTP requests use Windows' TLS trust services.
+The default MSYS2 OpenSSL build does not use the Windows certificate store.
 
 ## Release runtime library assessment
 
@@ -33,7 +37,7 @@ The native build currently uses `pkg-config --libs`, so it links against the hos
 | Bundled shared libraries | Keeps a release self-contained, but requires collecting each platform's runtime dependency closure, setting loader paths or install names (and DLL handling on Windows), defining certificate-store behavior, and shipping notices for transitive dependencies. |
 | Static linking | Avoids shared-library prerequisites, but requires platform-specific static dependency builds and link flags for each TLS, compression, and other transitive library. It does not remove license-notice work. |
 
-System shared libraries are the lowest-change option because CI already builds against platform packages, but they add user installation prerequisites. No release strategy is selected yet. Native package management therefore remains opt-in, and release archives stay on the embedded manager until that policy is approved.
+The selected strategy is bundled shared libraries. Release packaging will include libgit2, libcurl, their required shared-library closure, and the corresponding license notices. Native package management remains opt-in while the project adds and verifies dependency collection, relative loader paths, certificate trust behavior, and clean-install checks across supported platforms. Release archives stay on the embedded manager until those checks pass.
 
 Build the native development CLI with `make USE_NATIVE_PKG=1`. In that build,
 the package commands route to the root-level C99 `pkg/` implementation, and
