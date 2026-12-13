@@ -649,13 +649,13 @@ fn print_usage() void = {
     io::println("commands:");
     io::println("  init [dir]       initialize a new zov package via zovc init");
     io::println("  install PATH     build and install an executable package");
-    io::println("  fetch            fetch remote dependencies and write zov.lock");
+    io::println("  fetch [--offline] fetch remote dependencies and write zov.lock");
     io::println("  add <name> ...   add a dependency (--git, --url, --path)");
     io::println("  check            run type/borrow checking via zovc check");
     io::println("  build            build the project via zovc build");
     io::println("  run              build and run via zovc run");
     io::println("  tree             display resolved dependency graph");
-    io::println("  lock             verify and refresh zov.lock");
+    io::println("  lock [--offline] alias for fetch");
     io::println("  toolchain        manage zovc toolchains (status, list, install)");
     io::println("  version          print version information");
     io::println("  help             display this help message");

@@ -1529,6 +1529,20 @@ run_package() {
     fi
 }
 
+run_pkg_help() {
+    run_limited "$TMP/pkg-help.out" "$TMP/pkg-help.err" "$ZOV" pkg --help
+    status=$?
+    if [ "$status" -eq 0 ] \
+       && grep -Fq 'fetch [--offline]' "$TMP/pkg-help.out" \
+       && grep -Fq 'lock [--offline]' "$TMP/pkg-help.out"; then
+        pass "zov pkg help documents offline fetch and lock flags"
+    else
+        fail "zov pkg help documents offline fetch and lock flags (exit $status)"
+        show_file "$TMP/pkg-help.out"
+        show_file "$TMP/pkg-help.err"
+    fi
+}
+
 run_pkg_manifest_api() {
     printf '[package]\nname = "nul\000hidden"\n' >"$TMP/pkg-manifest-nul.zov.toml"
     printf '[package]\nname = "x\001y"\n' >"$TMP/pkg-manifest-control.zov.toml"
@@ -2821,6 +2835,7 @@ run_pkg_lock_api
 run_pkg_resolver_api
 run_pkg_manifest_diagnostic
 run_package
+run_pkg_help
 
 for neg in "$ROOT"/tests/neg/*.zov; do
     [ -e "$neg" ] || continue
