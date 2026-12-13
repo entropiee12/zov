@@ -54,6 +54,25 @@ static int cli_error(PkgError *error, PkgErrorCode code, const char *message)
     return -1;
 }
 
+static void print_pkg_help(void)
+{
+    puts("usage: zov pkg <command> [options]");
+    puts("");
+    puts("commands:");
+    puts("  init [dir]       initialize a new zov package via zovc init");
+    puts("  install PATH     build and install an executable package");
+    puts("  fetch [--offline] fetch remote dependencies and write zov.lock");
+    puts("  add <name> ...   add a dependency (--git, --url, --path)");
+    puts("  check            run type/borrow checking via zovc check");
+    puts("  build            build the project via zovc build");
+    puts("  run              build and run via zovc run");
+    puts("  tree             display resolved dependency graph");
+    puts("  lock [--offline] alias for fetch");
+    puts("  toolchain        manage zovc toolchains (status, list, install)");
+    puts("  version          print version information");
+    puts("  help             display this help message");
+}
+
 static int cache_root(FetchContext *ctx, PkgError *error)
 {
     const char *home = getenv("ZOV_HOME");
@@ -459,7 +478,11 @@ int pkg_native_fetch_lock(int argc, char **argv)
     const char **run_args = NULL, **package_dirs = NULL;
     int run_argc = 0;
 
-    if (argc < 2 || !argv || !argv[1])return -1;
+    if (!argv)return -1;
+    if (argc < 2 || !argv[1]) {
+        print_pkg_help();
+        return 0;
+    }
     command = argv[1];
     is_fetch = !strcmp(command, "fetch");
     is_lock = !strcmp(command, "lock");
@@ -503,21 +526,7 @@ int pkg_native_fetch_lock(int argc, char **argv)
         }
         if (!strcmp(command, "help") || !strcmp(command, "--help")
             || !strcmp(command, "-h")) {
-            puts("usage: zov pkg <command> [options]");
-            puts("");
-            puts("commands:");
-            puts("  init [dir]       initialize a new zov package via zovc init");
-            puts("  install PATH     build and install an executable package");
-            puts("  fetch [--offline] resolve dependencies and update zov.lock");
-            puts("  lock [--offline] alias for fetch");
-            puts("  add <name> ...   add a dependency (--git, --url, --path)");
-            puts("  check            run type/borrow checking via zovc check");
-            puts("  build            build the project via zovc build");
-            puts("  run              build and run via zovc run");
-            puts("  tree             display resolved dependency graph");
-            puts("  toolchain        manage zovc toolchains (status, list, install)");
-            puts("  version          print version information");
-            puts("  help             display this help message");
+            print_pkg_help();
             return 0;
         }
         return -1;

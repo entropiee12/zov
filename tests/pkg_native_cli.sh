@@ -25,6 +25,31 @@ if [ -n "${OS-}" ] && [ -f "$zov.exe" ]; then
 fi
 export ZOV_HOME=./cache-home
 cd "$tmp/project"
+cat > expected-help.log <<'EOF'
+usage: zov pkg <command> [options]
+
+commands:
+  init [dir]       initialize a new zov package via zovc init
+  install PATH     build and install an executable package
+  fetch [--offline] fetch remote dependencies and write zov.lock
+  add <name> ...   add a dependency (--git, --url, --path)
+  check            run type/borrow checking via zovc check
+  build            build the project via zovc build
+  run              build and run via zovc run
+  tree             display resolved dependency graph
+  lock [--offline] alias for fetch
+  toolchain        manage zovc toolchains (status, list, install)
+  version          print version information
+  help             display this help message
+EOF
+"$zov" pkg > empty.log
+diff -u expected-help.log empty.log
+"$zov" pkg --help > help.log
+diff -u expected-help.log help.log
+if "$zov" pkg unsupported-command > unsupported.log 2>&1; then
+    exit 1
+fi
+grep -F "zov pkg: unknown command 'unsupported-command'" unsupported.log
 printf '%s\n' '[package]' 'name = "parent"' '[dependencies]' \
     "child = { git = \"$source\", rev = \"main\" }" > zov.toml
 if "$zov" pkg fetch --offine > option.log 2>&1; then

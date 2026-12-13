@@ -43,10 +43,10 @@
 #endif
 
 #ifndef ZOV_BOOTSTRAP
+#ifndef ZOV_NATIVE_PKG
 /* The package manager is compiled from tools/pkg/main.zov into this binary. */
 int32_t zov_pkg_main(int argc, char **argv);
 
-#ifndef ZOV_NATIVE_PKG
 /* Use the C resolver and canonical atomic writer for path-only fetch/lock
  * commands. Remote sources still fall back to the embedded manager until its
  * fetch adapter is migrated. */
@@ -99,12 +99,15 @@ static int dispatch_pkg(int argc, char **argv)
     }
 #ifdef ZOV_NATIVE_PKG
     int local_lock_rc = pkg_native_fetch_lock(argc, argv);
+    if (local_lock_rc >= 0)return local_lock_rc;
+    fprintf(stderr, "zov pkg: unknown command '%s'\n", argv[1]);
+    return 2;
 #else
     int local_lock_rc = dispatch_pkg_local_lock(argc, argv);
-#endif
     if (local_lock_rc >= 0)
         return local_lock_rc;
     return (int)zov_pkg_main(argc, argv);
+#endif
 }
 
 static int dispatch_tool(char **argv, const char *tool_name)

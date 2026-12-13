@@ -36,8 +36,10 @@ RUNTIMEDIR = $(INCDIR)/runtime
 TCCRUNTIMEDIR = $(LIBDIR)/zov/tinycc
 DISTDIR = dist
 
-zov$(EXEEXT): $(OBJ) build/pkg.o $(NATIVE_PKG_OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ) build/pkg.o $(NATIVE_PKG_OBJS) $(TCC_LIBS) $(LDLIBS) $(NATIVE_PKG_LIBS)
+EMBEDDED_PKG_OBJ = build/pkg.o
+
+zov$(EXEEXT): $(OBJ) $(EMBEDDED_PKG_OBJ) $(NATIVE_PKG_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ) $(EMBEDDED_PKG_OBJ) $(NATIVE_PKG_OBJS) $(TCC_LIBS) $(LDLIBS) $(NATIVE_PKG_LIBS)
 
 zovc$(EXEEXT): zov$(EXEEXT)
 	@if [ -n "$(EXEEXT)" ]; then cp -f "zov$(EXEEXT)" "$@"; \

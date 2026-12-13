@@ -36,7 +36,8 @@ The native build currently uses `pkg-config --libs`, so it links against the hos
 System shared libraries are the lowest-change option because CI already builds against platform packages, but they add user installation prerequisites. No release strategy is selected yet. Native package management therefore remains opt-in, and release archives stay on the embedded manager until that policy is approved.
 
 Build the native development CLI with `make USE_NATIVE_PKG=1`. In that build,
-the package commands route to the root-level C99 `pkg/` implementation.
+the package commands route to the root-level C99 `pkg/` implementation, and
+the embedded Zov manager is neither generated nor linked.
 `zov pkg fetch` and `zov pkg lock` handle path, Git, and URL graphs. URL
 archives are SHA-256 verified before they are unpacked. The native extractor
 supports gzip-compressed tar archives, USTAR, GNU long names, PAX path/size

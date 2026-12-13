@@ -60,11 +60,13 @@ esac
 
 native_pkg=${USE_NATIVE_PKG:-0}
 native_pkg_test=${NATIVE_PKG_TEST:-0}
+embedded_pkg_obj=build/pkg.o
 native_objs=
 native_flags=
 native_libs=
 case $goal:$native_pkg in
     build:1|alias:1)
+        embedded_pkg_obj=
         native_flags=$(pkg-config --cflags libgit2 libcurl)
         if [ "$native_pkg_test" = 1 ]; then
             native_flags="$native_flags -DZOV_PKG_TEST"
@@ -87,6 +89,7 @@ esac
 exec "$build_make" -f tools/compiler.mk \
     "EXEEXT=$exeext" "PLATFORM_TARGET=$target" "VENDOR_MAKE=$tcc_make" \
     "TCC_DEP=$tcc_dep" "TCC_CFLAGS=$tcc_cflags" "TCC_LIBS=$tcc_libs" \
+    "EMBEDDED_PKG_OBJ=$embedded_pkg_obj" \
     "NATIVE_PKG_OBJS=$native_objs" "NATIVE_PKG_CFLAGS=$native_flags" \
     "NATIVE_PKG_LIBS=$native_libs" "NATIVE_PKG_DEFINE=${native_objs:+-DZOV_NATIVE_PKG}" \
     "HOST_PROFILE=$os-$host_arch-$use_tcc-${native_objs:+native-pkg}-${native_pkg_test}" "$@" "$goal"
