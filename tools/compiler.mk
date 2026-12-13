@@ -37,6 +37,8 @@ TCCRUNTIMEDIR = $(LIBDIR)/zov/tinycc
 DISTDIR = dist
 
 EMBEDDED_PKG_OBJ = build/pkg.o
+PACKAGE_NATIVE = 0
+NATIVE_LICENSEDIR = $(PREFIX)/share/licenses/zov/native-pkg
 
 zov$(EXEEXT): $(OBJ) $(EMBEDDED_PKG_OBJ) $(NATIVE_PKG_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ) $(EMBEDDED_PKG_OBJ) $(NATIVE_PKG_OBJS) $(TCC_LIBS) $(LDLIBS) $(NATIVE_PKG_LIBS)
@@ -132,11 +134,11 @@ test-pkg-native: FORCE
 	CC="$(CC)" sh tests/pkg_native_commands.sh
 
 install: FORCE
-	sh tools/compiler-package.sh install "$(EXEEXT)" "$(BINDIR)" "$(STDLIBDIR)" \
-	    "$(RUNTIMEDIR)" "$(TCCRUNTIMEDIR)" "$(TCC_DEP)"
+	sh tools/compiler-package.sh install "$(EXEEXT)" "$(PACKAGE_NATIVE)" "$(PACKAGE_OS)" "$(BINDIR)" "$(STDLIBDIR)" \
+	    "$(RUNTIMEDIR)" "$(TCCRUNTIMEDIR)" "$(TCC_DEP)" "$(NATIVE_LICENSEDIR)"
 
 dist: FORCE
-	sh tools/compiler-package.sh dist "$(EXEEXT)" "$(DISTDIR)" "$(PLATFORM_TARGET)" "$(TCC_DEP)"
+	sh tools/compiler-package.sh dist "$(EXEEXT)" "$(PACKAGE_NATIVE)" "$(PACKAGE_OS)" "$(DISTDIR)" "$(PLATFORM_TARGET)" "$(TCC_DEP)"
 
 clean: FORCE
 	rm -rf zov zov.exe zovc zovc.exe zovc-bootstrap zovc-bootstrap.exe sklad \

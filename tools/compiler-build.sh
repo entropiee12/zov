@@ -74,6 +74,9 @@ case $goal:$native_pkg in
             printf '%s\n' 'NATIVE_PKG_TEST must be 0 or 1.' >&2; exit 2
         fi
         native_libs=$(pkg-config --libs libgit2 libcurl)
+        if [ "$os" = macos ]; then
+            native_libs="-Wl,-headerpad_max_install_names $native_libs"
+        fi
         native_objs='pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/toolchain.o pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o'
         ;;
     *:0|*:1) ;;
@@ -87,9 +90,9 @@ case $goal in
 esac
 
 exec "$build_make" -f tools/compiler.mk \
-    "EXEEXT=$exeext" "PLATFORM_TARGET=$target" "VENDOR_MAKE=$tcc_make" \
+    "PACKAGE_NATIVE=$native_pkg" "PACKAGE_OS=$os" "EXEEXT=$exeext" "PLATFORM_TARGET=$target" "VENDOR_MAKE=$tcc_make" \
     "TCC_DEP=$tcc_dep" "TCC_CFLAGS=$tcc_cflags" "TCC_LIBS=$tcc_libs" \
     "EMBEDDED_PKG_OBJ=$embedded_pkg_obj" \
     "NATIVE_PKG_OBJS=$native_objs" "NATIVE_PKG_CFLAGS=$native_flags" \
     "NATIVE_PKG_LIBS=$native_libs" "NATIVE_PKG_DEFINE=${native_objs:+-DZOV_NATIVE_PKG}" \
-    "HOST_PROFILE=$os-$host_arch-$use_tcc-${native_objs:+native-pkg}-${native_pkg_test}" "$@" "$goal"
+    "HOST_PROFILE=$os-$host_arch-$use_tcc-${native_objs:+native-pkg-bundle1}-${native_pkg_test}" "$@" "$goal"

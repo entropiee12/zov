@@ -12,7 +12,7 @@ INCDIR = $(PREFIX)/include
 DISTDIR = dist
 BUILD_OPTIONS = "$(USE_LIBTCC)" "$(UNAME_S)" \
            "$(UNAME_M)" "$(TARGET)" "$(TCC_MAKE)"
-PATHS = "BINDIR=$(BINDIR)" "LIBDIR=$(LIBDIR)" "INCDIR=$(INCDIR)" "DISTDIR=$(DISTDIR)"
+PATHS = "PREFIX=$(PREFIX)" "BINDIR=$(BINDIR)" "LIBDIR=$(LIBDIR)" "INCDIR=$(INCDIR)" "DISTDIR=$(DISTDIR)"
 TCC_MAKE =
 NATIVE_PKG_ENV = USE_NATIVE_PKG="$(USE_NATIVE_PKG)"
 
@@ -45,9 +45,8 @@ test-pkg-native: FORCE
 	    exit "$$status"
 
 install dist: FORCE
-	@if [ "$(USE_NATIVE_PKG)" != 0 ]; then printf "%s\n" "Install and dist require USE_NATIVE_PKG=0." >&2; exit 2; fi
-	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
-	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@' $(PATHS)
+	+$(NATIVE_PKG_ENV) sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
+	+$(NATIVE_PKG_ENV) sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@' $(PATHS)
 
 dist-source: FORCE
 	sh tools/dist-source.sh "$(DISTDIR)"

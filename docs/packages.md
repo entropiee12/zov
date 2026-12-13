@@ -29,7 +29,10 @@ The default MSYS2 OpenSSL build does not use the Windows certificate store.
 
 ## Release runtime library assessment
 
-The native build currently uses `pkg-config --libs`, so it links against the host's shared libgit2 and libcurl. Release packaging copies the Zov executable and its existing runtime files; it does not include these libraries or check for them in the installer. The current releases avoid that runtime requirement because the native package manager is not enabled for `install` or `dist`.
+The native build uses `pkg-config --libs` to select the build host's libgit2
+and libcurl. Ordinary compiler development builds use the host's libraries.
+The default `make install`, `make dist`, and release jobs still use the embedded
+package manager.
 
 | Strategy | Distribution and runtime cost |
 | --- | --- |
@@ -37,7 +40,47 @@ The native build currently uses `pkg-config --libs`, so it links against the hos
 | Bundled shared libraries | Keeps a release self-contained, but requires collecting each platform's runtime dependency closure, setting loader paths or install names (and DLL handling on Windows), defining certificate-store behavior, and shipping notices for transitive dependencies. |
 | Static linking | Avoids shared-library prerequisites, but requires platform-specific static dependency builds and link flags for each TLS, compression, and other transitive library. It does not remove license-notice work. |
 
-The selected strategy is bundled shared libraries. Release packaging will include libgit2, libcurl, their required shared-library closure, and the corresponding license notices. Native package management remains opt-in while the project adds and verifies dependency collection, relative loader paths, certificate trust behavior, and clean-install checks across supported platforms. Release archives stay on the embedded manager until those checks pass.
+To build an opt-in package or install it directly on the build host:
+
+```sh
+make dist USE_NATIVE_PKG=1 DISTDIR=dist-native
+make install USE_NATIVE_PKG=1 PREFIX="$PWD/install-native"
+sh tools/check-native-package-install.sh "$PWD/install-native"
+```
+
+The packaging step copies the non-system shared-library closure and its
+notices. Linux and FreeBSD packaging use `ldd`, `realpath`, and `patchelf`.
+The executables use a relative loader path to `bin/.zov-native`, and every
+bundled library can load its dependencies from that directory. macOS
+packaging uses Python 3 and Apple developer tools to rewrite install
+names and apply ad hoc signatures to the staged copies. Windows packaging
+uses `MINGW_PREFIX` and the toolchain's `objdump` (or `OBJDUMP` when set).
+The DLLs are placed beside both executables.
+
+The notices are installed under `share/licenses/zov/native-pkg` with one
+directory named for each copied library. Packaging looks for notices in the
+host package's files. If those files are missing or incomplete, populate
+`ZOV_NATIVE_NOTICE_DIR/<library-filename>/` with the matching upstream
+`LICENSE`, `COPYING`, `COPYRIGHT`, or `NOTICE` files. Supply complete notices
+for the exact library versions used in the package. Packaging fails when it
+cannot locate a notice for a copied library.
+
+Verify a distribution archive in a fresh prefix on a compatible OS
+without the development libraries. On Linux, macOS, and FreeBSD use
+`./install.sh --from-dir "$PWD/dist-native" --prefix "$PWD/check-native"`.
+On Windows run `.\install.ps1 -FromDir .\dist-native -Prefix .\check-native`
+from a fresh PowerShell session. Then run
+`sh tools/check-native-package-install.sh "$PWD/check-native"` from the
+matching build-tool shell. The check verifies the installed binaries and
+bundled notices in a cleared environment. On Linux or FreeBSD, also run
+`sh tests/test-native-elf-relocation.sh` to verify a relocated executable
+can load both direct and transitive dependencies after the original library
+directories have moved.
+
+Bundling does not change the selected TLS backend. The host still supplies
+OS libraries, its certificate trust configuration, and the compiler backend
+requirements. Native release promotion still requires verification of live
+TLS and clean installs on the supported release targets.
 
 Build the native development CLI with `make USE_NATIVE_PKG=1`. In that build,
 the package commands route to the root-level C99 `pkg/` implementation, and
@@ -63,9 +106,7 @@ The native package CLI routes `init`, `add`, `fetch`, `lock`, `tree`, `check`,
 `build`, `run`, `install`, `version`, and `toolchain` commands through C99
 modules. Ordinary `zov check` and `zov build` continue to consume only local
 dependencies; use `zov pkg fetch` first when compiling a remote dependency
-locally. `make install` and `make dist` still require the default build, and
-release archives remain on the embedded-manager path until native package
-integration is promoted to the release build.
+locally. Release archives use the embedded package manager.
 
 Compiler commands such as `zov check` and `zov build` work with local dependencies offline. For remote dependencies, use `zov pkg fetch` before compiling locally, or `zov pkg build` to resolve and build. The package manager passes cached dependencies to the offline compiler. Package commands can use the network; `zov pkg build --offline` requires cached dependencies.
 

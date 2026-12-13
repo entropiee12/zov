@@ -194,7 +194,7 @@ static int cached_checkout(const char *path, const char *url,
     }
     git_status_list_free(status);
     const git_oid *oid = git_object_id(object);
-    char text[GIT_OID_MAX_HEXSIZE + 1];
+    char text[65]; /* 64 hexadecimal digits for SHA-256 plus NUL. */
     if (!oid || !git_oid_tostr(text, sizeof(text), oid)
         || (expected && strcmp(text, expected) != 0)
         || !copy_path(commit, commit_cap, text))goto done;
