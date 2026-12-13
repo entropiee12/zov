@@ -43,9 +43,11 @@ commands:
   help             display this help message
 EOF
 tr -d '\r' < expected-help.log > expected-help-normalized.log
-"$zov" pkg | tr -d '\r' > empty.log
+"$zov" pkg > empty-raw.log
+tr -d '\r' < empty-raw.log > empty.log
 diff -u expected-help-normalized.log empty.log
-"$zov" pkg --help | tr -d '\r' > help.log
+"$zov" pkg --help > help-raw.log
+tr -d '\r' < help-raw.log > help.log
 diff -u expected-help-normalized.log help.log
 if "$zov" pkg unsupported-command > unsupported.log 2>&1; then
     exit 1
