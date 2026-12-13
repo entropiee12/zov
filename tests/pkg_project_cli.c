@@ -33,6 +33,10 @@ static void assert_stream(FILE *file, const char *expected)
     rewind(file);
     n = fread(actual, 1, sizeof(actual) - 1, file);
     actual[n] = '\0';
+    if (strcmp(actual, expected) != 0) {
+        fprintf(stderr, "tree output mismatch\nexpected:\n%s\nactual:\n%s\n",
+                expected, actual);
+    }
     assert(strcmp(actual, expected) == 0);
     fclose(file);
 }
@@ -56,22 +60,28 @@ int main(void)
     pkg_native_project_print_tree(out, &pkg, &lock, NULL);
     assert_stream(out, "sample v1.2.3\n");
 
-    PkgLockEntry entries[3];
+    PkgLockEntry entries[4];
     memset(entries, 0, sizeof entries);
     lock.packages.items = entries;
     lock.packages.len = 3;
+    strcpy(entries[0].id, "root/local");
+    strcpy(entries[0].parent_id, "root");
     strcpy(entries[0].name, "local");
     entries[0].source_type = PKG_DEP_SOURCE_PATH;
     strcpy(entries[0].path, "vendor/local");
+    strcpy(entries[1].id, "root/remote");
+    strcpy(entries[1].parent_id, "root");
     strcpy(entries[1].name, "remote");
     entries[1].source_type = PKG_DEP_SOURCE_GIT;
     strcpy(entries[1].git, "https://example.invalid/remote.git");
     strcpy(entries[1].commit, "0123456789abcdef");
+    strcpy(entries[2].id, "root/archive");
+    strcpy(entries[2].parent_id, "root");
     strcpy(entries[2].name, "archive");
     entries[2].source_type = PKG_DEP_SOURCE_URL;
     strcpy(entries[2].url, "https://example.invalid/archive.tar.gz");
     const char *package_dirs[] = {"/tmp/vendor/local", "/tmp/cache/remote",
-                                  "/tmp/cache/archive"};
+                                  "/tmp/cache/archive", "/tmp/cache/transitive"};
 
     out = tmpfile();
     assert(out != NULL);
@@ -81,6 +91,23 @@ int main(void)
         "├── local (path: /tmp/vendor/local)\n"
         "├── remote (git: https://example.invalid/remote.git @ 0123456789abcdef)\n"
         "└── archive (url: https://example.invalid/archive.tar.gz)\n");
+
+    strcpy(entries[3].id, "root/remote/transitive");
+    strcpy(entries[3].parent_id, "root/remote");
+    strcpy(entries[3].name, "transitive");
+    entries[3].source_type = PKG_DEP_SOURCE_PATH;
+    strcpy(entries[3].path, "vendor/transitive");
+    lock.packages.len = 4;
+    out = tmpfile();
+    assert(out != NULL);
+    pkg_native_project_print_tree(out, &pkg, &lock, package_dirs);
+    assert_stream(out,
+        "sample v1.2.3\n"
+        "├── local (path: /tmp/vendor/local)\n"
+        "├── remote (git: https://example.invalid/remote.git @ 0123456789abcdef)\n"
+        "│   └── transitive (path: /tmp/cache/transitive)\n"
+        "└── archive (url: https://example.invalid/archive.tar.gz)\n");
+    lock.packages.len = 3;
 
     assert(pkg_native_project_check(&pkg, &lock, package_dirs, 1) == 0);
     assert(captured_count == 11);

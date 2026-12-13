@@ -15,24 +15,78 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void print_dependency(FILE *out, const PkgLockEntry *entry,
+                             const char *package_dir, const char *prefix)
+{
+    if (entry->source_type == PKG_DEP_SOURCE_GIT) {
+        fprintf(out, "%s%s (git: %s @ %s)\n", prefix, entry->name,
+                entry->git, entry->commit);
+    } else if (entry->source_type == PKG_DEP_SOURCE_URL) {
+        fprintf(out, "%s%s (url: %s)\n", prefix, entry->name, entry->url);
+    } else {
+        fprintf(out, "%s%s (path: %s)\n", prefix, entry->name, package_dir);
+    }
+}
+
+static void print_children(FILE *out, const PkgLock *lock,
+                           const char *const *package_dirs,
+                           const char *parent_id, int *ancestor_is_last,
+                           size_t depth, char *prefix)
+{
+    size_t child_count = 0;
+    for (size_t i = 0; i < lock->packages.len; ++i)
+        if (!strcmp(lock->packages.items[i].parent_id, parent_id))
+            child_count++;
+
+    size_t child_index = 0;
+    for (size_t i = 0; i < lock->packages.len; ++i) {
+        const PkgLockEntry *entry = &lock->packages.items[i];
+        if (strcmp(entry->parent_id, parent_id))continue;
+        int is_last = ++child_index == child_count;
+        size_t used = 0;
+        for (size_t level = 0; level < depth; ++level) {
+            const char *indent = ancestor_is_last[level] ? "    " : "│   ";
+            size_t indent_len = strlen(indent);
+            memcpy(prefix + used, indent, indent_len);
+            used += indent_len;
+        }
+        const char *branch = is_last ? "└── " : "├── ";
+        size_t branch_len = strlen(branch);
+        memcpy(prefix + used, branch, branch_len);
+        used += branch_len;
+        prefix[used] = '\0';
+        const char *package_dir = package_dirs ? package_dirs[i] : entry->path;
+        print_dependency(out, entry, package_dir, prefix);
+        ancestor_is_last[depth] = is_last;
+        print_children(out, lock, package_dirs, entry->id,
+                       ancestor_is_last, depth + 1, prefix);
+    }
+}
+
 void pkg_native_project_print_tree(FILE *out, const Pkg *pkg,
                                    const PkgLock *lock,
                                    const char *const *package_dirs)
 {
+    int *ancestor_is_last;
+    char *prefix;
     fprintf(out, "%s v%s\n", pkg->name, pkg->version);
-    for (size_t i = 0; i < lock->packages.len; ++i) {
-        const PkgLockEntry *entry = &lock->packages.items[i];
-        const char *prefix = i + 1 == lock->packages.len ? "└── " : "├── ";
-        if (entry->source_type == PKG_DEP_SOURCE_GIT) {
-            fprintf(out, "%s%s (git: %s @ %s)\n", prefix, entry->name,
-                    entry->git, entry->commit);
-        } else if (entry->source_type == PKG_DEP_SOURCE_URL) {
-            fprintf(out, "%s%s (url: %s)\n", prefix, entry->name, entry->url);
-        } else {
-            const char *path = package_dirs ? package_dirs[i] : entry->path;
-            fprintf(out, "%s%s (path: %s)\n", prefix, entry->name, path);
-        }
+    if (lock->packages.len == 0)return;
+    if (lock->packages.len > SIZE_MAX / sizeof(*ancestor_is_last))return;
+    ancestor_is_last = calloc(lock->packages.len, sizeof(*ancestor_is_last));
+    if (lock->packages.len > (SIZE_MAX - 11) / 6) {
+        free(ancestor_is_last);
+        return;
     }
+    prefix = malloc(lock->packages.len * 6 + 11);
+    if (!ancestor_is_last || !prefix) {
+        free(ancestor_is_last);
+        free(prefix);
+        return;
+    }
+    print_children(out, lock, package_dirs, "root", ancestor_is_last, 0,
+                   prefix);
+    free(prefix);
+    free(ancestor_is_last);
 }
 
 int pkg_native_project_check(const Pkg *pkg, const PkgLock *lock,
