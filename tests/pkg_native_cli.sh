@@ -418,5 +418,12 @@ cd "$add_project"
 printf '%s\n' '[package]' 'name = "adder"' 'version = "0.1.0"' > zov.toml
 "$zov" pkg add mathdep --path ../native-workspace/mathdep
 grep -F 'mathdep' zov.lock
+source_git_url=$(file_url "$tmp/hidden")
+"$zov" pkg add gitdep --git "$source_git_url" --rev "$first"
+grep -F "gitdep = { git = \"$source_git_url\", rev = \"$first\" }" zov.toml
+grep -F "commit = \"$first\"" zov.lock
+"$zov" pkg add urldep --url "$archive_url" --sha256 "$archive_sha"
+grep -F "urldep = { url = \"$archive_url\", sha256 = \"$archive_sha\" }" zov.toml
+grep -F "sha256 = \"$archive_sha\"" zov.lock
 
 printf '%s\n' 'native package CLI tests passed'

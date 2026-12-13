@@ -66,13 +66,20 @@ printf '[package]\r\nname = "crlf-fixture"\r\nversion = "1.2.3"\r\n' \
 
 python3 "$root/tests/pkg_download_https_server.py" \
     "$root/tests/fixtures/pkg-download-test-cert.pem" \
-    "$root/tests/fixtures/pkg-download-test-key.pem" "$tmp/download-ports" &
+    "$root/tests/fixtures/pkg-download-test-key.pem" "$tmp/download-ports" \
+    >"$tmp/https-server.log" 2>&1 &
 https_pid=$!
 attempt=0
 while [ ! -s "$tmp/download-ports" ]; do
     attempt=$((attempt + 1))
-    if [ "$attempt" -ge 100 ]; then
+    if ! kill -0 "$https_pid" 2>/dev/null; then
+        echo "HTTPS download fixture exited before startup:" >&2
+        cat "$tmp/https-server.log" >&2
+        exit 1
+    fi
+    if [ "$attempt" -ge 600 ]; then
         echo "HTTPS download fixture did not start" >&2
+        cat "$tmp/https-server.log" >&2
         exit 1
     fi
     sleep 0.05
