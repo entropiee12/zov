@@ -42,10 +42,11 @@ commands:
   version          print version information
   help             display this help message
 EOF
-"$zov" pkg > empty.log
-diff -u expected-help.log empty.log
-"$zov" pkg --help > help.log
-diff -u expected-help.log help.log
+tr -d '\r' < expected-help.log > expected-help-normalized.log
+"$zov" pkg | tr -d '\r' > empty.log
+diff -u expected-help-normalized.log empty.log
+"$zov" pkg --help | tr -d '\r' > help.log
+diff -u expected-help-normalized.log help.log
 if "$zov" pkg unsupported-command > unsupported.log 2>&1; then
     exit 1
 fi
