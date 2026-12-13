@@ -238,9 +238,8 @@ Refreshes and verifies the validity of `zov.lock` against `zov.toml`.
   `latest` may also be supplied. A URL must point to the matching asset on the
   official `github.com/entropiee12/zov` release path; arbitrary hosts and asset
   names are rejected. This command installs files but does not change the
-  active compiler. Release assets currently exist for Linux x86-64/ARM64, macOS
-  x86-64/ARM64, and Windows x86-64; a FreeBSD release asset is not built by the
-  current release workflow.
+  active compiler. The release workflow builds assets for Linux x86-64/ARM64,
+  macOS x86-64/ARM64, Windows x86-64, and FreeBSD x86-64.
 
 ### `zov pkg version`
 Displays the active Zov compiler version.

@@ -165,9 +165,46 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  build-freebsd:
+    name: Build (freebsd-x86_64)
+    needs: [validate-version, policy-validation]
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          submodules: recursive
+
+      - name: Build, test, and package in FreeBSD VM
+        timeout-minutes: 75
+        uses: vmactions/freebsd-vm@v1
+        with:
+          cache-after-prepare: true
+          usesh: true
+          copyback: true
+          sync: scp
+          prepare: |
+            pkg update -r FreeBSD-ports
+            pkg install -U -r FreeBSD-ports -y bash git gmake curl libgit2 pkgconf
+          run: |
+            set -e
+            make CC=cc TCC_MAKE=gmake
+            make CC=cc TCC_MAKE=gmake test-pkg-native
+            make CC=cc TCC_MAKE=gmake test
+            make dist TARGET=freebsd-x86_64 TCC_MAKE=gmake
+            sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-release-check tinycc
+
+      - name: Upload FreeBSD dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-freebsd-x86_64
+          path: dist/*
+          if-no-files-found: error
+
   publish-release:
     name: Publish Release
-    needs: build-release
+    needs: [build-release, build-freebsd]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout tagged source
