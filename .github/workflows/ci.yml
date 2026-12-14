@@ -773,12 +773,11 @@ jobs:
           mkdir -p "$native_notices/$git2_dll" "$native_notices/$idn2_dll"
           curl -fsSL --retry 3 "https://raw.githubusercontent.com/libgit2/libgit2/v$git2_version/COPYING" \
             -o "$native_notices/$git2_dll/COPYING"
-          idn2_source="libidn2-$idn2_version"
-          curl -fsSL --retry 3 "https://ftp.gnu.org/gnu/libidn/$idn2_source.tar.gz" \
-            -o "$native_work/$idn2_source.tar.gz"
+          idn2_ref="v$idn2_version"
           for notice in COPYING COPYINGv2 COPYING.LESSERv3 COPYING.unicode; do
-            tar -xOzf "$native_work/$idn2_source.tar.gz" "$idn2_source/$notice" \
-              > "$native_notices/$idn2_dll/$notice"
+            curl -fsSL --retry 3 \
+              "https://raw.githubusercontent.com/libidn/libidn2/$idn2_ref/$notice" \
+              -o "$native_notices/$idn2_dll/$notice"
             test -s "$native_notices/$idn2_dll/$notice"
           done
           test -s "$native_notices/$git2_dll/COPYING"
