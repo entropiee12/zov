@@ -605,6 +605,11 @@ int pkg_native_fetch_lock(int argc, char **argv)
         for (size_t i = 0; i < lock.packages.len; ++i)
             package_dirs[i] = lock.packages.items[i].resolved_dir;
     }
+    if (!is_tree
+        && pkg_lock_validate_compiler_aliases(&lock, &error) != 0) {
+        fprintf(stderr, "zov pkg: error: %s\n", error.message);
+        goto done;
+    }
     if (is_tree) {
         pkg_native_project_print_tree(stdout, &pkg, &lock, package_dirs);
         result = 0;

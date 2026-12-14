@@ -49,6 +49,15 @@ diff -u expected-help-normalized.log empty.log
 "$zov" pkg --help > help-raw.log
 tr -d '\r' < help-raw.log > help.log
 diff -u expected-help-normalized.log help.log
+mkdir "$tmp/cli-init"
+(
+    cd "$tmp/cli-init"
+    "$zov" pkg init demo > init.log
+    grep -F "initialized zov package 'demo'" init.log
+    grep -F 'name = "demo"' demo/zov.toml
+    grep -F 'edition = "2026"' demo/zov.toml
+    grep -F 'hello from demo' demo/src/main.zov
+)
 if "$zov" pkg unsupported-command > unsupported.log 2>&1; then
     exit 1
 fi
@@ -305,6 +314,27 @@ grep -F 'mathdep (path:' tree.log
 test -f target/app || test -f target/app.exe
 "$zov" pkg run --offline > run.log
 grep -F 'triple(7)=21' run.log
+
+# The resolver keeps both same-named transitive packages in the lock graph,
+# but the compiler accepts only a flat alias-to-directory mapping. Reject
+# this graph rather than silently binding both imports to the last directory.
+cp -R "$root/tests/fixtures/pkg_resolver/nested/root" \
+    "$tmp/alias-conflict"
+alias_conflict=$tmp/alias-conflict
+if command -v cygpath >/dev/null 2>&1; then
+    alias_conflict=$(cygpath -am "$alias_conflict")
+fi
+(
+    cd "$alias_conflict"
+    export ZOV_HOME=./alias-conflict-home
+    if "$zov" pkg check --offline > alias-conflict.log 2>&1; then
+        exit 1
+    fi
+    grep -F "dependency alias 'same' resolves to distinct packages" \
+        alias-conflict.log
+    grep -F 'root/alpha/same' alias-conflict.log
+    grep -F 'root/same' alias-conflict.log
+)
 
 # The package CLI must honor a non-default manifest entry. Keep the default
 # path present but invalid so a build that ignores `entry` fails immediately.

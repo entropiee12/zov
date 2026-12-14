@@ -85,6 +85,11 @@ static void test_nested_paths(const char *fixtures)
     assert(zov_realpath(requested_dir, expected_dir) != NULL);
     assert(strcmp(find_entry(&lock, "root/alpha/common")->resolved_dir,
                   expected_dir) == 0);
+    assert(pkg_lock_validate_compiler_aliases(&lock, &error) != 0);
+    assert(error.code == PKG_ERROR_CONFLICT);
+    assert(strstr(error.message, "dependency alias 'same'") != NULL);
+    assert(strstr(error.message, "root/alpha/same") != NULL);
+    assert(strstr(error.message, "root/same") != NULL);
     pkg_lock_free(&lock);
 }
 
@@ -151,10 +156,10 @@ static int fetch_fixture(const PkgDep *dependency, const char *parent_id,
     assert(strcmp(dependency_id, expected_id) == 0);
     if (!strcmp(dependency->name, "url_dep"))
         assert(strcmp(dependency->url,
-            "HTTPS://fixture-user:fixture-pass@example.invalid/releases/archive.tgz?token=fixture-query-secret#fixture-fragment-secret") == 0);
+                      "HTTPS://fixture-user:fixture-pass@example.invalid/releases/archive.tgz?token=fixture-query-secret#fixture-fragment-secret") == 0);
     if (!strcmp(dependency->name, "bad_url"))
         assert(strcmp(dependency->url,
-            "hTtps:/broken-user:broken-pass@example.invalid/pkg.tgz?token=malformed-query-secret#malformed-fragment-secret") == 0);
+                      "hTtps:/broken-user:broken-pass@example.invalid/pkg.tgz?token=malformed-query-secret#malformed-fragment-secret") == 0);
     assert(strcmp(declaring_dir, state->expected_declaring_dir) == 0);
     if (state->fail) {
         error->code = PKG_ERROR_IO;

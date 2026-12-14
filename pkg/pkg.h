@@ -106,5 +106,8 @@ void pkg_lock_free(PkgLock *lock);
  * free it before reusing it. */
 int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
                 void *context, PkgLock *lock, PkgError *error);
+/* Compiler --pkg aliases are flat. Reject resolved graphs where one alias
+ * would have to select between distinct package directories. */
+int pkg_lock_validate_compiler_aliases(const PkgLock *lock, PkgError *error);
 
 #endif /* ZOV_PKG_H */
