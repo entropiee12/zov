@@ -20,13 +20,13 @@ typedef enum PkgSection {
     SEC_CLIBS,
 } PkgSection;
 
-static void copy_clamped(char *dst, size_t cap, const char *src)
+static int copy_checked(char *dst, size_t cap, const char *src)
 {
-    size_t n = strlen(src);
-    if (n >= cap)
-        n = cap - 1;
-    memcpy(dst, src, n);
-    dst[n] = '\0';
+    size_t len = strlen(src);
+    if (cap == 0 || len >= cap)
+        return 0;
+    memcpy(dst, src, len + 1);
+    return 1;
 }
 
 static void pkg_error_set(PkgError *error, PkgErrorCode code, size_t line,
@@ -363,20 +363,47 @@ static int parse_dep_table(char *s, char *end, PkgDep *dep, PkgError *error,
         }
         if (strcmp(ks, "path") == 0) {
             dep->source_type = PKG_DEP_SOURCE_PATH;
-            copy_clamped(dep->path, sizeof(dep->path), tmp);
+            if (!copy_checked(dep->path, sizeof(dep->path), tmp)) {
+                pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                              "dependency '%s' path exceeds the %zu-byte limit",
+                              dep->name, sizeof(dep->path) - 1);
+                return 0;
+            }
         }
         if (strcmp(ks, "git") == 0) {
             dep->source_type = PKG_DEP_SOURCE_GIT;
-            copy_clamped(dep->git, sizeof(dep->git), tmp);
+            if (!copy_checked(dep->git, sizeof(dep->git), tmp)) {
+                pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                              "dependency '%s' git URL exceeds the %zu-byte limit",
+                              dep->name, sizeof(dep->git) - 1);
+                return 0;
+            }
         }
-        if (strcmp(ks, "rev") == 0 || strcmp(ks, "tag") == 0)
-            copy_clamped(dep->rev, sizeof(dep->rev), tmp);
+        if (strcmp(ks, "rev") == 0 || strcmp(ks, "tag") == 0) {
+            if (!copy_checked(dep->rev, sizeof(dep->rev), tmp)) {
+                pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                              "dependency '%s' revision exceeds the %zu-byte limit",
+                              dep->name, sizeof(dep->rev) - 1);
+                return 0;
+            }
+        }
         if (strcmp(ks, "url") == 0) {
             dep->source_type = PKG_DEP_SOURCE_URL;
-            copy_clamped(dep->url, sizeof(dep->url), tmp);
+            if (!copy_checked(dep->url, sizeof(dep->url), tmp)) {
+                pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                              "dependency '%s' archive URL exceeds the %zu-byte limit",
+                              dep->name, sizeof(dep->url) - 1);
+                return 0;
+            }
         }
-        if (strcmp(ks, "sha256") == 0)
-            copy_clamped(dep->sha256, sizeof(dep->sha256), tmp);
+        if (strcmp(ks, "sha256") == 0) {
+            if (!copy_checked(dep->sha256, sizeof(dep->sha256), tmp)) {
+                pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                              "dependency '%s' sha256 exceeds the %zu-byte limit",
+                              dep->name, sizeof(dep->sha256) - 1);
+                return 0;
+            }
+        }
         s = v;
         while (s < end && (*s == ' ' || *s == '\t' || *s == '\r'))
             s++;
@@ -515,7 +542,12 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
             }
             *cb = '\0';
             char name[128];
-            snprintf(name, sizeof(name), "%s", s + 1);
+            if (strlen(s + 1) >= sizeof(name)) {
+                pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
+                              "manifest section name is too long");
+                goto parse_error;
+            }
+            memcpy(name, s + 1, strlen(s + 1) + 1);
             char *ns = name;
             size_t nl2 = strlen(ns);
             while (nl2 && (ns[nl2 - 1] == ' ' || ns[nl2 - 1] == '\t'))
@@ -579,7 +611,11 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
                 if (!parse_quoted(&v, end, tmp, sizeof(tmp))) {
                     char *vs = v;
                     trim(&vs, end);
-                    copy_clamped(tmp, sizeof(tmp), vs);
+                    if (!copy_checked(tmp, sizeof(tmp), vs)) {
+                        pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                                      "package.freestanding value is too long");
+                        goto parse_error;
+                    }
                 } else if (!only_space(v, end)) {
                     pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
                                   "package.freestanding has trailing content");
@@ -604,16 +640,30 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
                                   "package.%s has trailing content", ks);
                     goto parse_error;
                 }
-                if (strcmp(ks, "name") == 0)
-                    copy_clamped(p->name, sizeof(p->name), tmp);
-                if (strcmp(ks, "version") == 0)
-                    copy_clamped(p->version, sizeof(p->version), tmp);
-                if (strcmp(ks, "edition") == 0)
-                    copy_clamped(p->edition, sizeof(p->edition), tmp);
-                if (strcmp(ks, "zovc") == 0)
-                    copy_clamped(p->min_zovc, sizeof(p->min_zovc), tmp);
-                if (strcmp(ks, "entry") == 0)
-                    copy_clamped(p->entry, sizeof(p->entry), tmp);
+                char *dst = NULL;
+                size_t cap = 0;
+                if (strcmp(ks, "name") == 0) {
+                    dst = p->name;
+                    cap = sizeof(p->name);
+                } else if (strcmp(ks, "version") == 0) {
+                    dst = p->version;
+                    cap = sizeof(p->version);
+                } else if (strcmp(ks, "edition") == 0) {
+                    dst = p->edition;
+                    cap = sizeof(p->edition);
+                } else if (strcmp(ks, "zovc") == 0) {
+                    dst = p->min_zovc;
+                    cap = sizeof(p->min_zovc);
+                } else if (strcmp(ks, "entry") == 0) {
+                    dst = p->entry;
+                    cap = sizeof(p->entry);
+                }
+                if (dst && !copy_checked(dst, cap, tmp)) {
+                    pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                                  "package.%s exceeds the %zu-byte limit",
+                                  ks, cap - 1);
+                    goto parse_error;
+                }
             }
         } else if (sec == SEC_DEPS) {
             if (have_cur_dep) {
@@ -621,7 +671,12 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
                 have_cur_dep = 0;
             }
             memset(&cur_dep, 0, sizeof(cur_dep));
-            copy_clamped(cur_dep.name, sizeof(cur_dep.name), ks);
+            if (!copy_checked(cur_dep.name, sizeof(cur_dep.name), ks)) {
+                pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                              "dependency name exceeds the %zu-byte limit",
+                              sizeof(cur_dep.name) - 1);
+                goto parse_error;
+            }
             char *v0 = v;
             trim(&v0, end);
             v = v0;
@@ -639,7 +694,12 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
                                       cur_dep.name);
                         goto parse_error;
                     }
-                    copy_clamped(cur_dep.path, sizeof(cur_dep.path), tmp);
+                    if (!copy_checked(cur_dep.path, sizeof(cur_dep.path), tmp)) {
+                        pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                                      "dependency '%s' path exceeds the %zu-byte limit",
+                                      cur_dep.name, sizeof(cur_dep.path) - 1);
+                        goto parse_error;
+                    }
                     cur_dep.source_type = PKG_DEP_SOURCE_PATH;
                 } else {
                     pkg_error_set(error, PKG_ERROR_VALUE, line_number,
