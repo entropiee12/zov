@@ -666,6 +666,20 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install native package build tools (Linux)
+        if: matrix.target == 'linux-x86_64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libgit2-dev libcurl4-openssl-dev pkg-config patchelf
+
+      - name: Install native package build tools (macOS)
+        if: matrix.target == 'macos-aarch64'
+        run: brew install pkgconf libgit2 curl
+
+      - name: Configure Homebrew curl metadata (macOS)
+        if: matrix.target == 'macos-aarch64'
+        run: echo "PKG_CONFIG_PATH=$(brew --prefix curl)/lib/pkgconfig" >> "$GITHUB_ENV"
+
       - name: Build synthetic next-version release and test install plus upgrade
         env:
           GH_TOKEN: ${{ github.token }}
@@ -699,6 +713,8 @@ jobs:
           make dist TARGET="$TARGET" DISTDIR="$current_dist"
           bash tools/check-release-install.sh "$TARGET" "$current_dist" \
             "$RUNNER_TEMP/zov-clean-install-$TARGET"
+          bash tools/check-native-package-install.sh \
+            "$RUNNER_TEMP/zov-clean-install-$TARGET/prefix"
 
           mkdir -p "$previous_dist"
           gh release download "$baseline_tag" --repo "$GITHUB_REPOSITORY" \
