@@ -1,6 +1,6 @@
 # Zov security policy
 
-If you think you’ve found a vulnerability in the Zov compiler or its embedded package manager, [report it privately on GitHub](https://github.com/entropiee12/zov/security/advisories/new). You can report a suspected issue even if you’re unsure of its impact.
+If you think you’ve found a vulnerability in the Zov compiler or its C99 package manager, [report it privately on GitHub](https://github.com/entropiee12/zov/security/advisories/new). You can report a suspected issue even if you’re unsure of its impact.
 
 ## Versions to report
 

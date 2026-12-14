@@ -30,31 +30,29 @@ install_tree()
     native_licenses=$6
 
     executable=zov$exeext
-    if [ "$native" = 1 ]; then
-        executable=$bundle/bin/$executable
-        mkdir -p "$bin" "$native_licenses"
-        cp -R "$bundle/notices/." "$native_licenses/"
-        if [ -n "$exeext" ]; then
-            for library in "$bundle"/bin/*.[dD][lL][lL]; do
-                [ -f "$library" ] || continue
-                copy_file 755 "$library" "$bin/${library##*/}"
-            done
-        else
-            mkdir -p "$bin/.zov-native"
-            for library in "$bundle"/bin/.zov-native/*; do
-                [ -f "$library" ] || continue
-                destination=$bin/.zov-native/${library##*/}
-                if [ -L "$library" ]; then
-                    if [ -d "$destination" ]; then
-                        printf '%s\n' "Cannot install a library alias over directory $destination" >&2
-                        exit 1
-                    fi
-                    ln -sf "$(readlink "$library")" "$destination"
-                else
-                    copy_file 755 "$library" "$destination"
+    executable=$bundle/bin/$executable
+    mkdir -p "$bin" "$native_licenses"
+    cp -R "$bundle/notices/." "$native_licenses/"
+    if [ -n "$exeext" ]; then
+        for library in "$bundle"/bin/*.[dD][lL][lL]; do
+            [ -f "$library" ] || continue
+            copy_file 755 "$library" "$bin/${library##*/}"
+        done
+    else
+        mkdir -p "$bin/.zov-native"
+        for library in "$bundle"/bin/.zov-native/*; do
+            [ -f "$library" ] || continue
+            destination=$bin/.zov-native/${library##*/}
+            if [ -L "$library" ]; then
+                if [ -d "$destination" ]; then
+                    printf '%s\n' "Cannot install a library alias over directory $destination" >&2
+                    exit 1
                 fi
-            done
-        fi
+                ln -sf "$(readlink "$library")" "$destination"
+            else
+                copy_file 755 "$library" "$destination"
+            fi
+        done
     fi
 
     mkdir -p "$bin" "$std" "$runtime"
@@ -82,9 +80,8 @@ install_tree()
 
 action=$1
 exeext=$2
-native=$3
-os=$4
-shift 4
+os=$3
+shift 3
 bundle=
 staging=
 checksum_tmp=
@@ -98,14 +95,8 @@ cleanup()
 }
 trap cleanup 0
 trap 'exit 1' HUP INT TERM
-case $native in
-    0) ;;
-    1)
-        bundle=$(sh tools/mkdtemp.sh "${TMPDIR:-/tmp}" ".zov-native-bundle")
-        sh tools/compiler-package-native.sh "$os" "./zov$exeext" "$bundle"
-        ;;
-    *) printf '%s\n' "USE_NATIVE_PKG must be 0 or 1." >&2; exit 2 ;;
-esac
+bundle=$(sh tools/mkdtemp.sh "${TMPDIR:-/tmp}" ".zov-native-bundle")
+sh tools/compiler-package-native.sh "$os" "./zov$exeext" "$bundle"
 case $action in
     install)
         install_tree "$@"

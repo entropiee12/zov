@@ -1,7 +1,6 @@
 .POSIX:
 
 USE_LIBTCC = auto
-USE_NATIVE_PKG = 1
 UNAME_S =
 UNAME_M =
 TARGET =
@@ -14,17 +13,16 @@ BUILD_OPTIONS = "$(USE_LIBTCC)" "$(UNAME_S)" \
            "$(UNAME_M)" "$(TARGET)" "$(TCC_MAKE)"
 PATHS = "PREFIX=$(PREFIX)" "BINDIR=$(BINDIR)" "LIBDIR=$(LIBDIR)" "INCDIR=$(INCDIR)" "DISTDIR=$(DISTDIR)"
 TCC_MAKE =
-NATIVE_PKG_ENV = USE_NATIVE_PKG="$(USE_NATIVE_PKG)"
 
 all: zovc
 
 zov: FORCE
-	+$(NATIVE_PKG_ENV) sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) build
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) build
 
 zovc: zov FORCE
-	+$(NATIVE_PKG_ENV) sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
 
-zovc-bootstrap build/pkg.c: FORCE
+zovc-bootstrap: FORCE
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
 
 test: zovc FORCE
@@ -39,14 +37,14 @@ test-analysis-api: FORCE
 
 test-pkg-native: FORCE
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
-	+NATIVE_PKG_TEST=1 USE_NATIVE_PKG=1 sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
+	+NATIVE_PKG_TEST=1 sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
 	+@status=0; sh tests/pkg_native_cli.sh "$$(pwd)/zov" || status=$$?; \
-	    $(NATIVE_PKG_ENV) sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias || exit $$?; \
+	    sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias || exit $$?; \
 	    exit "$$status"
 
 install dist: FORCE
-	+$(NATIVE_PKG_ENV) sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
-	+$(NATIVE_PKG_ENV) sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@' $(PATHS)
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@' $(PATHS)
 
 dist-source: FORCE
 	sh tools/dist-source.sh "$(DISTDIR)"

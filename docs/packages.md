@@ -1,6 +1,6 @@
 # Zov package commands
 
-`zov pkg` manages dependencies, cache, lockfiles, and toolchains. These commands are part of the same `zov` binary as the compiler. Use either `zov pkg` or `zovc pkg`. The default build uses the root-level C99 `pkg/` component. The former embedded Zov implementation remains in the source tree during the parity and removal audit.
+`zov pkg` manages dependencies, cache, lockfiles, and toolchains. These commands are part of the same `zov` binary as the compiler. Use either `zov pkg` or `zovc pkg`. The root-level C99 `pkg/` component is the sole package-manager implementation and is linked into the existing compiler executable.
 
 ## Native package adapter development dependencies
 
@@ -83,9 +83,8 @@ OS libraries, its certificate trust configuration, and the compiler backend
 requirements. Native release promotion still requires verification of live
 TLS and clean installs on the supported release targets.
 
-Build the native CLI with `make`. In that build,
-the package commands route to the root-level C99 `pkg/` implementation, and
-the embedded Zov manager is neither generated nor linked.
+Build the native CLI with `make`. The command implementation is compiled from
+the root-level C99 `pkg/` component and linked directly into `zov` and `zovc`.
 `zov pkg fetch` and `zov pkg lock` handle path, Git, and URL graphs. URL
 archives are SHA-256 verified before they are unpacked. The native extractor
 supports gzip-compressed tar archives, USTAR, GNU long names, PAX path/size

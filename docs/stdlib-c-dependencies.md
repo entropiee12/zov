@@ -23,8 +23,8 @@ runtime.”
    `String`, ordinary `io::print`/`println`, `env` startup access, and panic
    reporting. These paths bypass some module bodies and directly emit C
    library calls.
-4. **Compiler and package manager implementation** in `src/*.c` and
-   `tools/pkg/main.zov` has separate hosted dependencies. Those are build
+4. **Compiler and package manager implementation** in `src/*.c` and `pkg/*.c`
+   has separate hosted dependencies. Those are build
    tool dependencies, not standard-library dependencies, and should not be
    swept into a library rewrite accidentally.
 

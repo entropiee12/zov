@@ -1332,7 +1332,8 @@ run_strict_c99() {
 
 run_freestanding_arch() (
     if [ "${OS:-}" = "Windows_NT" ]; then
-        export ZOV_CC="$(cygpath -w "$TMP/fakebin/cc.cmd")"
+        ZOV_CC=$(cygpath -w "$TMP/fakebin/cc.cmd")
+        export ZOV_CC
     else
         export ZOV_CC="$TMP/fakebin/cc"
     fi
@@ -2030,7 +2031,7 @@ run_staged_install() {
     staged_prefix=$TMP/staged_root
     rm -rf "$staged_prefix"
     TIMEOUT_SECS=300 run_limited "$TMP/install.out" "$TMP/install.err" \
-        "$ZOV_TEST_MAKE" USE_NATIVE_PKG=0 install PREFIX="$staged_prefix"
+        "$ZOV_TEST_MAKE" install PREFIX="$staged_prefix"
     if [ $? -ne 0 ]; then
         fail "staged make install execution"
         show_file "$TMP/install.err"
@@ -2078,30 +2079,27 @@ run_staged_install() {
 
     run_limited "$TMP/staged_zov.out" "$TMP/staged_zov.err" \
         sh -c 'unset ZOVC; cd "$1" && exec "$2" pkg version' sh "$iso_dir" "$staged_zov"
-    if [ $? -eq 0 ] && grep -Fq "zov $ZOV_VERSION" "$TMP/staged_zov.out"; then
+    if [ $? -eq 0 ] && grep -Fq "zovc $ZOV_VERSION" "$TMP/staged_zov.out"; then
         pass "staged zov pkg execution"
     else
         fail "staged zov pkg execution"
         show_file "$TMP/staged_zov.err"
     fi
 
-    # The staged install target rebuilds the repository's zovc alias using
-    # the release-compatible legacy package manager. Restore the requested
-    # native test build before the package integration checks that follow.
-    if [ "${USE_NATIVE_PKG:-0}" = 1 ]; then
-        TIMEOUT_SECS=300 run_limited "$TMP/native_restore.out" "$TMP/native_restore.err" \
-            env NATIVE_PKG_TEST=1 "$ZOV_TEST_MAKE" USE_NATIVE_PKG=1 zovc
-        if [ $? -ne 0 ]; then
-            fail "restore native package test binary after staged install"
-            native_pkg_restore_failed=1
-            show_file "$TMP/native_restore.out"
-            show_file "$TMP/native_restore.err"
-        fi
+    # The staged install target rebuilds the repository's zovc alias. Restore
+    # the fixture-enabled native test binary before package integration tests.
+    TIMEOUT_SECS=300 run_limited "$TMP/native_restore.out" "$TMP/native_restore.err" \
+        env NATIVE_PKG_TEST=1 "$ZOV_TEST_MAKE" zovc
+    if [ $? -ne 0 ]; then
+        fail "restore native package test binary after staged install"
+        native_pkg_restore_failed=1
+        show_file "$TMP/native_restore.out"
+        show_file "$TMP/native_restore.err"
     fi
 }
 
 run_pkg_integration() {
-    if [ "${USE_NATIVE_PKG:-0}" = 1 ] && [ "$native_pkg_restore_failed" = 1 ]; then
+    if [ "$native_pkg_restore_failed" = 1 ]; then
         skip "native package integration after binary restore failure"
         return
     fi
@@ -2244,17 +2242,10 @@ EOF
     if [ $? -eq 0 ] && [ -f "$zov_git_app/zov.lock" ] \
        && grep -Fq 'name = "gitdep"' "$zov_git_app/zov.lock" \
        && grep -Fq 'source = "git"' "$zov_git_app/zov.lock"; then
-        if [ "${USE_NATIVE_PKG:-0}" = 1 ]; then
-            if grep -Fq 'lock_version = 1' "$zov_git_app/zov.lock"; then
-                pass "zov pkg fetch git dependency & canonical lock generation"
-            else
-                fail "zov pkg fetch native git dependency lock format"
-                show_file "$TMP/sk_fetch.err"
-            fi
-        elif ! grep -Fq 'lock_version = 1' "$zov_git_app/zov.lock"; then
-            pass "zov pkg fetch git dependency & legacy lock generation"
+        if grep -Fq 'lock_version = 1' "$zov_git_app/zov.lock"; then
+            pass "zov pkg fetch git dependency & canonical lock generation"
         else
-            fail "zov pkg fetch legacy git dependency lock format"
+            fail "zov pkg fetch native git dependency lock format"
             show_file "$TMP/sk_fetch.err"
         fi
     else
@@ -2371,7 +2362,7 @@ EOF
 }
 
 run_pkg_install() {
-    if [ "${USE_NATIVE_PKG:-0}" = 1 ] && [ "$native_pkg_restore_failed" = 1 ]; then
+    if [ "$native_pkg_restore_failed" = 1 ]; then
         skip "native package install after binary restore failure"
         return
     fi
@@ -2498,7 +2489,7 @@ EOF
 run_packaging_and_installer() {
     # 1. Run make dist
     TIMEOUT_SECS=300 run_limited "$TMP/dist.out" "$TMP/dist.err" \
-        "$ZOV_TEST_MAKE" USE_NATIVE_PKG=0 dist
+        "$ZOV_TEST_MAKE" dist
     if [ $? -ne 0 ]; then
         fail "make dist execution"
         show_file "$TMP/dist.err"
