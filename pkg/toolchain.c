@@ -162,6 +162,8 @@ static int toolchain_target(char *target, size_t cap)
     os = "macos";
 #elif defined(__linux__)
     os = "linux";
+#elif defined(__FreeBSD__)
+    os = "freebsd";
 #else
     (void)target;
     (void)cap;
