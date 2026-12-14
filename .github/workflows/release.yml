@@ -88,6 +88,20 @@ jobs:
           ref: ${{ github.event.inputs.tag || github.ref }}
           submodules: recursive
 
+      - name: Install native package build and bundle tools (Linux)
+        if: startsWith(matrix.target, 'linux-')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgit2-dev libcurl4-openssl-dev pkg-config patchelf
+
+      - name: Install native package build tools (macOS)
+        if: startsWith(matrix.target, 'macos-')
+        run: brew install libgit2 curl pkgconf
+
+      - name: Configure Homebrew curl metadata (macOS)
+        if: startsWith(matrix.target, 'macos-')
+        run: echo "PKG_CONFIG_PATH=$(brew --prefix curl)/lib/pkgconfig" >> "$GITHUB_ENV"
+
       - name: Setup MSYS2 and MinGW-w64
         if: matrix.target == 'windows-x86_64'
         id: msys2
@@ -95,10 +109,42 @@ jobs:
         with:
           msystem: mingw64
           update: true
-          install: mingw-w64-x86_64-gcc make tar gzip coreutils gawk grep sed findutils bash
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-libgit2-winhttp mingw-w64-x86_64-curl-winssl mingw-w64-x86_64-libidn2 mingw-w64-x86_64-pkgconf make tar gzip coreutils gawk grep sed findutils bash curl bsdtar
+
+      - name: Stage exact-version Windows upstream notices
+        if: matrix.target == 'windows-x86_64'
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          native_work=$(cygpath -u "$RUNNER_TEMP")
+          native_notices="$native_work/zov-native-notices"
+
+          # MSYS2 omits the upstream libgit2 and libidn2 license texts.
+          git2_dll=$(pacman -Qlq "$MINGW_PACKAGE_PREFIX-libgit2-winhttp" |
+            sed -n 's|.*/bin/\(libgit2-.*\.dll\)$|\1|p')
+          idn2_dll=$(pacman -Qlq "$MINGW_PACKAGE_PREFIX-libidn2" |
+            sed -n 's|.*/bin/\(libidn2-.*\.dll\)$|\1|p')
+          test -f "$MINGW_PREFIX/bin/$git2_dll"
+          test -f "$MINGW_PREFIX/bin/$idn2_dll"
+          git2_version=$(pkg-config --modversion libgit2)
+          idn2_version=$(pkg-config --modversion libidn2)
+          mkdir -p "$native_notices/$git2_dll" "$native_notices/$idn2_dll"
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/libgit2/libgit2/v$git2_version/COPYING" \
+            -o "$native_notices/$git2_dll/COPYING"
+          idn2_source="libidn2-$idn2_version"
+          curl -fsSL --retry 3 "https://ftp.gnu.org/gnu/libidn/$idn2_source.tar.gz" \
+            -o "$native_work/$idn2_source.tar.gz"
+          for notice in COPYING COPYINGv2 COPYING.LESSERv3 COPYING.unicode; do
+            tar -xOzf "$native_work/$idn2_source.tar.gz" "$idn2_source/$notice" \
+              > "$native_notices/$idn2_dll/$notice"
+            test -s "$native_notices/$idn2_dll/$notice"
+          done
+          test -s "$native_notices/$git2_dll/COPYING"
 
       - name: Build and package
         if: matrix.target != 'windows-x86_64'
+        env:
+          USE_NATIVE_PKG: '1'
         run: |
           make
           make dist TARGET=${{ matrix.target }}
@@ -109,13 +155,16 @@ jobs:
         env:
           CC: x86_64-w64-mingw32-gcc
           ZOV_CC: x86_64-w64-mingw32-gcc
+          USE_NATIVE_PKG: '1'
         run: |
           make
-          make dist TARGET=windows-x86_64
+          ZOV_NATIVE_NOTICE_DIR="$(cygpath -u "$RUNNER_TEMP")/zov-native-notices" make dist TARGET=windows-x86_64
 
       - name: Verify archive installation and hello world
         if: matrix.target != 'windows-x86_64'
-        run: bash tools/check-release-install.sh "${{ matrix.target }}" dist "$RUNNER_TEMP/zov-install-check"
+        run: |
+          bash tools/check-release-install.sh "${{ matrix.target }}" dist "$RUNNER_TEMP/zov-install-check"
+          bash tools/check-native-package-install.sh "$RUNNER_TEMP/zov-install-check/prefix"
 
       - name: Verify archive installation and hello world (Windows)
         if: matrix.target == 'windows-x86_64'
@@ -128,6 +177,11 @@ jobs:
             -DistDir (Join-Path $env:GITHUB_WORKSPACE 'dist') `
             -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-install-check') `
             -CompilerPath $compiler
+
+      - name: Verify the installed Windows native package bundle
+        if: matrix.target == 'windows-x86_64'
+        shell: msys2 {0}
+        run: bash tools/check-native-package-install.sh "$(cygpath -u "$RUNNER_TEMP")/zov-install-check/prefix"
 
       - name: Verify upgrade from the previous stable release
         if: matrix.target == 'linux-x86_64' || matrix.target == 'macos-aarch64'
@@ -186,14 +240,16 @@ jobs:
           sync: scp
           prepare: |
             pkg update -r FreeBSD-ports
-            pkg install -U -r FreeBSD-ports -y bash git gmake curl libgit2 pkgconf
+            pkg install -U -r FreeBSD-ports -y bash git gmake curl libgit2 pkgconf patchelf
           run: |
             set -e
+            export USE_NATIVE_PKG=1
             make CC=cc TCC_MAKE=gmake
             make CC=cc TCC_MAKE=gmake test-pkg-native
             make CC=cc TCC_MAKE=gmake test
             make dist TARGET=freebsd-x86_64 TCC_MAKE=gmake
             sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-release-check tinycc
+            sh tools/check-native-package-install.sh /tmp/zov-freebsd-release-check/prefix
 
       - name: Upload FreeBSD dist artifacts
         uses: actions/upload-artifact@v4

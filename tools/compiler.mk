@@ -36,8 +36,14 @@ RUNTIMEDIR = $(INCDIR)/runtime
 TCCRUNTIMEDIR = $(LIBDIR)/zov/tinycc
 DISTDIR = dist
 
-EMBEDDED_PKG_OBJ = build/pkg.o
-PACKAGE_NATIVE = 0
+EMBEDDED_PKG_OBJ =
+PACKAGE_NATIVE = 1
+NATIVE_PKG_OBJS = pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o \
+       pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/toolchain.o \
+       pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o
+NATIVE_PKG_CFLAGS = $(shell pkg-config --cflags libgit2 libcurl)
+NATIVE_PKG_LIBS = $(shell pkg-config --libs libgit2 libcurl)
+NATIVE_PKG_DEFINE = -DZOV_NATIVE_PKG
 NATIVE_LICENSEDIR = $(PREFIX)/share/licenses/zov/native-pkg
 
 zov$(EXEEXT): $(OBJ) $(EMBEDDED_PKG_OBJ) $(NATIVE_PKG_OBJS)

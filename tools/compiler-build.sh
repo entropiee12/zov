@@ -58,7 +58,7 @@ case $use_tcc in
     *) printf '%s\n' 'USE_LIBTCC must be auto, 0 or 1.' >&2; exit 2 ;;
 esac
 
-native_pkg=${USE_NATIVE_PKG:-0}
+native_pkg=${USE_NATIVE_PKG:-1}
 native_pkg_test=${NATIVE_PKG_TEST:-0}
 embedded_pkg_obj=build/pkg.o
 native_objs=
@@ -67,6 +67,14 @@ native_libs=
 case $goal:$native_pkg in
     build:1|alias:1)
         embedded_pkg_obj=
+        if ! command -v pkg-config >/dev/null 2>&1; then
+            printf '%s\n' 'native package manager builds require pkg-config (or pkgconf).' >&2
+            exit 1
+        fi
+        if ! pkg-config --exists libgit2 libcurl; then
+            printf '%s\n' 'native package manager builds require libgit2 and libcurl development packages.' >&2
+            exit 1
+        fi
         native_flags=$(pkg-config --cflags libgit2 libcurl)
         if [ "$native_pkg_test" = 1 ]; then
             native_flags="$native_flags -DZOV_PKG_TEST"

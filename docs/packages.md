@@ -1,6 +1,6 @@
 # Zov package commands
 
-`zov pkg` manages dependencies, cache, lockfiles, and toolchains. These commands are part of the same `zov` binary as the compiler. Use either `zov pkg` or `zovc pkg`. The package manager is being migrated from its embedded Zov implementation to the root-level C99 `pkg/` component.
+`zov pkg` manages dependencies, cache, lockfiles, and toolchains. These commands are part of the same `zov` binary as the compiler. Use either `zov pkg` or `zovc pkg`. The default build uses the root-level C99 `pkg/` component. The former embedded Zov implementation remains in the source tree during the parity and removal audit.
 
 ## Native package adapter development dependencies
 
@@ -16,10 +16,11 @@ The downloader verifies TLS certificates and hostnames, limits redirects to
 HTTP and HTTPS, and verifies SHA-256 before publishing an archive in the cache.
 `file://` is enabled only in the local test fixture build. The Git adapter
 resolves revisions to full commit IDs and permits offline checkout only for an
-already cached pinned commit. Native package-manager objects are selected with
-`USE_NATIVE_PKG=1`; the default and release builds still use the embedded Zov
-manager, so release archives do not currently link or require these shared
-libraries.
+already cached pinned commit. The default and release builds use the native
+manager. Install libgit2 and
+libcurl development packages plus `pkg-config` (or `pkgconf`) to build from
+source. Release archives bundle the required non-system shared-library closure
+and notices; installed releases do not require the development packages.
 
 The adapter baseline is libgit2 1.0+ and libcurl 7.19.4+. CI installs the host packages through each platform's package manager and checks that both libraries report HTTPS/TLS support. The adapters use each platform package's default TLS backend and certificate trust configuration; the local fixture tests do not exercise live TLS handshakes or platform CA stores. The lower version bounds are declared API baselines; CI currently tests newer packages, so oldest-version compatibility still needs a dedicated run. libgit2 is GPL-2.0 with a linking exception. libcurl uses its curl license (an MIT/X11-style license). Their transitive TLS and compression dependencies retain their own licenses and notices; the selected release bundle will include notices for every distributed library.
 
@@ -30,21 +31,21 @@ The default MSYS2 OpenSSL build does not use the Windows certificate store.
 ## Release runtime library assessment
 
 The native build uses `pkg-config --libs` to select the build host's libgit2
-and libcurl. Ordinary compiler development builds use the host's libraries.
-The default `make install`, `make dist`, and release jobs still use the embedded
-package manager.
+and libcurl. Development builds use the host's libraries. Install and release
+archives bundle the shared libraries they need, with platform loader paths and
+upstream notices.
 
 | Strategy | Distribution and runtime cost |
 | --- | --- |
 | System shared libraries | Smallest packaging change. Users must install compatible libgit2 and libcurl runtime packages; the TLS backend follows those packages' configuration, while certificate trust follows their CA source and the host's trust setup. CI already installs system packages on Linux, macOS, Windows, and FreeBSD. |
-| Bundled shared libraries | Keeps a release self-contained, but requires collecting each platform's runtime dependency closure, setting loader paths or install names (and DLL handling on Windows), defining certificate-store behavior, and shipping notices for transitive dependencies. |
+| Bundled shared libraries (selected) | Keeps a release self-contained. Packaging collects each platform's runtime dependency closure, sets loader paths or install names (and DLL handling on Windows), and ships upstream notices. TLS trust continues to use each platform library's configured backend and certificate store. |
 | Static linking | Avoids shared-library prerequisites, but requires platform-specific static dependency builds and link flags for each TLS, compression, and other transitive library. It does not remove license-notice work. |
 
-To build an opt-in package or install it directly on the build host:
+To build a package or install it directly on the build host:
 
 ```sh
-make dist USE_NATIVE_PKG=1 DISTDIR=dist-native
-make install USE_NATIVE_PKG=1 PREFIX="$PWD/install-native"
+make dist DISTDIR=dist-native
+make install PREFIX="$PWD/install-native"
 sh tools/check-native-package-install.sh "$PWD/install-native"
 ```
 
@@ -82,7 +83,7 @@ OS libraries, its certificate trust configuration, and the compiler backend
 requirements. Native release promotion still requires verification of live
 TLS and clean installs on the supported release targets.
 
-Build the native development CLI with `make USE_NATIVE_PKG=1`. In that build,
+Build the native CLI with `make`. In that build,
 the package commands route to the root-level C99 `pkg/` implementation, and
 the embedded Zov manager is neither generated nor linked.
 `zov pkg fetch` and `zov pkg lock` handle path, Git, and URL graphs. URL
@@ -106,7 +107,9 @@ The native package CLI routes `init`, `add`, `fetch`, `lock`, `tree`, `check`,
 `build`, `run`, `install`, `version`, and `toolchain` commands through C99
 modules. Ordinary `zov check` and `zov build` continue to consume only local
 dependencies; use `zov pkg fetch` first when compiling a remote dependency
-locally. Release archives use the embedded package manager.
+locally. Release archives use the same native package commands and bundle the
+required runtime libraries. Cross-platform release validation remains part of
+the cutover; see the CI results for the supported target matrix.
 
 Compiler commands such as `zov check` and `zov build` work with local dependencies offline. For remote dependencies, use `zov pkg fetch` before compiling locally, or `zov pkg build` to resolve and build. The package manager passes cached dependencies to the offline compiler. Package commands can use the network; `zov pkg build --offline` requires cached dependencies.
 

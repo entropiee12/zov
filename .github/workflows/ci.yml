@@ -123,7 +123,7 @@ jobs:
             libcurl4-openssl-dev uncrustify cppcheck python3 shellcheck
 
       - name: Build unified Zov toolchain
-        run: make USE_NATIVE_PKG=1
+        run: make
 
       - name: Format C sources
         id: uncrustify
@@ -415,16 +415,16 @@ jobs:
       - name: Verify clean native build omits embedded package manager
         run: |
           make clean
-          make USE_LIBTCC=0 USE_NATIVE_PKG=1
+          make USE_LIBTCC=0
           test ! -e build/pkg.c
           test ! -e build/pkg.o
           test ! -x zovc-bootstrap
 
       - name: Run full suite with native package commands
-        run: NATIVE_PKG_TEST=1 make -j4 USE_LIBTCC=0 USE_NATIVE_PKG=1 test
+        run: NATIVE_PKG_TEST=1 make -j4 USE_LIBTCC=0 test
 
       - name: Run sanitizer sweep (ASan / UBSan)
-        run: NATIVE_PKG_TEST=1 USE_NATIVE_PKG=1 ZOV_SANITIZE=1 bash tests/run.sh
+        run: NATIVE_PKG_TEST=1 ZOV_SANITIZE=1 bash tests/run.sh
 
       - name: Test packaging and installer
         run: |
@@ -438,7 +438,7 @@ jobs:
         run: |
           native_dist="$RUNNER_TEMP/zov-native-dist"
           native_prefix="$RUNNER_TEMP/zov-native-prefix"
-          make dist TARGET=linux-x86_64 USE_NATIVE_PKG=1 DISTDIR="$native_dist"
+          make dist TARGET=linux-x86_64 DISTDIR="$native_dist"
           ./install.sh --from-dir "$native_dist" --prefix "$native_prefix"
           sh tools/check-native-package-install.sh "$native_prefix"
 
@@ -450,9 +450,9 @@ jobs:
           source_dir="$RUNNER_TEMP/zov-source-check/zov-source"
           test -f "$source_dir/LICENSE_GPLv3"
           test -f "$source_dir/vendor/tinycc/COPYING"
-          make -C "$source_dir" USE_LIBTCC=1
+          make -C "$source_dir"
           "$source_dir/zovc" pkg version
-          make -C "$source_dir" USE_LIBTCC=0 USE_NATIVE_PKG=1 test-pkg-native
+          make -C "$source_dir" USE_LIBTCC=0 test-pkg-native
 
       - name: Upload Linux dist artifacts
         uses: actions/upload-artifact@v4
@@ -473,7 +473,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install BSD make
-        run: sudo apt-get install -y bmake
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bmake pkg-config libgit2-dev libcurl4-openssl-dev patchelf
       - name: Build, test the frontend APIs, and package
         shell: sh
         run: |
@@ -569,7 +571,7 @@ jobs:
         run: |
           native_dist="$RUNNER_TEMP/zov-native-dist"
           native_prefix="$RUNNER_TEMP/zov-native-prefix"
-          make dist TARGET=linux-aarch64 USE_NATIVE_PKG=1 DISTDIR="$native_dist"
+          make dist TARGET=linux-aarch64 DISTDIR="$native_dist"
           ./install.sh --from-dir "$native_dist" --prefix "$native_prefix"
           sh tools/check-native-package-install.sh "$native_prefix"
 
@@ -581,7 +583,7 @@ jobs:
           source_dir="$RUNNER_TEMP/zov-source-check/zov-source"
           test -f "$source_dir/LICENSE_GPLv3"
           test -f "$source_dir/vendor/tinycc/COPYING"
-          make -C "$source_dir" USE_LIBTCC=1
+          make -C "$source_dir"
           "$source_dir/zovc" pkg version
 
       - name: Upload Linux ARM64 dist artifacts
@@ -630,7 +632,7 @@ jobs:
         run: |
           native_dist="$RUNNER_TEMP/zov-native-dist"
           native_prefix="$RUNNER_TEMP/zov-native-prefix"
-          make dist TARGET=macos-x86_64 USE_NATIVE_PKG=1 DISTDIR="$native_dist"
+          make dist TARGET=macos-x86_64 DISTDIR="$native_dist"
           ./install.sh --from-dir "$native_dist" --prefix "$native_prefix"
           sh tools/check-native-package-install.sh "$native_prefix"
 
@@ -804,7 +806,7 @@ jobs:
           test -s "$native_notices/$git2_dll/COPYING"
 
           ZOV_NATIVE_NOTICE_DIR="$native_notices" \
-            make dist TARGET=windows-x86_64 USE_NATIVE_PKG=1 DISTDIR="$native_work/zov-native-dist"
+            make dist TARGET=windows-x86_64 DISTDIR="$native_work/zov-native-dist"
 
       - name: Install native package archive with PowerShell
         shell: pwsh
@@ -880,7 +882,7 @@ jobs:
 
             native_work=$(mktemp -d /tmp/zov-native.XXXXXX)
             trap 'rm -rf "$native_work"' 0
-            make dist TARGET=freebsd-x86_64 TCC_MAKE=gmake USE_NATIVE_PKG=1 DISTDIR="$native_work/dist"
+            make dist TARGET=freebsd-x86_64 TCC_MAKE=gmake DISTDIR="$native_work/dist"
             ./install.sh --from-dir "$native_work/dist" --prefix "$native_work/prefix"
             sh tools/check-native-package-install.sh "$native_work/prefix"
 
