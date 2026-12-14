@@ -22,7 +22,7 @@ void fatal(const char *fmt, ...)
 
 int main(int argc, char **argv)
 {
-    assert(argc == 29);
+    assert(argc == 32);
     Pkg pkg;
     PkgError error;
     assert(pkg_load(&pkg, argv[1], &error) == 0);
@@ -109,6 +109,26 @@ int main(int argc, char **argv)
     assert(error.line == 3);
     assert(strstr(error.message, "freestanding value is too long") != NULL);
     assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[29], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 2);
+    assert(strstr(error.message, "safe path component") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[30], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 2);
+    assert(strstr(error.message, "safe path component") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[31], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 4);
+    assert(strstr(error.message, "dependency name") != NULL);
+    assert(strstr(error.message, "safe path component") != NULL);
+    assert(pkg.name[0] == '\0');
+    assert(pkg.deps.len == 0);
 
     assert(pkg_load(&pkg, argv[2], &error) != 0);
     assert(error.code == PKG_ERROR_VALUE);

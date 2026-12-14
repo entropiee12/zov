@@ -1587,7 +1587,10 @@ run_pkg_manifest_api() {
         "$ROOT/tests/fixtures/pkg_manifest/overlong_section.zov.toml" \
         "$ROOT/tests/fixtures/pkg_manifest/overlong_edition.zov.toml" \
         "$ROOT/tests/fixtures/pkg_manifest/overlong_entry.zov.toml" \
-        "$ROOT/tests/fixtures/pkg_manifest/overlong_freestanding.zov.toml"; then
+        "$ROOT/tests/fixtures/pkg_manifest/overlong_freestanding.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/unsafe_package_name.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/unsafe_backslash_package_name.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/unsafe_dependency_name.zov.toml"; then
         pass "package manifest API fixture"
     else
         fail "package manifest API fixture"
@@ -1653,6 +1656,34 @@ run_pkg_manifest_diagnostic() {
         fail "compiler reports line-numbered manifest errors (exit $status)"
         show_file "$TMP/pkg-invalid-manifest.out"
         show_file "$TMP/pkg-invalid-manifest.err"
+    fi
+
+    unsafe_name_dir="$TMP/pkg-unsafe-name"
+    mkdir -p "$unsafe_name_dir/src"
+    printf '%s\n' '[package]' 'name = "../../zov-path-traversal"' \
+        'entry = "src/main.zov"' >"$unsafe_name_dir/zov.toml"
+    printf '%s\n' 'export fn main() i32 = {' '    return 0;' '};' \
+        >"$unsafe_name_dir/src/main.zov"
+    if run_limited "$TMP/pkg-unsafe-name.out" "$TMP/pkg-unsafe-name.err" \
+        "$ZOV" build -C "$unsafe_name_dir"; then
+        status=0
+    else
+        status=$?
+    fi
+    unsafe_output_found=0
+    for unsafe_output in "$TMP"/zov-path-traversal*; do
+        if [ -e "$unsafe_output" ]; then
+            unsafe_output_found=1
+        fi
+    done
+    if [ "$status" -ne 0 ] && [ "$unsafe_output_found" -eq 0 ] \
+       && grep -Fq 'package.name must be a safe path component' \
+          "$TMP/pkg-unsafe-name.err"; then
+        pass "compiler rejects package name path traversal"
+    else
+        fail "compiler rejects package name path traversal (exit $status)"
+        show_file "$TMP/pkg-unsafe-name.out"
+        show_file "$TMP/pkg-unsafe-name.err"
     fi
 }
 
