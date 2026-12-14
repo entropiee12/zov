@@ -450,8 +450,26 @@ source_git_url=$(file_url "$tmp/hidden")
 "$zov" pkg add gitdep --git "$source_git_url" --rev "$first"
 grep -F "gitdep = { git = \"$source_git_url\", rev = \"$first\" }" zov.toml
 grep -F "commit = \"$first\"" zov.lock
+# Confirm pkg add checked out and recorded the exact requested commit, even
+# though the local repository's default branch advanced after the pin.
+git -C "$tmp/hidden" checkout -q main
+printf '%s\n' later > "$tmp/hidden/later"
+git -C "$tmp/hidden" add later
+git -C "$tmp/hidden" commit -qm later
+next=$(git -C "$tmp/hidden" rev-parse HEAD)
+test "$next" != "$first"
+set -- native-zov-home/cache/git/*/"$first"
+test "$#" -eq 1
+test "$(git -C "$1" rev-parse HEAD)" = "$first"
+"$zov" pkg fetch
+grep -F "commit = \"$first\"" zov.lock
+if grep -F "commit = \"$next\"" zov.lock; then
+    exit 1
+fi
 "$zov" pkg add urldep --url "$archive_url" --sha256 "$archive_sha"
 grep -F "urldep = { url = \"$archive_url\", sha256 = \"$archive_sha\" }" zov.toml
 grep -F "sha256 = \"$archive_sha\"" zov.lock
+test -f "native-zov-home/cache/dl/$archive_sha"
+test -f "native-zov-home/cache/tar/$archive_sha/payload.txt"
 
 printf '%s\n' 'native package CLI tests passed'
