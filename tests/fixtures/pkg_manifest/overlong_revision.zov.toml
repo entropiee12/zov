@@ -1,0 +1,5 @@
+[package]
+name = "overlong-revision"
+
+[dependencies]
+remote = { git = "https://example.invalid/repo.git", rev = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }

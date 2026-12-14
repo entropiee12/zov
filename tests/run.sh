@@ -1580,7 +1580,14 @@ run_pkg_manifest_api() {
         "$ROOT/tests/fixtures/pkg_manifest/trailing_section_content.zov.toml" \
         "$TMP/pkg-manifest-control.zov.toml" \
         "$TMP/pkg-manifest-del.zov.toml" \
-        "$TMP/pkg-manifest-c1.zov.toml"; then
+        "$TMP/pkg-manifest-c1.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/overlong_package_name.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/overlong_dependency_name.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/overlong_revision.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/overlong_section.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/overlong_edition.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/overlong_entry.zov.toml" \
+        "$ROOT/tests/fixtures/pkg_manifest/overlong_freestanding.zov.toml"; then
         pass "package manifest API fixture"
     else
         fail "package manifest API fixture"

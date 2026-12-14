@@ -22,7 +22,7 @@ void fatal(const char *fmt, ...)
 
 int main(int argc, char **argv)
 {
-    assert(argc == 22);
+    assert(argc == 29);
     Pkg pkg;
     PkgError error;
     assert(pkg_load(&pkg, argv[1], &error) == 0);
@@ -65,6 +65,50 @@ int main(int argc, char **argv)
     assert(pkg.deps.len == 0);
     assert(pkg.links.len == 0);
     assert(pkg.include_dirs.len == 0);
+
+    assert(pkg_load(&pkg, argv[22], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 2);
+    assert(strstr(error.message, "package.name") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[23], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 5);
+    assert(strstr(error.message, "dependency name") != NULL);
+    assert(pkg.name[0] == '\0');
+    assert(pkg.deps.len == 0);
+
+    assert(pkg_load(&pkg, argv[24], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 5);
+    assert(strstr(error.message, "revision") != NULL);
+    assert(pkg.name[0] == '\0');
+    assert(pkg.deps.len == 0);
+
+    assert(pkg_load(&pkg, argv[25], &error) != 0);
+    assert(error.code == PKG_ERROR_SYNTAX);
+    assert(error.line == 1);
+    assert(strstr(error.message, "section name is too long") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[26], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 3);
+    assert(strstr(error.message, "package.edition") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[27], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 3);
+    assert(strstr(error.message, "package.entry") != NULL);
+    assert(pkg.name[0] == '\0');
+
+    assert(pkg_load(&pkg, argv[28], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(error.line == 3);
+    assert(strstr(error.message, "freestanding value is too long") != NULL);
+    assert(pkg.name[0] == '\0');
 
     assert(pkg_load(&pkg, argv[2], &error) != 0);
     assert(error.code == PKG_ERROR_VALUE);
