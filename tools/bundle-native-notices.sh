@@ -23,6 +23,37 @@ copy_notices()
     [ "$copied" = 1 ]
 )
 
+copy_pacman_notices()
+(
+    package=$1
+    prefix=$2
+    output_dir=$3
+    files=$(pacman -Qlq "$package") || exit 1
+    found=0
+    # Variant packages can put notices under the upstream name. Use the
+    # owning package's installed file list to locate the correct notices.
+    while IFS= read -r path; do
+        case $path in
+            "$prefix"/share/licenses/*)
+                case ${path##*/} in
+                    LICENSE*|LICENCE*|COPYING*|COPYRIGHT*|NOTICE*|copyright)
+                        [ -s "$path" ] && [ -f "$path" ] || continue
+                        notice=${path#"$prefix"/share/licenses/}
+                        # Preserve filenames and distinguish nested notices.
+                        filename=$(printf '%s' "$notice" | tr '/' '_')
+                        cp -L "$path" "$output_dir/$filename" || exit 1
+                        chmod 644 "$output_dir/$filename" || exit 1
+                        found=1
+                        ;;
+                esac
+                ;;
+        esac
+    done <<EOF
+$files
+EOF
+    [ "$found" = 1 ]
+)
+
 copy_debian_common_licenses()
 (
     copyright=$1/copyright
@@ -70,17 +101,7 @@ while IFS="$tab" read -r name source; do
 
     if command -v pacman >/dev/null 2>&1; then
         package=$(pacman -Qqo "$source" 2>/dev/null || :)
-        if [ -n "$package" ] &&
-                copy_notices "${MINGW_PREFIX:-}/share/licenses/$package" "$output_dir"; then
-            continue
-        fi
-        # MSYS2 commonly uses the upstream name for the license directory.
-        upstream=$package
-        if [ -n "${MINGW_PACKAGE_PREFIX:-}" ]; then
-            upstream=${package#"$MINGW_PACKAGE_PREFIX"-}
-        fi
-        if [ -n "$upstream" ] &&
-                copy_notices "${MINGW_PREFIX:-}/share/licenses/$upstream" "$output_dir"; then
+        if [ -n "$package" ] && copy_pacman_notices "$package" "$keg" "$output_dir"; then
             continue
         fi
     fi

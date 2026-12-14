@@ -777,9 +777,34 @@ jobs:
       - name: Build Windows archive with native package libraries
         shell: msys2 {0}
         run: |
-          set -e
-          native_dist=$(cygpath -u "$RUNNER_TEMP")/zov-native-dist
-          make dist TARGET=windows-x86_64 USE_NATIVE_PKG=1 DISTDIR="$native_dist"
+          set -euo pipefail
+          native_work=$(cygpath -u "$RUNNER_TEMP")
+          native_notices="$native_work/zov-native-notices"
+
+          # These MSYS2 packages omit their upstream license texts.
+          git2_dll=$(pacman -Qlq "$MINGW_PACKAGE_PREFIX-libgit2-winhttp" |
+            sed -n 's|.*/bin/\(libgit2-.*\.dll\)$|\1|p')
+          idn2_dll=$(pacman -Qlq "$MINGW_PACKAGE_PREFIX-libidn2" |
+            sed -n 's|.*/bin/\(libidn2-.*\.dll\)$|\1|p')
+          test -f "$MINGW_PREFIX/bin/$git2_dll"
+          test -f "$MINGW_PREFIX/bin/$idn2_dll"
+          git2_version=$(pkg-config --modversion libgit2)
+          idn2_version=$(pkg-config --modversion libidn2)
+          mkdir -p "$native_notices/$git2_dll" "$native_notices/$idn2_dll"
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/libgit2/libgit2/v$git2_version/COPYING" \
+            -o "$native_notices/$git2_dll/COPYING"
+          idn2_source="libidn2-$idn2_version"
+          curl -fsSL --retry 3 "https://ftp.gnu.org/gnu/libidn/$idn2_source.tar.gz" \
+            -o "$native_work/$idn2_source.tar.gz"
+          for notice in COPYING COPYINGv2 COPYING.LESSERv3 COPYING.unicode; do
+            tar -xOzf "$native_work/$idn2_source.tar.gz" "$idn2_source/$notice" \
+              > "$native_notices/$idn2_dll/$notice"
+            test -s "$native_notices/$idn2_dll/$notice"
+          done
+          test -s "$native_notices/$git2_dll/COPYING"
+
+          ZOV_NATIVE_NOTICE_DIR="$native_notices" \
+            make dist TARGET=windows-x86_64 USE_NATIVE_PKG=1 DISTDIR="$native_work/zov-native-dist"
 
       - name: Install native package archive with PowerShell
         shell: pwsh
