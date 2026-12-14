@@ -891,10 +891,10 @@ jobs:
   # nightlies. The nightly release needs its archive. PRs skip the guest.
   test-freebsd:
     name: Test (FreeBSD x86_64)
-    # Intel host: the amd64 FreeBSD guest runs natively here.  The arm64
-    # runner's aarch64 guest proved unstable (SSH dropped during both rsync
-    # and sshfs workspace sync).
-    runs-on: macos-15-intel
+    # Use the supported Ubuntu x86_64 host for the QEMU-backed guest.  The
+    # arm64 runner's aarch64 guest proved unstable (SSH dropped during both
+    # rsync and sshfs workspace sync).
+    runs-on: ubuntu-latest
     needs: [changed-paths, docs-validation]
     if: >-
       always() &&
