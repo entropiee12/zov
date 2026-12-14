@@ -210,5 +210,19 @@ int main(int argc, char **argv)
     assert(strcmp(sentinel,
                   "existing lock must survive validation failure\n") == 0);
     pkg_lock_free(&invalid_writer);
+
+    f = fopen(argv[5], "wb");
+    assert(f != NULL);
+    fputs("lock_version = 1\n"
+          "[[package]]\nid = \"root/a\"\nparent_id = \"root/b\"\n"
+          "name = \"a\"\nsource = \"path\"\npath = \"a\"\n"
+          "[[package]]\nid = \"root/b\"\nparent_id = \"root/a\"\n"
+          "name = \"b\"\nsource = \"path\"\npath = \"b\"\n", f);
+    assert(fclose(f) == 0);
+    assert(pkg_lock_load(&loaded, argv[5], &error) != 0);
+    assert(error.code == PKG_ERROR_VALUE);
+    assert(strstr(error.message, "cycle in lock package parents") != NULL);
+    assert(loaded.packages.len == 0);
+    pkg_lock_free(&loaded);
     return 0;
 }

@@ -1,0 +1,4 @@
+[package]
+name = "parent"
+[dependencies]
+nested/alias = { path = "vendor/nested" }

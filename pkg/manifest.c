@@ -29,6 +29,17 @@ static int copy_checked(char *dst, size_t cap, const char *src)
     return 1;
 }
 
+static int safe_identifier_segment(const char *name)
+{
+    const unsigned char *p = (const unsigned char *)name;
+    if (!name || !*name || strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
+        return 0;
+    for (; *p; ++p)
+        if (*p == '/' || *p == '\\' || *p == ':')
+            return 0;
+    return 1;
+}
+
 static void pkg_error_set(PkgError *error, PkgErrorCode code, size_t line,
                           const char *fmt, ...)
 {
@@ -664,6 +675,12 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
                                   ks, cap - 1);
                     goto parse_error;
                 }
+                if (strcmp(ks, "name") == 0 && tmp[0]
+                    && !safe_identifier_segment(tmp)) {
+                    pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                                  "package.name must be a safe path component");
+                    goto parse_error;
+                }
             }
         } else if (sec == SEC_DEPS) {
             if (have_cur_dep) {
@@ -675,6 +692,11 @@ int pkg_load(Pkg *p, const char *toml_path, PkgError *error)
                 pkg_error_set(error, PKG_ERROR_VALUE, line_number,
                               "dependency name exceeds the %zu-byte limit",
                               sizeof(cur_dep.name) - 1);
+                goto parse_error;
+            }
+            if (!safe_identifier_segment(cur_dep.name)) {
+                pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                              "dependency name must be a safe path component");
                 goto parse_error;
             }
             char *v0 = v;
