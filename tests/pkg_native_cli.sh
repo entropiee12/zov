@@ -350,6 +350,7 @@ export ZOV_HOME=./native-zov-home
 
 case $(uname -s) in
     Darwin) toolchain_os=macos ;;
+    FreeBSD) toolchain_os=freebsd ;;
     Linux*) toolchain_os=linux ;;
     MINGW*|MSYS*|CYGWIN*) toolchain_os=windows ;;
     *) printf '%s\n' "unsupported native test host: $(uname -s)" >&2; exit 1 ;;
