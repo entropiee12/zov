@@ -78,7 +78,7 @@ jobs:
       (needs.changed-paths.result != 'success' ||
        needs.changed-paths.outputs.docs_only != 'true' ||
        needs.docs-validation.result != 'success')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       patch: ${{ steps.patch.outputs.changed }}
     env:
