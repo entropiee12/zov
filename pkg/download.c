@@ -262,7 +262,9 @@ static int download_verified(const char *url, const char *expected_sha256,
     DownloadSink sink;
     unsigned char bytes[32];
     char actual[65];
+#if LIBCURL_VERSION_NUM >= 0x075500
     const char *protocols, *redirect_protocols;
+#endif
 
     if (error)memset(error, 0, sizeof(*error));
     if (!url || !*url || !cache_dir || !*cache_dir || !cached_path
@@ -279,11 +281,13 @@ static int download_verified(const char *url, const char *expected_sha256,
                        "verified toolchain downloads require an HTTPS URL");
         return -1;
     }
+#if LIBCURL_VERSION_NUM >= 0x075500
     protocols = https_only ? "https" : "http,https";
     redirect_protocols = https_only ? "https" : "http,https";
 #ifdef ZOV_PKG_TEST
     if (!https_only)protocols = "http,https,file";
     else if (has_file_scheme(url))protocols = "https,file";
+#endif
 #endif
     normalize_hash(expected_sha256, digest);
     dir_len = strlen(cache_dir);
