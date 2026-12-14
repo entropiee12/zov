@@ -558,5 +558,18 @@ if [ -n "${OS-}" ]; then
 fi
 "$zovlint_bin" --help > zovlint-help.log
 grep -F 'Usage: zovlint' zovlint-help.log
+printf '%s\n' 'export fn main() i32 = {' '    return 0;' '};' > zovlint-valid.zov
+"$zovlint_bin" --compiler "$zov" zovlint-valid.zov > zovlint-valid.log
+test ! -s zovlint-valid.log
+printf '%s\n' 'ZL002 = error' > zovlint-config
+printf '%s \n' 'export fn main() i32 = {}' > zovlint-trailing-space.zov
+if "$zovlint_bin" --compiler "$zov" --config zovlint-config \
+    zovlint-trailing-space.zov > zovlint-finding.log; then
+    exit 1
+else
+    zovlint_status=$?
+fi
+test "$zovlint_status" -eq 1
+grep -F 'ZL002' zovlint-finding.log
 
 printf '%s\n' 'native package CLI tests passed'
