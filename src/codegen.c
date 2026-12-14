@@ -43,7 +43,6 @@ static void buf_puts(Buf *b, const char *s)
 static void buf_printf(Buf *b, const char *fmt, ...)
 {
     char tmp[256];
-    char *out = tmp;
     va_list ap, ap2;
     va_start(ap, fmt);
     va_copy(ap2, ap);
@@ -53,16 +52,18 @@ static void buf_printf(Buf *b, const char *fmt, ...)
         va_end(ap2);
         return;
     }
-    if ((size_t)need >= sizeof(tmp)) {
-        out = malloc((size_t)need + 1);
-        if (!out)
-            fatal("out of memory");
-        vsnprintf(out, (size_t)need + 1, fmt, ap2);
+    if ((size_t)need < sizeof(tmp)) {
+        va_end(ap2);
+        buf_puts(b, tmp);
+        return;
     }
+    char *heap = malloc((size_t)need + 1);
+    if (!heap)
+        fatal("out of memory");
+    vsnprintf(heap, (size_t)need + 1, fmt, ap2);
     va_end(ap2);
-    buf_puts(b, out);
-    if (out != tmp)
-        free(out);
+    buf_puts(b, heap);
+    free(heap);
 }
 
 /* Single defer stack slot: the statement plus nothing else, because the

@@ -4,7 +4,7 @@ ctunullpointerOutOfMemory
 
 # Semantic analysis establishes these invariants before code generation.
 nullPointerRedundantCheck
-ctunullpointer:src/codegen.c:253
+ctunullpointer:src/codegen.c:254
 
 # Fatal diagnostics do not return, so these values cannot be used uninitialized.
 nullPointer:src/sema.c:1223
