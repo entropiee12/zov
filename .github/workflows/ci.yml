@@ -461,6 +461,35 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  test-native-dependency-baseline:
+    name: Test minimum native dependency versions
+    needs: [changed-paths, docs-validation]
+    if: >-
+      always() &&
+      (needs.changed-paths.result != 'success' ||
+       needs.changed-paths.outputs.docs_only != 'true' ||
+       needs.docs-validation.result != 'success')
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install baseline native package dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgit2-dev libcurl4-openssl-dev
+
+      - name: Verify dependency versions and native package integration
+        run: |
+          git2_version=$(pkg-config --modversion libgit2)
+          curl_version=$(pkg-config --modversion libcurl)
+          printf 'libgit2 %s\nlibcurl %s\n' "$git2_version" "$curl_version"
+          test "$git2_version" = 1.1.0
+          test "$curl_version" = 7.81.0
+          make test-pkg-native
+
   test-posix-make:
     name: Build (BSD make, system C compiler)
     needs: [changed-paths, docs-validation]

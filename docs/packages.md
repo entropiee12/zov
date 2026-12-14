@@ -22,7 +22,7 @@ libcurl development packages plus `pkg-config` (or `pkgconf`) to build from
 source. Release archives bundle the required non-system shared-library closure
 and notices; installed releases do not require the development packages.
 
-The adapter baseline is libgit2 1.0+ and libcurl 7.19.4+. CI installs the host packages through each platform's package manager and checks that both libraries report HTTPS/TLS support. Git fetching honors the `GIT_SSL_CAINFO`/`GIT_SSL_CAPATH` or `SSL_CERT_FILE`/`SSL_CERT_DIR` overrides when set. On macOS it falls back to `/etc/ssl/cert.pem` when no override is set, which covers Homebrew OpenSSL builds whose configured CA path is absent. Windows uses the `libgit2-winhttp` backend and the Windows trust store. The local fixture tests do not exercise live TLS handshakes or platform CA stores. The lower version bounds are declared API baselines; CI currently tests newer packages, so oldest-version compatibility still needs a dedicated run. libgit2 is GPL-2.0 with a linking exception. libcurl uses its curl license (an MIT/X11-style license). Their transitive TLS and compression dependencies retain their own licenses and notices; the selected release bundle will include notices for every distributed library.
+The supported adapter baseline is libgit2 1.1.0+ and libcurl 7.81.0+. Builds enforce these minimum versions through `pkg-config`. The Ubuntu 22.04 CI job reports and tests that distribution's dependency versions; the cross-platform jobs use each host's newer packages. Local HTTPS fixtures exercise a TLS handshake with an explicitly trusted test certificate, while the native CLI integration downloads a pinned public archive over HTTPS using each runner's default trust configuration. Git fetching honors the `GIT_SSL_CAINFO`/`GIT_SSL_CAPATH` or `SSL_CERT_FILE`/`SSL_CERT_DIR` overrides when set. On macOS it falls back to `/etc/ssl/cert.pem` when no override is set, which covers Homebrew OpenSSL builds whose configured CA path is absent. Windows uses the `libgit2-winhttp` backend and the Windows trust store. Linux and BSD trust behavior follows the selected library backend and host CA configuration. libgit2 is GPL-2.0 with a linking exception. libcurl uses its curl license (an MIT/X11-style license). Their transitive TLS and compression dependencies retain their own licenses and notices; the release bundle includes notices for every distributed library.
 
 The Windows CI build uses the MSYS2 `libgit2-winhttp` and `curl-winssl`
 packages so native Git and HTTP requests use Windows' TLS trust services.
@@ -80,8 +80,8 @@ directories have moved.
 
 Bundling does not change the selected TLS backend. The host still supplies
 OS libraries, its certificate trust configuration, and the compiler backend
-requirements. Native release promotion still requires verification of live
-TLS and clean installs on the supported release targets.
+requirements. PR checks run the pinned HTTPS package fetch on Linux, macOS,
+and Windows; FreeBSD validation runs in scheduled or manually dispatched CI.
 
 Build the native CLI with `make`. The command implementation is compiled from
 the root-level C99 `pkg/` component and linked directly into `zov` and `zovc`.

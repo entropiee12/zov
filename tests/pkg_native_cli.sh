@@ -514,4 +514,48 @@ grep -F "sha256 = \"$archive_sha\"" zov.lock
 test -f "native-zov-home/cache/dl/$archive_sha"
 test -f "native-zov-home/cache/tar/$archive_sha/payload.txt"
 
+# Exercise libcurl against a pinned public HTTPS archive with the platform's
+# default trust store. The immutable codeload commit and SHA keep this live
+# TLS check repeatable across the supported release runners.
+mkdir "$tmp/https-project"
+https_project=$tmp/https-project
+if command -v cygpath >/dev/null 2>&1; then
+    https_project=$(cygpath -am "$https_project")
+fi
+cd "$https_project"
+export ZOV_HOME=./https-cache-home
+https_archive_url=https://codeload.github.com/entropiee12/zovfmt/tar.gz/d73670e3b36ad8e89f1bbd06ab936b40f7bd942e
+https_archive_sha=8734816eabd29a87544ae81d41497310a4e6ce64639ccb933703f7dfefd6110b
+printf '%s\n' '[package]' 'name = "live-https-parent"' > zov.toml
+"$zov" pkg add zovfmt --url "$https_archive_url" --sha256 "$https_archive_sha"
+grep -F "zovfmt = { url = \"$https_archive_url\", sha256 = \"$https_archive_sha\" }" zov.toml
+grep -F "sha256 = \"$https_archive_sha\"" zov.lock
+test -f "https-cache-home/cache/dl/$https_archive_sha"
+test -f "https-cache-home/cache/tar/$https_archive_sha/zovfmt-d73670e3b36ad8e89f1bbd06ab936b40f7bd942e/zov.toml"
+
+# Verify a downstream Zov application can be fetched at an immutable Git
+# revision, built, and installed by the current native package manager.
+mkdir "$tmp/zovlint-project"
+zovlint_project=$tmp/zovlint-project
+if command -v cygpath >/dev/null 2>&1; then
+    zovlint_project=$(cygpath -am "$zovlint_project")
+fi
+cd "$zovlint_project"
+export ZOV_HOME=./zovlint-cache-home
+zovlint_git=https://github.com/entropiee12/zovlint.git
+zovlint_rev=1b4650d164432525c527132217ec29864d5c3e65
+printf '%s\n' '[package]' 'name = "zovlint-smoke"' > zov.toml
+"$zov" pkg add zovlint --git "$zovlint_git" --rev "$zovlint_rev"
+grep -F "commit = \"$zovlint_rev\"" zov.lock
+zovlint_source=$(find zovlint-cache-home/cache/git -type f -name zov.toml -print \
+    | sed 's@/zov.toml$@@')
+test -n "$zovlint_source"
+"$zov" pkg install "$zovlint_source" --prefix "$tmp/zovlint-prefix"
+zovlint_bin=$tmp/zovlint-prefix/bin/zovlint
+if [ -n "${OS-}" ]; then
+    zovlint_bin=$zovlint_bin.exe
+fi
+"$zovlint_bin" --help > zovlint-help.log
+grep -F 'Usage: zovlint' zovlint-help.log
+
 printf '%s\n' 'native package CLI tests passed'

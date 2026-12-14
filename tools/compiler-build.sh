@@ -71,6 +71,14 @@ if [ "$goal" = build ] || [ "$goal" = alias ]; then
         printf '%s\n' 'native package manager builds require libgit2 and libcurl development packages.' >&2
         exit 1
     fi
+    if ! pkg-config --atleast-version=1.1.0 libgit2; then
+        printf '%s\n' 'native package manager builds require libgit2 1.1.0 or newer.' >&2
+        exit 1
+    fi
+    if ! pkg-config --atleast-version=7.81.0 libcurl; then
+        printf '%s\n' 'native package manager builds require libcurl 7.81.0 or newer.' >&2
+        exit 1
+    fi
     native_flags=$(pkg-config --cflags libgit2 libcurl)
     if [ "$native_pkg_test" = 1 ]; then
         native_flags="$native_flags -DZOV_PKG_TEST"
