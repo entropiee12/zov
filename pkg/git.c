@@ -29,6 +29,45 @@
 
 #define PKG_GIT_PATH_CAP 2048
 
+static void pkg_error_set(PkgError *error, PkgErrorCode code,
+                          const char *message);
+
+/* Some packaged libgit2 builds do not use the host's trust-store defaults.
+ * In particular, Homebrew OpenSSL may look under its own prefix while macOS
+ * exposes its CA bundle at /etc/ssl/cert.pem. Honor explicit CA file/directory
+ * overrides first, and use that system bundle as the macOS fallback. */
+static int configure_git_tls(PkgError *error)
+{
+#ifndef _WIN32
+    const char *cafile = getenv("GIT_SSL_CAINFO");
+    const char *capath = getenv("GIT_SSL_CAPATH");
+    if (!cafile || !*cafile)cafile = getenv("SSL_CERT_FILE");
+    if (!capath || !*capath)capath = getenv("SSL_CERT_DIR");
+    if ((cafile && *cafile) || (capath && *capath)) {
+        if ((cafile && *cafile && access(cafile, R_OK) != 0)
+            || (capath && *capath
+                && (access(capath, R_OK | X_OK) != 0))) {
+            pkg_error_set(error, PKG_ERROR_VALUE,
+                          "configured Git CA certificate location is unavailable");
+            return -1;
+        }
+        if (git_libgit2_opts(GIT_OPT_SET_SSL_CERT_LOCATIONS,
+                             cafile, capath) != 0)
+            return -1;
+        return 0;
+    }
+#ifdef __APPLE__
+    if (access("/etc/ssl/cert.pem", R_OK) == 0
+        && git_libgit2_opts(GIT_OPT_SET_SSL_CERT_LOCATIONS,
+                            "/etc/ssl/cert.pem", NULL) != 0)
+        return -1;
+#endif
+#else
+    (void)error;
+#endif
+    return 0;
+}
+
 static void pkg_error_set(PkgError *error, PkgErrorCode code, const char *message)
 {
     if (!error)return;
@@ -312,6 +351,11 @@ int pkg_git_fetch(const PkgDep *dep, const char *cache_root,
     }
     if (git_libgit2_init() < 0)return set_git_error(error, "initialize libgit2");
     initialized = 1;
+    if (configure_git_tls(error) != 0) {
+        if (!error || error->code == PKG_ERROR_NONE)
+            set_git_error(error, "configure Git TLS trust store");
+        goto done;
+    }
     if (git_odb_hash(&identity_oid, dep->git, strlen(dep->git),
                      GIT_OBJECT_BLOB) != 0) {
         set_git_error(error, "hash Git source identity");
