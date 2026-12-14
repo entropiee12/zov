@@ -107,8 +107,8 @@ The native package CLI routes `init`, `add`, `fetch`, `lock`, `tree`, `check`,
 modules. Ordinary `zov check` and `zov build` continue to consume only local
 dependencies; use `zov pkg fetch` first when compiling a remote dependency
 locally. Release archives use the same native package commands and bundle the
-required runtime libraries. Cross-platform release validation remains part of
-the cutover; see the CI results for the supported target matrix.
+required runtime libraries. Release CI validates Linux, macOS, and Windows;
+the FreeBSD native package job has passed in a manually dispatched CI run.
 
 Compiler commands such as `zov check` and `zov build` work with local dependencies offline. For remote dependencies, use `zov pkg fetch` before compiling locally, or `zov pkg build` to resolve and build. The package manager passes cached dependencies to the offline compiler. Package commands can use the network; `zov pkg build --offline` requires cached dependencies.
 
