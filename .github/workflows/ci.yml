@@ -401,7 +401,7 @@ jobs:
       - name: Install build tools and compilers
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang pkg-config libgit2-dev libcurl4-openssl-dev
+          sudo apt-get install -y build-essential clang pkg-config libgit2-dev libcurl4-openssl-dev patchelf
 
       - name: Build unified Zov toolchain
         run: make
@@ -433,6 +433,14 @@ jobs:
           /tmp/zov-staged/bin/zov --version
           /tmp/zov-staged/bin/zovc --version
           /tmp/zov-staged/bin/zovc pkg version
+
+      - name: Test bundled native package installer
+        run: |
+          native_dist="$RUNNER_TEMP/zov-native-dist"
+          native_prefix="$RUNNER_TEMP/zov-native-prefix"
+          make dist TARGET=linux-x86_64 USE_NATIVE_PKG=1 DISTDIR="$native_dist"
+          ./install.sh --from-dir "$native_dist" --prefix "$native_prefix"
+          sh tools/check-native-package-install.sh "$native_prefix"
 
       - name: Rebuild from the corresponding source archive
         run: |
@@ -538,7 +546,7 @@ jobs:
       - name: Install build tools and compilers
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang pkg-config libgit2-dev libcurl4-openssl-dev
+          sudo apt-get install -y build-essential clang pkg-config libgit2-dev libcurl4-openssl-dev patchelf
 
       - name: Build unified Zov toolchain
         run: make
@@ -556,6 +564,14 @@ jobs:
         run: |
           make dist TARGET=linux-aarch64
           bash tools/check-release-install.sh linux-aarch64 dist "$RUNNER_TEMP/zov-install-check"
+
+      - name: Test bundled native package installer
+        run: |
+          native_dist="$RUNNER_TEMP/zov-native-dist"
+          native_prefix="$RUNNER_TEMP/zov-native-prefix"
+          make dist TARGET=linux-aarch64 USE_NATIVE_PKG=1 DISTDIR="$native_dist"
+          ./install.sh --from-dir "$native_dist" --prefix "$native_prefix"
+          sh tools/check-native-package-install.sh "$native_prefix"
 
       - name: Rebuild from the corresponding source archive
         run: |
@@ -609,6 +625,14 @@ jobs:
         run: |
           make dist TARGET=macos-x86_64
           bash tools/check-release-install.sh macos-x86_64 dist "$RUNNER_TEMP/zov-install-check"
+
+      - name: Test bundled native package installer
+        run: |
+          native_dist="$RUNNER_TEMP/zov-native-dist"
+          native_prefix="$RUNNER_TEMP/zov-native-prefix"
+          make dist TARGET=macos-x86_64 USE_NATIVE_PKG=1 DISTDIR="$native_dist"
+          ./install.sh --from-dir "$native_dist" --prefix "$native_prefix"
+          sh tools/check-native-package-install.sh "$native_prefix"
 
       - name: Upload macOS Intel dist artifacts
         uses: actions/upload-artifact@v4
@@ -750,6 +774,26 @@ jobs:
             -ObjdumpPath (Join-Path $mingw 'objdump.exe') `
             -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-native-coff-check')
 
+      - name: Build Windows archive with native package libraries
+        shell: msys2 {0}
+        run: |
+          set -e
+          native_dist=$(cygpath -u "$RUNNER_TEMP")/zov-native-dist
+          make dist TARGET=windows-x86_64 USE_NATIVE_PKG=1 DISTDIR="$native_dist"
+
+      - name: Install native package archive with PowerShell
+        shell: pwsh
+        run: |
+          .\install.ps1 -FromDir (Join-Path $env:RUNNER_TEMP 'zov-native-dist') `
+            -Prefix (Join-Path $env:RUNNER_TEMP 'zov-native-prefix')
+
+      - name: Verify bundled Windows libraries and notices
+        shell: msys2 {0}
+        run: |
+          set -e
+          native_prefix=$(cygpath -u "$RUNNER_TEMP")/zov-native-prefix
+          sh tools/check-native-package-install.sh "$native_prefix"
+
       - name: Upload Windows dist artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -800,7 +844,7 @@ jobs:
           sync: scp
           prepare: |
             pkg update -r FreeBSD-ports
-            pkg install -U -r FreeBSD-ports -y bash git gmake curl libgit2 pkgconf
+            pkg install -U -r FreeBSD-ports -y bash git gmake curl libgit2 pkgconf patchelf
           run: |
             set -e
             make CC=cc TCC_MAKE=gmake
@@ -808,6 +852,12 @@ jobs:
             make test TCC_MAKE=gmake
             make dist TARGET=freebsd-x86_64 TCC_MAKE=gmake
             sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-check tinycc
+
+            native_work=$(mktemp -d /tmp/zov-native.XXXXXX)
+            trap 'rm -rf "$native_work"' 0
+            make dist TARGET=freebsd-x86_64 TCC_MAKE=gmake USE_NATIVE_PKG=1 DISTDIR="$native_work/dist"
+            ./install.sh --from-dir "$native_work/dist" --prefix "$native_work/prefix"
+            sh tools/check-native-package-install.sh "$native_work/prefix"
 
       - name: Upload FreeBSD dist artifacts
         uses: actions/upload-artifact@v4
