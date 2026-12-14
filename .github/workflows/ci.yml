@@ -931,7 +931,7 @@ jobs:
           sync: scp
           prepare: |
             pkg update -r FreeBSD-ports
-            pkg install -U -r FreeBSD-ports -y bash git gmake curl libgit2 pkgconf patchelf
+            pkg install -U -r FreeBSD-ports -y bash git gmake curl libgit2 pkgconf patchelf python3
           run: |
             set -e
             make CC=cc TCC_MAKE=gmake
