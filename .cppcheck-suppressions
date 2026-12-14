@@ -6,6 +6,10 @@ ctunullpointerOutOfMemory
 nullPointerRedundantCheck
 ctunullpointer:src/codegen.c:254
 
+# Parser checks its allocation before diag_trap_push; Cppcheck 2.13 misses the
+# noreturn fatal_at edge between translation units.
+ctunullpointer:src/diag.c:593
+
 # Fatal diagnostics do not return, so these values cannot be used uninitialized.
 nullPointer:src/sema.c:1223
 uninitvar:src/sema.c:1593
