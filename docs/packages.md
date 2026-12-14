@@ -112,6 +112,13 @@ the FreeBSD native package job has passed in a manually dispatched CI run.
 
 Compiler commands such as `zov check` and `zov build` work with local dependencies offline. For remote dependencies, use `zov pkg fetch` before compiling locally, or `zov pkg build` to resolve and build. The package manager passes cached dependencies to the offline compiler. Package commands can use the network; `zov pkg build --offline` requires cached dependencies.
 
+Compiler package imports currently use one flat alias-to-directory mapping. If
+different dependency branches resolve the same alias to different package
+directories, `zov pkg check`, `build`, and `run` report a conflict before
+invoking the compiler instead of selecting one directory silently. Use unique
+dependency aliases across the resolved graph or make the dependencies resolve
+to the same directory.
+
 Use `zov.lock` for dependency locks and `ZOV_HOME` to override the package cache. The `zovc` manifest field specifies the minimum compiler version.
 
 

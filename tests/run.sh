@@ -1599,6 +1599,7 @@ run_pkg_manifest_api() {
 }
 
 run_pkg_lock_api() {
+    mkdir "$TMP/pkg-lock-rename-target"
     if ! cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
         -I"$ROOT/include" "$ROOT/tests/pkg_lock.c" "$ROOT/pkg/lock.c" \
         -o "$TMP/pkg-lock-api-test" \
@@ -1610,7 +1611,8 @@ run_pkg_lock_api() {
     if run_limited "$TMP/pkg-lock-api.out" "$TMP/pkg-lock-api.err" \
         "$TMP/pkg-lock-api-test" "$TMP/zov-lock-api.toml" \
         "$TMP/zov-lock-legacy.toml" "$TMP/zov-lock-old.toml" \
-        "$TMP/zov-lock-invalid.toml" "$TMP/zov-lock-duplicate.toml"; then
+        "$TMP/zov-lock-invalid.toml" "$TMP/zov-lock-duplicate.toml" \
+        "$TMP/pkg-lock-rename-target"; then
         pass "package lock API fixture"
     else
         fail "package lock API fixture"

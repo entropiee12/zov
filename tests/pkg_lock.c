@@ -19,7 +19,7 @@ int main(int argc, char **argv)
     PkgLock loaded;
     PkgError error;
     FILE *f;
-    assert(argc == 6);
+    assert(argc == 7);
     memset(&lock, 0, sizeof(lock));
     lock.schema_version = 1;
     PkgLockEntry path;
@@ -172,7 +172,7 @@ int main(int argc, char **argv)
         "checksum = \"deadbeef\"\n",
     };
     for (size_t i = 0; i < sizeof(invalid_source_fields)
-                            / sizeof(invalid_source_fields[0]); ++i) {
+         / sizeof(invalid_source_fields[0]); ++i) {
         f = fopen(argv[5], "wb");
         assert(f != NULL);
         fputs(invalid_source_fields[i], f);
@@ -210,6 +210,33 @@ int main(int argc, char **argv)
     assert(strcmp(sentinel,
                   "existing lock must survive validation failure\n") == 0);
     pkg_lock_free(&invalid_writer);
+
+    char target_marker[1024];
+    assert(snprintf(target_marker, sizeof(target_marker), "%s/sentinel",
+                    argv[6]) < (int)sizeof(target_marker));
+    f = fopen(target_marker, "wb");
+    assert(f != NULL);
+    fputs("existing directory target must survive rename failure\n", f);
+    assert(fclose(f) == 0);
+    PkgLock rename_lock = {0};
+    rename_lock.schema_version = 1;
+    PkgLockEntry rename_entry;
+    memset(&rename_entry, 0, sizeof(rename_entry));
+    strcpy(rename_entry.id, "root/rename");
+    strcpy(rename_entry.parent_id, "root");
+    strcpy(rename_entry.name, "rename");
+    rename_entry.source_type = PKG_DEP_SOURCE_PATH;
+    strcpy(rename_entry.path, "vendor/rename");
+    da_push(&rename_lock.packages, rename_entry);
+    assert(pkg_lock_write_atomic(&rename_lock, argv[6], &error) != 0);
+    assert(error.code == PKG_ERROR_IO);
+    f = fopen(target_marker, "rb");
+    assert(f != NULL);
+    assert(fgets(sentinel, sizeof(sentinel), f) != NULL);
+    assert(fclose(f) == 0);
+    assert(strcmp(sentinel,
+                  "existing directory target must survive rename failure\n") == 0);
+    pkg_lock_free(&rename_lock);
 
     f = fopen(argv[5], "wb");
     assert(f != NULL);

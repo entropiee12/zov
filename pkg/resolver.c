@@ -361,3 +361,29 @@ int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
     *lock = result;
     return 0;
 }
+
+int pkg_lock_validate_compiler_aliases(const PkgLock *lock, PkgError *error)
+{
+    if (error)memset(error, 0, sizeof(*error));
+    if (!lock) {
+        resolve_error(error, PKG_ERROR_VALUE, 0,
+                      "resolved dependency graph is required");
+        return -1;
+    }
+    for (size_t i = 0; i < lock->packages.len; ++i) {
+        const PkgLockEntry *entry = &lock->packages.items[i];
+        if (!entry->resolved_dir[0])continue;
+        for (size_t j = 0; j < i; ++j) {
+            const PkgLockEntry *prior = &lock->packages.items[j];
+            if (strcmp(entry->name, prior->name) == 0
+                && prior->resolved_dir[0]
+                && strcmp(entry->resolved_dir, prior->resolved_dir) != 0) {
+                resolve_error(error, PKG_ERROR_CONFLICT, 0,
+                              "dependency alias '%s' resolves to distinct packages '%s' and '%s'; the compiler accepts only one directory per alias",
+                              entry->name, prior->id, entry->id);
+                return -1;
+            }
+        }
+    }
+    return 0;
+}
