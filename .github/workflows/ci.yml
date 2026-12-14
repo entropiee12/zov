@@ -501,6 +501,8 @@ jobs:
           submodules: recursive
 
       - name: Install native package adapter libraries
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: brew install pkgconf libgit2 curl
 
       - name: Configure Homebrew curl metadata
@@ -609,6 +611,8 @@ jobs:
           submodules: recursive
 
       - name: Install native package adapter libraries
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: brew install pkgconf libgit2 curl
 
       - name: Configure Homebrew curl metadata
@@ -674,6 +678,8 @@ jobs:
 
       - name: Install native package build tools (macOS)
         if: matrix.target == 'macos-aarch64'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: brew install pkgconf libgit2 curl
 
       - name: Configure Homebrew curl metadata (macOS)
