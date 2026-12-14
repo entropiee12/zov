@@ -306,6 +306,48 @@ test -f target/app || test -f target/app.exe
 "$zov" pkg run --offline > run.log
 grep -F 'triple(7)=21' run.log
 
+# The package CLI must honor a non-default manifest entry. Keep the default
+# path present but invalid so a build that ignores `entry` fails immediately.
+mkdir -p "$tmp/manifest-entry/src"
+cat > "$tmp/manifest-entry/zov.toml" <<'EOF'
+[package]
+name = "manifest-entry"
+entry = "src/selected.zov"
+EOF
+printf '%s\n' 'this is deliberately not valid Zov' \
+    > "$tmp/manifest-entry/src/main.zov"
+printf '%s\n' 'export fn main() i32 = { return 0; };' \
+    > "$tmp/manifest-entry/src/selected.zov"
+manifest_entry=$tmp/manifest-entry
+if command -v cygpath >/dev/null 2>&1; then
+    manifest_entry=$(cygpath -am "$manifest_entry")
+fi
+cd "$manifest_entry"
+export ZOV_HOME=./manifest-entry-home
+"$zov" pkg build --offline
+test -f target/manifest-entry || test -f target/manifest-entry.exe
+
+# A freestanding manifest build emits the kernel object named by the package.
+mkdir -p "$tmp/manifest-freestanding"
+cat > "$tmp/manifest-freestanding/zov.toml" <<'EOF'
+[package]
+name = "manifest-kernel"
+entry = "kernel.zov"
+freestanding = true
+EOF
+printf '%s\n' 'export fn kmain() void = {};' \
+    > "$tmp/manifest-freestanding/kernel.zov"
+manifest_freestanding=$tmp/manifest-freestanding
+if command -v cygpath >/dev/null 2>&1; then
+    manifest_freestanding=$(cygpath -am "$manifest_freestanding")
+fi
+cd "$manifest_freestanding"
+export ZOV_HOME=./manifest-freestanding-home
+"$zov" pkg build --offline
+test -f target/manifest-kernel.o
+cd "$native_app"
+export ZOV_HOME=./native-zov-home
+
 case $(uname -s) in
     Darwin) toolchain_os=macos ;;
     Linux*) toolchain_os=linux ;;
