@@ -914,6 +914,7 @@ jobs:
         timeout-minutes: 75
         uses: vmactions/freebsd-vm@v1
         with:
+          release: "15.1"
           # FreeBSD package installation can be slow on a cold VM. Cache the
           # prepared guest so later scheduled runs can spend time on validation.
           cache-after-prepare: true
