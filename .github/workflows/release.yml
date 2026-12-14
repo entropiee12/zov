@@ -143,8 +143,6 @@ jobs:
 
       - name: Build and package
         if: matrix.target != 'windows-x86_64'
-        env:
-          USE_NATIVE_PKG: '1'
         run: |
           make
           make dist TARGET=${{ matrix.target }}
@@ -155,7 +153,6 @@ jobs:
         env:
           CC: x86_64-w64-mingw32-gcc
           ZOV_CC: x86_64-w64-mingw32-gcc
-          USE_NATIVE_PKG: '1'
         run: |
           make
           ZOV_NATIVE_NOTICE_DIR="$(cygpath -u "$RUNNER_TEMP")/zov-native-notices" make dist TARGET=windows-x86_64
@@ -243,7 +240,6 @@ jobs:
             pkg install -U -r FreeBSD-ports -y bash git gmake curl libgit2 pkgconf patchelf
           run: |
             set -e
-            export USE_NATIVE_PKG=1
             make CC=cc TCC_MAKE=gmake
             make CC=cc TCC_MAKE=gmake test-pkg-native
             make CC=cc TCC_MAKE=gmake test

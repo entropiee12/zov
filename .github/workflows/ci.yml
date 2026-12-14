@@ -146,7 +146,7 @@ jobs:
         run: |
           git diff --binary --no-ext-diff -- ':(glob)src/*.c' ':(glob)pkg/*.c' \
             ':(glob)include/*.h' ':(glob)pkg/*.h' \
-            ':(glob)lib/std/**/*.zov' tools/pkg/main.zov > "$RUNNER_TEMP/formatting.patch"
+            ':(glob)lib/std/**/*.zov' > "$RUNNER_TEMP/formatting.patch"
           if [ -s "$RUNNER_TEMP/formatting.patch" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -375,7 +375,7 @@ jobs:
           fi
           git apply --index --include='src/*.c' --include='pkg/*.c' \
             --include='include/*.h' --include='pkg/*.h' \
-            --include='lib/std/*.zov' --include='tools/pkg/main.zov' \
+            --include='lib/std/*.zov' \
             "$RUNNER_TEMP/formatting/formatting.patch"
           git -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
@@ -412,7 +412,7 @@ jobs:
       - name: Test native package adapters
         run: make test-pkg-native
 
-      - name: Verify clean native build omits embedded package manager
+      - name: Verify clean build has no generated package manager
         run: |
           make clean
           make USE_LIBTCC=0
@@ -752,47 +752,9 @@ jobs:
           release: false
           update: false
           cache: true
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-pkgconf mingw-w64-x86_64-libgit2-winhttp mingw-w64-x86_64-curl-winssl make tar gzip coreutils diffutils gawk grep sed findutils bash git python
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-pkgconf mingw-w64-x86_64-libgit2-winhttp mingw-w64-x86_64-curl-winssl mingw-w64-x86_64-libidn2 make tar gzip coreutils diffutils gawk grep sed findutils bash git python curl bsdtar
 
-      - name: Build unified Zov toolchain
-        shell: msys2 {0}
-        run: make -j2
-
-      - name: Test native package adapters
-        shell: msys2 {0}
-        run: make test-pkg-native
-
-      # The full shell suite currently fails unrelated Windows tool argument
-      # forwarding cases. Native adapter coverage above and release/install
-      # checks below remain the Windows verification gate.
-
-      - name: Build Windows release archive
-        shell: msys2 {0}
-        run: make dist TARGET=windows-x86_64
-
-      - name: Test native PowerShell installer and compiler
-        shell: pwsh
-        env:
-          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
-        run: |
-          $compiler = Join-Path $env:MSYS2_LOCATION 'mingw64\bin\x86_64-w64-mingw32-gcc.exe'
-          .\tools\check-release-install.ps1 `
-            -DistDir (Join-Path $env:GITHUB_WORKSPACE 'dist') `
-            -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-install-check') `
-            -CompilerPath $compiler
-
-      - name: Test native Windows PE/COFF target
-        shell: pwsh
-        env:
-          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
-        run: |
-          $mingw = Join-Path $env:MSYS2_LOCATION 'mingw64\bin'
-          .\tools\check-native-coff.ps1 `
-            -ZovcPath (Join-Path $env:GITHUB_WORKSPACE 'zovc.exe') `
-            -ObjdumpPath (Join-Path $mingw 'objdump.exe') `
-            -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-native-coff-check')
-
-      - name: Build Windows archive with native package libraries
+      - name: Stage Windows upstream package notices
         shell: msys2 {0}
         run: |
           set -euo pipefail
@@ -820,6 +782,53 @@ jobs:
             test -s "$native_notices/$idn2_dll/$notice"
           done
           test -s "$native_notices/$git2_dll/COPYING"
+
+      - name: Build unified Zov toolchain
+        shell: msys2 {0}
+        run: make -j2
+
+      - name: Test native package adapters
+        shell: msys2 {0}
+        run: make test-pkg-native
+
+      # The full shell suite currently fails unrelated Windows tool argument
+      # forwarding cases. Native adapter coverage above and release/install
+      # checks below remain the Windows verification gate.
+
+      - name: Build Windows release archive
+        shell: msys2 {0}
+        run: |
+          native_work=$(cygpath -u "$RUNNER_TEMP")
+          ZOV_NATIVE_NOTICE_DIR="$native_work/zov-native-notices" \
+            make dist TARGET=windows-x86_64
+
+      - name: Test native PowerShell installer and compiler
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $compiler = Join-Path $env:MSYS2_LOCATION 'mingw64\bin\x86_64-w64-mingw32-gcc.exe'
+          .\tools\check-release-install.ps1 `
+            -DistDir (Join-Path $env:GITHUB_WORKSPACE 'dist') `
+            -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-install-check') `
+            -CompilerPath $compiler
+
+      - name: Test native Windows PE/COFF target
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $mingw = Join-Path $env:MSYS2_LOCATION 'mingw64\bin'
+          .\tools\check-native-coff.ps1 `
+            -ZovcPath (Join-Path $env:GITHUB_WORKSPACE 'zovc.exe') `
+            -ObjdumpPath (Join-Path $mingw 'objdump.exe') `
+            -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-native-coff-check')
+
+      - name: Build Windows archive with native package libraries
+        shell: msys2 {0}
+        run: |
+          native_work=$(cygpath -u "$RUNNER_TEMP")
+          native_notices="$native_work/zov-native-notices"
 
           ZOV_NATIVE_NOTICE_DIR="$native_notices" \
             make dist TARGET=windows-x86_64 DISTDIR="$native_work/zov-native-dist"
