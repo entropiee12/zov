@@ -1615,7 +1615,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
         }
         if (!sym) {
             const char *hint = scope_suggest(se, e->u.ident);
-            char help[256];
+            char help[256] = {0};
             if (hint)
                 snprintf(help, sizeof(help), "did you mean '%s'?", hint);
             diag_fatal_at("E0402", e->span, NULL, NULL, NULL,
@@ -2254,7 +2254,7 @@ static Type *check_expr(Sema *se, Expr *e, Type *hint)
                 }
                 {
                     const char *hint = scope_suggest(se, callee->u.ident);
-                    char help[256];
+                    char help[256] = {0};
                     if (hint)
                         snprintf(help, sizeof(help), "did you mean '%s'?",
                                  hint);

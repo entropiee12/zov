@@ -91,7 +91,14 @@ run_clean() {
         ZOV_HOME="$work/home/.zov" LC_ALL=C "$@"
 }
 
-old_version=$(run_clean zovc --version)
+printf '%s\n' 'Checking baseline zovc version before upgrade...'
+if old_version=$(run_clean zovc --version); then
+    printf 'Baseline compiler: %s\n' "$old_version"
+else
+    status=$?
+    printf 'error: baseline zovc --version failed (exit %s)\n' "$status" >&2
+    exit "$status"
+fi
 if [ "$old_version" != "zovc $baseline_version" ]; then
     echo "error: expected baseline zovc $baseline_version, got '$old_version'" >&2
     exit 1
@@ -99,12 +106,27 @@ fi
 test "$(cat "$sentinel")" = 'preserve this user data'
 
 ./install.sh --from-dir "$current_staging" --prefix "$prefix"
-new_version=$(run_clean zovc --version)
+printf '%s\n' 'Checking upgraded zovc version...'
+if new_version=$(run_clean zovc --version); then
+    printf 'Upgraded compiler: %s\n' "$new_version"
+else
+    status=$?
+    printf 'error: upgraded zovc --version failed (exit %s)\n' "$status" >&2
+    exit "$status"
+fi
 if [ "$new_version" != "zovc $expected_version" ]; then
     echo "error: expected upgraded compiler zovc $expected_version, got '$new_version'" >&2
     exit 1
 fi
-test "$(run_clean zov --version)" = "zov $expected_version"
+printf '%s\n' 'Checking upgraded zov version...'
+if new_zov_version=$(run_clean zov --version); then
+    printf 'Upgraded zov: %s\n' "$new_zov_version"
+else
+    status=$?
+    printf 'error: upgraded zov --version failed (exit %s)\n' "$status" >&2
+    exit "$status"
+fi
+test "$new_zov_version" = "zov $expected_version"
 test "$(cat "$sentinel")" = 'preserve this user data'
 
 cat > "$work/hello.zov" <<'EOF'

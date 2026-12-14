@@ -11,7 +11,7 @@ INCDIR = $(PREFIX)/include
 DISTDIR = dist
 BUILD_OPTIONS = "$(USE_LIBTCC)" "$(UNAME_S)" \
            "$(UNAME_M)" "$(TARGET)" "$(TCC_MAKE)"
-PATHS = "BINDIR=$(BINDIR)" "LIBDIR=$(LIBDIR)" "INCDIR=$(INCDIR)" "DISTDIR=$(DISTDIR)"
+PATHS = "PREFIX=$(PREFIX)" "BINDIR=$(BINDIR)" "LIBDIR=$(LIBDIR)" "INCDIR=$(INCDIR)" "DISTDIR=$(DISTDIR)"
 TCC_MAKE =
 
 all: zovc
@@ -22,7 +22,7 @@ zov: FORCE
 zovc: zov FORCE
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
 
-zovc-bootstrap build/pkg.c: FORCE
+zovc-bootstrap: FORCE
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
 
 test: zovc FORCE
@@ -37,8 +37,13 @@ test-analysis-api: FORCE
 
 test-pkg-native: FORCE
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
+	+NATIVE_PKG_TEST=1 sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
+	+@status=0; sh tests/pkg_native_cli.sh "$$(pwd)/zov" || status=$$?; \
+	    sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias || exit $$?; \
+	    exit "$$status"
 
-install dist: zovc FORCE
+install dist: FORCE
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) alias
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@' $(PATHS)
 
 dist-source: FORCE

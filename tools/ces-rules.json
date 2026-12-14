@@ -27,14 +27,14 @@
     "include/*",
     "runtime/*",
     "lib/std/*",
-    "tools/pkg/*"
+    "pkg/*"
   ],
   "licenses": [
     {
       "include": [
         "src/*",
         "include/*",
-        "tools/pkg/*"
+        "pkg/*"
       ],
       "exclude": [
         "src/platform.c"

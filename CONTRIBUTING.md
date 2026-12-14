@@ -27,7 +27,7 @@ formatter errors.
 
 For fork pull requests, CI reports formatting differences in the job log.
 To reproduce the edits, install the formatter pinned in
-`tools/pr-ready/zov.toml` and run `zovfmt lib/std tools/pkg/main.zov`.
+`tools/pr-ready/zov.toml` and run `zovfmt lib/std`.
 For C, use `uncrustify -c uncrustify.cfg --no-backup src/*.c include/*.h`.
 
 ## Pull requests

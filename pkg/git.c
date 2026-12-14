@@ -29,6 +29,45 @@
 
 #define PKG_GIT_PATH_CAP 2048
 
+static void pkg_error_set(PkgError *error, PkgErrorCode code,
+                          const char *message);
+
+/* Some packaged libgit2 builds do not use the host's trust-store defaults.
+ * In particular, Homebrew OpenSSL may look under its own prefix while macOS
+ * exposes its CA bundle at /etc/ssl/cert.pem. Honor explicit CA file/directory
+ * overrides first, and use that system bundle as the macOS fallback. */
+static int configure_git_tls(PkgError *error)
+{
+#ifndef _WIN32
+    const char *cafile = getenv("GIT_SSL_CAINFO");
+    const char *capath = getenv("GIT_SSL_CAPATH");
+    if (!cafile || !*cafile)cafile = getenv("SSL_CERT_FILE");
+    if (!capath || !*capath)capath = getenv("SSL_CERT_DIR");
+    if ((cafile && *cafile) || (capath && *capath)) {
+        if ((cafile && *cafile && access(cafile, R_OK) != 0)
+            || (capath && *capath
+                && (access(capath, R_OK | X_OK) != 0))) {
+            pkg_error_set(error, PKG_ERROR_VALUE,
+                          "configured Git CA certificate location is unavailable");
+            return -1;
+        }
+        if (git_libgit2_opts(GIT_OPT_SET_SSL_CERT_LOCATIONS,
+                             cafile, capath) != 0)
+            return -1;
+        return 0;
+    }
+#ifdef __APPLE__
+    if (access("/etc/ssl/cert.pem", R_OK) == 0
+        && git_libgit2_opts(GIT_OPT_SET_SSL_CERT_LOCATIONS,
+                            "/etc/ssl/cert.pem", NULL) != 0)
+        return -1;
+#endif
+#else
+    (void)error;
+#endif
+    return 0;
+}
+
 static void pkg_error_set(PkgError *error, PkgErrorCode code, const char *message)
 {
     if (!error)return;
@@ -66,6 +105,34 @@ static int mkdirs(const char *path)
     }
     if (zov_mkdir(tmp, 0755) != 0 && errno != EEXIST)return 0;
     return 1;
+}
+
+/* HTTP userinfo and URL queries can contain secrets. SSH URLs may
+ * include a username but may not carry an embedded password. */
+static int scheme_is(const char *source, size_t len, const char *expected)
+{
+    if (strlen(expected) != len)return 0;
+    for (size_t i = 0; i < len; ++i) {
+        unsigned char c = (unsigned char)source[i];
+        if (c >= 'A' && c <= 'Z')c = (unsigned char)(c - 'A' + 'a');
+        if (c != (unsigned char)expected[i])return 0;
+    }
+    return 1;
+}
+
+static int source_has_credentials(const char *source)
+{
+    const char *scheme = strstr(source, "://");
+    if (!scheme)return 0;
+    const char *authority = scheme + 3;
+    const char *end = authority + strcspn(authority, "/?#");
+    const char *at = memchr(authority, '@', (size_t)(end - authority));
+    size_t scheme_len = (size_t)(scheme - source);
+    int ssh = scheme_is(source, scheme_len, "ssh")
+              || scheme_is(source, scheme_len, "git+ssh")
+              || scheme_is(source, scheme_len, "ssh+git");
+    return (at && (!ssh || memchr(authority, ':', (size_t)(at - authority))))
+           || strpbrk(end, "?#") != NULL;
 }
 
 static int valid_oid_text(const char *text)
@@ -118,6 +185,23 @@ static int resolve_selector(git_object **out, git_repository *repo,
     return git_revparse_single(out, repo, remote_ref);
 }
 
+static int cache_index_checks_all_files(git_repository *repo)
+{
+    git_index *index = NULL;
+    if (git_repository_index(&index, repo) != 0)return 0;
+    int ok = 1;
+    for (size_t i = 0; i < git_index_entrycount(index); ++i) {
+        const git_index_entry *entry = git_index_get_byindex(index, i);
+        if (!entry || (entry->flags & GIT_INDEX_ENTRY_VALID)
+            || (entry->flags_extended & GIT_INDEX_ENTRY_SKIP_WORKTREE)) {
+            ok = 0;
+            break;
+        }
+    }
+    git_index_free(index);
+    return ok;
+}
+
 static int cached_checkout(const char *path, const char *url,
                            const char *expected, char *commit,
                            size_t commit_cap)
@@ -128,7 +212,8 @@ static int cached_checkout(const char *path, const char *url,
     int ok = 0;
     if (git_repository_open(&repo, path) != 0
         || !repo_origin_matches(repo, url)
-        || !git_repository_head_detached(repo)
+        || git_repository_head_detached(repo) != 1
+        || !cache_index_checks_all_files(repo)
         || git_repository_head(&head, repo) != 0
         || git_reference_peel(&object, head, GIT_OBJECT_COMMIT) != 0)
         goto done;
@@ -138,7 +223,9 @@ static int cached_checkout(const char *path, const char *url,
     status_options.version = GIT_STATUS_OPTIONS_VERSION;
     status_options.show = GIT_STATUS_SHOW_INDEX_AND_WORKDIR;
     status_options.flags |= GIT_STATUS_OPT_INCLUDE_UNTRACKED
-                            | GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
+                            | GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS
+                            | GIT_STATUS_OPT_INCLUDE_IGNORED
+                            | GIT_STATUS_OPT_RECURSE_IGNORED_DIRS;
     if (git_status_list_new(&status, repo, &status_options) != 0
         || git_status_list_entrycount(status) != 0) {
         git_status_list_free(status);
@@ -146,7 +233,7 @@ static int cached_checkout(const char *path, const char *url,
     }
     git_status_list_free(status);
     const git_oid *oid = git_object_id(object);
-    char text[GIT_OID_MAX_HEXSIZE + 1];
+    char text[65]; /* 64 hexadecimal digits for SHA-256 plus NUL. */
     if (!oid || !git_oid_tostr(text, sizeof(text), oid)
         || (expected && strcmp(text, expected) != 0)
         || !copy_path(commit, commit_cap, text))goto done;
@@ -249,6 +336,11 @@ int pkg_git_fetch(const PkgDep *dep, const char *cache_root,
         pkg_error_set(error, PKG_ERROR_VALUE, "invalid Git fetch arguments");
         return -1;
     }
+    if (source_has_credentials(dep->git)) {
+        pkg_error_set(error, PKG_ERROR_VALUE,
+                      "Git source URLs cannot contain credentials, query strings or fragments");
+        return -1;
+    }
     if (locked_commit && *locked_commit && !valid_oid_text(locked_commit)) {
         pkg_error_set(error, PKG_ERROR_VALUE, "locked Git commit is not a full object ID");
         return -1;
@@ -259,6 +351,11 @@ int pkg_git_fetch(const PkgDep *dep, const char *cache_root,
     }
     if (git_libgit2_init() < 0)return set_git_error(error, "initialize libgit2");
     initialized = 1;
+    if (configure_git_tls(error) != 0) {
+        if (!error || error->code == PKG_ERROR_NONE)
+            set_git_error(error, "configure Git TLS trust store");
+        goto done;
+    }
     if (git_odb_hash(&identity_oid, dep->git, strlen(dep->git),
                      GIT_OBJECT_BLOB) != 0) {
         set_git_error(error, "hash Git source identity");

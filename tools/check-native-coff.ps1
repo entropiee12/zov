@@ -13,6 +13,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $ZovcPath = (Resolve-Path $ZovcPath).Path
 $ObjdumpPath = (Resolve-Path $ObjdumpPath).Path
+# The compiler is linked to MSYS2 runtime DLLs; make the matching MinGW bin
+# directory available when PowerShell launches it outside an MSYS2 shell.
+$mingwBin = Split-Path -Parent $ObjdumpPath
+$env:PATH = "$mingwBin;$env:PATH"
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 $WorkDir = (Resolve-Path $WorkDir).Path
 $sourcePath = Join-Path $WorkDir 'native-coff.zov'

@@ -78,7 +78,7 @@ jobs:
       (needs.changed-paths.result != 'success' ||
        needs.changed-paths.outputs.docs_only != 'true' ||
        needs.docs-validation.result != 'success')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       patch: ${{ steps.patch.outputs.changed }}
     env:
@@ -119,7 +119,8 @@ jobs:
       - name: Install build and analysis tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang uncrustify cppcheck python3 shellcheck
+          sudo apt-get install -y build-essential clang pkg-config libgit2-dev \
+            libcurl4-openssl-dev uncrustify cppcheck python3 shellcheck
 
       - name: Build unified Zov toolchain
         run: make
@@ -145,7 +146,7 @@ jobs:
         run: |
           git diff --binary --no-ext-diff -- ':(glob)src/*.c' ':(glob)pkg/*.c' \
             ':(glob)include/*.h' ':(glob)pkg/*.h' \
-            ':(glob)lib/std/**/*.zov' tools/pkg/main.zov > "$RUNNER_TEMP/formatting.patch"
+            ':(glob)lib/std/**/*.zov' > "$RUNNER_TEMP/formatting.patch"
           if [ -s "$RUNNER_TEMP/formatting.patch" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -374,7 +375,7 @@ jobs:
           fi
           git apply --index --include='src/*.c' --include='pkg/*.c' \
             --include='include/*.h' --include='pkg/*.h' \
-            --include='lib/std/*.zov' --include='tools/pkg/main.zov' \
+            --include='lib/std/*.zov' \
             "$RUNNER_TEMP/formatting/formatting.patch"
           git -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
@@ -390,7 +391,7 @@ jobs:
       (needs.changed-paths.result != 'success' ||
        needs.changed-paths.outputs.docs_only != 'true' ||
        needs.docs-validation.result != 'success')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -400,7 +401,7 @@ jobs:
       - name: Install build tools and compilers
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang pkg-config libgit2-dev libcurl4-openssl-dev
+          sudo apt-get install -y build-essential clang pkg-config libgit2-dev libcurl4-openssl-dev patchelf
 
       - name: Build unified Zov toolchain
         run: make
@@ -411,8 +412,19 @@ jobs:
       - name: Test native package adapters
         run: make test-pkg-native
 
+      - name: Verify clean build has no generated package manager
+        run: |
+          make clean
+          make USE_LIBTCC=0
+          test ! -e build/pkg.c
+          test ! -e build/pkg.o
+          test ! -x zovc-bootstrap
+
+      - name: Run full suite with native package commands
+        run: NATIVE_PKG_TEST=1 make -j4 USE_LIBTCC=0 test
+
       - name: Run sanitizer sweep (ASan / UBSan)
-        run: ZOV_SANITIZE=1 bash tests/run.sh
+        run: NATIVE_PKG_TEST=1 ZOV_SANITIZE=1 bash tests/run.sh
 
       - name: Test packaging and installer
         run: |
@@ -422,6 +434,14 @@ jobs:
           /tmp/zov-staged/bin/zovc --version
           /tmp/zov-staged/bin/zovc pkg version
 
+      - name: Test bundled native package installer
+        run: |
+          native_dist="$RUNNER_TEMP/zov-native-dist"
+          native_prefix="$RUNNER_TEMP/zov-native-prefix"
+          make dist TARGET=linux-x86_64 DISTDIR="$native_dist"
+          ./install.sh --from-dir "$native_dist" --prefix "$native_prefix"
+          sh tools/check-native-package-install.sh "$native_prefix"
+
       - name: Rebuild from the corresponding source archive
         run: |
           make dist-source DISTDIR="$RUNNER_TEMP/zov-source-dist"
@@ -430,8 +450,9 @@ jobs:
           source_dir="$RUNNER_TEMP/zov-source-check/zov-source"
           test -f "$source_dir/LICENSE_GPLv3"
           test -f "$source_dir/vendor/tinycc/COPYING"
-          make -C "$source_dir" USE_LIBTCC=1
+          make -C "$source_dir"
           "$source_dir/zovc" pkg version
+          make -C "$source_dir" USE_LIBTCC=0 test-pkg-native
 
       - name: Upload Linux dist artifacts
         uses: actions/upload-artifact@v4
@@ -439,6 +460,35 @@ jobs:
           name: dist-linux-x86_64
           path: dist/*
           if-no-files-found: error
+
+  test-native-dependency-baseline:
+    name: Test minimum native dependency versions
+    needs: [changed-paths, docs-validation]
+    if: >-
+      always() &&
+      (needs.changed-paths.result != 'success' ||
+       needs.changed-paths.outputs.docs_only != 'true' ||
+       needs.docs-validation.result != 'success')
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install baseline native package dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgit2-dev libcurl4-openssl-dev
+
+      - name: Verify dependency versions and native package integration
+        run: |
+          git2_version=$(pkg-config --modversion libgit2)
+          curl_version=$(pkg-config --modversion libcurl)
+          printf 'libgit2 %s\nlibcurl %s\n' "$git2_version" "$curl_version"
+          test "$git2_version" = 1.1.0
+          test "$curl_version" = 7.81.0
+          make test-pkg-native
 
   test-posix-make:
     name: Build (BSD make, system C compiler)
@@ -452,7 +502,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install BSD make
-        run: sudo apt-get install -y bmake
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bmake pkg-config libgit2-dev libcurl4-openssl-dev patchelf
       - name: Build, test the frontend APIs, and package
         shell: sh
         run: |
@@ -478,6 +530,8 @@ jobs:
           submodules: recursive
 
       - name: Install native package adapter libraries
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: brew install pkgconf libgit2 curl
 
       - name: Configure Homebrew curl metadata
@@ -525,7 +579,7 @@ jobs:
       - name: Install build tools and compilers
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang pkg-config libgit2-dev libcurl4-openssl-dev
+          sudo apt-get install -y build-essential clang pkg-config libgit2-dev libcurl4-openssl-dev patchelf
 
       - name: Build unified Zov toolchain
         run: make
@@ -544,6 +598,14 @@ jobs:
           make dist TARGET=linux-aarch64
           bash tools/check-release-install.sh linux-aarch64 dist "$RUNNER_TEMP/zov-install-check"
 
+      - name: Test bundled native package installer
+        run: |
+          native_dist="$RUNNER_TEMP/zov-native-dist"
+          native_prefix="$RUNNER_TEMP/zov-native-prefix"
+          make dist TARGET=linux-aarch64 DISTDIR="$native_dist"
+          ./install.sh --from-dir "$native_dist" --prefix "$native_prefix"
+          sh tools/check-native-package-install.sh "$native_prefix"
+
       - name: Rebuild from the corresponding source archive
         run: |
           make dist-source DISTDIR="$RUNNER_TEMP/zov-source-dist"
@@ -552,7 +614,7 @@ jobs:
           source_dir="$RUNNER_TEMP/zov-source-check/zov-source"
           test -f "$source_dir/LICENSE_GPLv3"
           test -f "$source_dir/vendor/tinycc/COPYING"
-          make -C "$source_dir" USE_LIBTCC=1
+          make -C "$source_dir"
           "$source_dir/zovc" pkg version
 
       - name: Upload Linux ARM64 dist artifacts
@@ -578,6 +640,8 @@ jobs:
           submodules: recursive
 
       - name: Install native package adapter libraries
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: brew install pkgconf libgit2 curl
 
       - name: Configure Homebrew curl metadata
@@ -596,6 +660,14 @@ jobs:
         run: |
           make dist TARGET=macos-x86_64
           bash tools/check-release-install.sh macos-x86_64 dist "$RUNNER_TEMP/zov-install-check"
+
+      - name: Test bundled native package installer
+        run: |
+          native_dist="$RUNNER_TEMP/zov-native-dist"
+          native_prefix="$RUNNER_TEMP/zov-native-prefix"
+          make dist TARGET=macos-x86_64 DISTDIR="$native_dist"
+          ./install.sh --from-dir "$native_dist" --prefix "$native_prefix"
+          sh tools/check-native-package-install.sh "$native_prefix"
 
       - name: Upload macOS Intel dist artifacts
         uses: actions/upload-artifact@v4
@@ -626,6 +698,22 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Install native package build tools (Linux)
+        if: matrix.target == 'linux-x86_64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libgit2-dev libcurl4-openssl-dev pkg-config patchelf
+
+      - name: Install native package build tools (macOS)
+        if: matrix.target == 'macos-aarch64'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: brew install pkgconf libgit2 curl
+
+      - name: Configure Homebrew curl metadata (macOS)
+        if: matrix.target == 'macos-aarch64'
+        run: echo "PKG_CONFIG_PATH=$(brew --prefix curl)/lib/pkgconfig" >> "$GITHUB_ENV"
 
       - name: Build synthetic next-version release and test install plus upgrade
         env:
@@ -660,6 +748,8 @@ jobs:
           make dist TARGET="$TARGET" DISTDIR="$current_dist"
           bash tools/check-release-install.sh "$TARGET" "$current_dist" \
             "$RUNNER_TEMP/zov-clean-install-$TARGET"
+          bash tools/check-native-package-install.sh \
+            "$RUNNER_TEMP/zov-clean-install-$TARGET/prefix"
 
           mkdir -p "$previous_dist"
           gh release download "$baseline_tag" --repo "$GITHUB_REPOSITORY" \
@@ -697,7 +787,35 @@ jobs:
           release: false
           update: false
           cache: true
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-pkgconf mingw-w64-x86_64-libgit2 mingw-w64-x86_64-curl make tar gzip coreutils gawk grep sed findutils bash git
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-x86_64-pkgconf mingw-w64-x86_64-libgit2-winhttp mingw-w64-x86_64-curl-winssl mingw-w64-x86_64-libidn2 make tar gzip coreutils diffutils gawk grep sed findutils bash git python curl bsdtar
+
+      - name: Stage Windows upstream package notices
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          native_work=$(cygpath -u "$RUNNER_TEMP")
+          native_notices="$native_work/zov-native-notices"
+
+          # These MSYS2 packages omit their upstream license texts.
+          git2_dll=$(pacman -Qlq "$MINGW_PACKAGE_PREFIX-libgit2-winhttp" |
+            sed -n 's|.*/bin/\(libgit2-.*\.dll\)$|\1|p')
+          idn2_dll=$(pacman -Qlq "$MINGW_PACKAGE_PREFIX-libidn2" |
+            sed -n 's|.*/bin/\(libidn2-.*\.dll\)$|\1|p')
+          test -f "$MINGW_PREFIX/bin/$git2_dll"
+          test -f "$MINGW_PREFIX/bin/$idn2_dll"
+          git2_version=$(pkg-config --modversion libgit2)
+          idn2_version=$(pkg-config --modversion libidn2)
+          mkdir -p "$native_notices/$git2_dll" "$native_notices/$idn2_dll"
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/libgit2/libgit2/v$git2_version/COPYING" \
+            -o "$native_notices/$git2_dll/COPYING"
+          idn2_ref="v$idn2_version"
+          for notice in COPYING COPYINGv2 COPYING.LESSERv3 COPYING.unicode; do
+            curl -fsSL --retry 3 \
+              "https://raw.githubusercontent.com/libidn/libidn2/$idn2_ref/$notice" \
+              -o "$native_notices/$idn2_dll/$notice"
+            test -s "$native_notices/$idn2_dll/$notice"
+          done
+          test -s "$native_notices/$git2_dll/COPYING"
 
       - name: Build unified Zov toolchain
         shell: msys2 {0}
@@ -713,7 +831,10 @@ jobs:
 
       - name: Build Windows release archive
         shell: msys2 {0}
-        run: make dist TARGET=windows-x86_64
+        run: |
+          native_work=$(cygpath -u "$RUNNER_TEMP")
+          ZOV_NATIVE_NOTICE_DIR="$native_work/zov-native-notices" \
+            make dist TARGET=windows-x86_64
 
       - name: Test native PowerShell installer and compiler
         shell: pwsh
@@ -737,6 +858,28 @@ jobs:
             -ObjdumpPath (Join-Path $mingw 'objdump.exe') `
             -WorkDir (Join-Path $env:RUNNER_TEMP 'zov-native-coff-check')
 
+      - name: Build Windows archive with native package libraries
+        shell: msys2 {0}
+        run: |
+          native_work=$(cygpath -u "$RUNNER_TEMP")
+          native_notices="$native_work/zov-native-notices"
+
+          ZOV_NATIVE_NOTICE_DIR="$native_notices" \
+            make dist TARGET=windows-x86_64 DISTDIR="$native_work/zov-native-dist"
+
+      - name: Install native package archive with PowerShell
+        shell: pwsh
+        run: |
+          .\install.ps1 -FromDir (Join-Path $env:RUNNER_TEMP 'zov-native-dist') `
+            -Prefix (Join-Path $env:RUNNER_TEMP 'zov-native-prefix')
+
+      - name: Verify bundled Windows libraries and notices
+        shell: msys2 {0}
+        run: |
+          set -e
+          native_prefix=$(cygpath -u "$RUNNER_TEMP")/zov-native-prefix
+          sh tools/check-native-package-install.sh "$native_prefix"
+
       - name: Upload Windows dist artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -748,10 +891,10 @@ jobs:
   # nightlies. The nightly release needs its archive. PRs skip the guest.
   test-freebsd:
     name: Test (FreeBSD x86_64)
-    # Intel host: the amd64 FreeBSD guest runs natively here.  The arm64
-    # runner's aarch64 guest proved unstable (SSH dropped during both rsync
-    # and sshfs workspace sync).
-    runs-on: macos-15-intel
+    # Use the supported Ubuntu x86_64 host for the QEMU-backed guest.  The
+    # arm64 runner's aarch64 guest proved unstable (SSH dropped during both
+    # rsync and sshfs workspace sync).
+    runs-on: ubuntu-latest
     needs: [changed-paths, docs-validation]
     if: >-
       always() &&
@@ -771,6 +914,7 @@ jobs:
         timeout-minutes: 75
         uses: vmactions/freebsd-vm@v1
         with:
+          release: "15.1"
           # FreeBSD package installation can be slow on a cold VM. Cache the
           # prepared guest so later scheduled runs can spend time on validation.
           cache-after-prepare: true
@@ -787,7 +931,7 @@ jobs:
           sync: scp
           prepare: |
             pkg update -r FreeBSD-ports
-            pkg install -U -r FreeBSD-ports -y bash git gmake curl libgit2 pkgconf
+            pkg install -U -r FreeBSD-ports -y bash git gmake curl libgit2 pkgconf patchelf python3
           run: |
             set -e
             make CC=cc TCC_MAKE=gmake
@@ -795,6 +939,12 @@ jobs:
             make test TCC_MAKE=gmake
             make dist TARGET=freebsd-x86_64 TCC_MAKE=gmake
             sh tools/check-release-install.sh freebsd-x86_64 dist /tmp/zov-freebsd-check tinycc
+
+            native_work=$(mktemp -d /tmp/zov-native.XXXXXX)
+            trap 'rm -rf "$native_work"' 0
+            make dist TARGET=freebsd-x86_64 TCC_MAKE=gmake DISTDIR="$native_work/dist"
+            ./install.sh --from-dir "$native_work/dist" --prefix "$native_work/prefix"
+            sh tools/check-native-package-install.sh "$native_work/prefix"
 
       - name: Upload FreeBSD dist artifacts
         uses: actions/upload-artifact@v4

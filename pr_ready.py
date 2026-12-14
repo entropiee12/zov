@@ -223,7 +223,9 @@ def run_checks(options, report):
                 alias = members.get("bin/zovc")
                 report("Archive aliases",
                        bool(alias and alias.issym() and alias.linkname == "zov"
-                            and {k for k in members if k.startswith("bin/")} == {"bin/zov", "bin/zovc"}))
+                            and {k for k, member in members.items()
+                                 if k.startswith("bin/") and k.count("/") == 1
+                                 and not member.isdir()} == {"bin/zov", "bin/zovc"}))
         except (OSError, tarfile.TarError) as error:
             print(f"FAIL: invalid archive: {error}", file=sys.stderr)
             report("Archive contents", False, "Could not read archive")
@@ -245,7 +247,8 @@ def run_checks(options, report):
             return
         alias = prefix / "bin" / "zovc"
         report("Installed aliases", alias.is_symlink() and os.readlink(alias) == "zov"
-               and {p.name for p in alias.parent.iterdir()} == {"zov", "zovc"})
+               and {p.name for p in alias.parent.iterdir()
+                    if not (p.is_dir() and not p.is_symlink())} == {"zov", "zovc"})
         for command in VERSION_COMMANDS:
             try:
                 result = subprocess.run([str(prefix / "bin" / command[0]), *command[1:]],

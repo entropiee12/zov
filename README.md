@@ -81,7 +81,7 @@ For example, after installing `zovdoc` under `~/.local`, use
 - **Authorship** — [AI usage and authorship](https://zov-lang.pages.dev/about/ai-usage/)
 ## Licensing by component
 
-- **Compiler and embedded package manager** are licensed under [GPLv3 only](LICENSE_GPLv3).
+- **Compiler and native package manager** are licensed under [GPLv3 only](LICENSE_GPLv3).
 - **Standard library and runtime headers** are licensed under [BSD-2-Clause](LICENSE_BSD-2).
 - **Documentation prose** is licensed under [CC-BY-4.0](LICENSE_CC-BY-4.0).
 - **Zov™ visual branding assets** are covered by [Zov Brand Usage License 1.0](LICENSE_BRAND). The project claims Zov™ and Zovi™ as trademarks; ™ indicates a trademark claim and does not indicate registration. The license identifier is `LicenseRef-ZOV-Brand-Usage-1.0`; it is not SPDX-listed or OSI-approved.

@@ -106,6 +106,8 @@ test -f "$prefix/share/licenses/zov/LICENSE_CC-BY-4.0"
 cmp -s LICENSES/GPL-3.0-only.txt "$prefix/share/licenses/zov/LICENSE_GPLv3"
 cmp -s LICENSES/BSD-2-Clause.txt "$prefix/share/licenses/zov/LICENSE_BSD-2"
 cmp -s LICENSES/CC-BY-4.0.txt "$prefix/share/licenses/zov/LICENSE_CC-BY-4.0"
+cmp -s LICENSING.md "$prefix/share/licenses/zov/LICENSING.md"
+cmp -s docs/licensing.md "$prefix/share/licenses/zov/licensing-details.md"
 backend=${4:-}
 if [ -z "$backend" ]; then
     case "$target" in
