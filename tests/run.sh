@@ -1590,7 +1590,8 @@ run_pkg_manifest_api() {
         "$ROOT/tests/fixtures/pkg_manifest/overlong_freestanding.zov.toml" \
         "$ROOT/tests/fixtures/pkg_manifest/unsafe_package_name.zov.toml" \
         "$ROOT/tests/fixtures/pkg_manifest/unsafe_backslash_package_name.zov.toml" \
-        "$ROOT/tests/fixtures/pkg_manifest/unsafe_dependency_name.zov.toml"; then
+        "$ROOT/tests/fixtures/pkg_manifest/unsafe_dependency_name.zov.toml" \
+        "$TMP/pkg-manifest-source-fields.toml"; then
         pass "package manifest API fixture"
     else
         fail "package manifest API fixture"

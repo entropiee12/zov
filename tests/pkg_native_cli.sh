@@ -23,6 +23,21 @@ fi
 if [ -n "${OS-}" ] && [ -f "$zov.exe" ]; then
     zov=$zov.exe
 fi
+mkdir "$tmp/source-fields"
+(
+    cd "$tmp/source-fields"
+    printf '%s\n' '[package]' 'name = "source-fields"' > zov.toml
+    "$zov" pkg fetch --offline
+    printf '%s\n' '[package]' 'name = "source-fields"' '[dependencies]' \
+        'child = { path = "../child", rev = "", sha256 = "" }' > zov.toml
+    cp zov.lock expected.lock
+    if "$zov" pkg fetch --offline > fetch.out 2> fetch.err; then
+        echo "conflicting dependency fields unexpectedly accepted" >&2
+        exit 1
+    fi
+    grep -F 'conflicts with its source' fetch.err
+    cmp zov.lock expected.lock
+)
 (
     cd "$tmp/project"
     unset ZOV_HOME

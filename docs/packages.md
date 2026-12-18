@@ -166,6 +166,8 @@ json_codec = { url = "https://example.com/releases/json_codec-0.4.0.tar.gz", sha
   - `url = "..."`: HTTP/HTTPS tarball URL (`.tar.gz` or `.tgz`).
   - `sha256 = "..."`: Cryptographic SHA-256 hash required for URL tarball verification.
 
+`rev` and `tag` are Git-only fields, and `sha256` is URL-only. Conflicting known source fields are rejected.
+
 ---
 
 ## `zov.lock` Lockfile

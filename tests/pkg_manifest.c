@@ -22,9 +22,44 @@ void fatal(const char *fmt, ...)
 
 int main(int argc, char **argv)
 {
-    assert(argc == 32);
+    assert(argc == 33);
     Pkg pkg;
     PkgError error;
+    /* The last argument is a writable temporary manifest used to exercise
+     * source-field validation independently of field order and value. */
+    const char *invalid[] = {
+        "path = \"../child\", rev = \"release\"",
+        "rev = \"\", path = \"../child\"",
+        "sha256 = \"\", path = \"../child\"",
+        "path = \"../child\", sha256 = \"abc\"",
+        "git = \"https://example.invalid/repo\", sha256 = \"\"",
+        "sha256 = \"abc\", git = \"https://example.invalid/repo\"",
+        "url = \"https://example.invalid/archive\", tag = \"\"",
+        "rev = \"release\", url = \"https://example.invalid/archive\"",
+    };
+    const char *valid[] = {
+        "path = \"../child\", custom = \"ignored\"",
+        "rev = \"release\", git = \"https://example.invalid/repo\"",
+        "git = \"https://example.invalid/repo\", tag = \"v1\"",
+        "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\", url = \"https://example.invalid/archive\"",
+    };
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+        FILE *f = fopen(argv[32], "wb");
+        assert(f);
+        assert(fprintf(f, "[package]\nname = \"fixture\"\n[dependencies]\nchild = {%s}\n", invalid[i]) > 0);
+        assert(fclose(f) == 0);
+        assert(pkg_load(&pkg, argv[32], &error) != 0);
+        assert(error.code == PKG_ERROR_CONFLICT && error.line == 4);
+        assert(strstr(error.message, "conflicts with its source"));
+    }
+    for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); ++i) {
+        FILE *f = fopen(argv[32], "wb");
+        assert(f);
+        assert(fprintf(f, "[package]\nname = \"fixture\"\n[dependencies]\nchild = {%s}\n", valid[i]) > 0);
+        assert(fclose(f) == 0);
+        assert(pkg_load(&pkg, argv[32], &error) == 0);
+        pkg_free(&pkg);
+    }
     assert(pkg_load(&pkg, argv[1], &error) == 0);
     assert(error.code == PKG_ERROR_NONE);
     assert(strcmp(pkg.name, "manifest-fixture") == 0);
