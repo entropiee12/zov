@@ -63,11 +63,39 @@ diff -u expected-help-normalized.log help.log
 mkdir "$tmp/cli-init"
 (
     cd "$tmp/cli-init"
+    unset ZOVC
     "$zov" pkg init demo > init.log
     grep -F "initialized zov package 'demo'" init.log
     grep -F 'name = "demo"' demo/zov.toml
     grep -F 'edition = "2026"' demo/zov.toml
     grep -F 'hello from demo' demo/src/main.zov
+    "$zov" init -C "direct/demo project"
+    "$zov" pkg init "native/demo project"
+    grep -F 'name = "demo-project"' "direct/demo project/zov.toml"
+    for file in zov.toml src/main.zov .gitignore; do
+        cmp "direct/demo project/$file" "native/demo project/$file"
+    done
+    mkdir -p broken/zov.toml
+    if "$zov" init -C broken; then exit 1; fi
+    if "$zov" pkg init broken; then exit 1; fi
+    ZOVC=./missing-compiler "$zov" pkg init fallback
+    grep -F 'name = "fallback"' fallback/zov.toml
+    cat > init-override.c <<'EOF'
+#include <string.h>
+int main(int argc, char **argv)
+{
+    if (argc != 3 || strcmp(argv[1], "init"))return 2;
+    if (!strcmp(argv[2], "."))return 0;
+    return !strcmp(argv[2], "custom dir") ? 37 : 3;
+}
+EOF
+    "${CC:-cc}" init-override.c -o init-override.exe
+    ZOVC=./init-override.exe "$zov" pkg init
+    test ! -e zov.toml
+    rc=0
+    ZOVC=./init-override.exe "$zov" pkg init "custom dir" || rc=$?
+    test "$rc" -eq 37
+    test ! -e "custom dir"
 )
 if "$zov" pkg unsupported-command > unsupported.log 2>&1; then
     exit 1
@@ -369,13 +397,27 @@ fi
 (
     cd "$alias_conflict"
     export ZOV_HOME=./alias-conflict-home
+    # A previously valid lock must survive rejection of the new compiler mapping.
+    mkdir "$tmp/lock-seed"
+    printf '%s\n' '[package]' 'name = "seed"' > "$tmp/lock-seed/zov.toml"
+    (cd "$tmp/lock-seed" && "$zov" pkg lock --offline)
+    cp "$tmp/lock-seed/zov.lock" zov.lock
+    cp zov.lock previous.lock
+    for command in check build run; do
+        if "$zov" pkg "$command" --offline > alias-conflict.log 2>&1; then
+            exit 1
+        fi
+        grep -F "dependency alias 'same' resolves to distinct packages" \
+            alias-conflict.log
+        grep -F 'root/alpha/same' alias-conflict.log
+        grep -F 'root/same' alias-conflict.log
+        cmp previous.lock zov.lock
+    done
+    rm zov.lock
     if "$zov" pkg check --offline > alias-conflict.log 2>&1; then
         exit 1
     fi
-    grep -F "dependency alias 'same' resolves to distinct packages" \
-        alias-conflict.log
-    grep -F 'root/alpha/same' alias-conflict.log
-    grep -F 'root/same' alias-conflict.log
+    test ! -e zov.lock
 )
 
 # The package CLI must honor a non-default manifest entry. Keep the default

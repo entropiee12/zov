@@ -469,6 +469,31 @@ static int fetch_remote(const PkgDep *dep, const char *parent_id,
                          package_dir, package_dir_cap, commit, commit_cap, error);
 }
 
+static int dispatch_init(int argc, char **argv)
+{
+    const char *compiler = getenv("ZOVC");
+    if (!zov_command_available(compiler))
+        return pkg_native_init_add(argc, argv);
+
+    const char *dir = argc >= 3 ? argv[2] : ".";
+#ifdef _WIN32
+    /* _spawnvp joins argv with spaces. Quote the directory and double
+    * trailing backslashes so they do not escape the closing quote. */
+    char quoted[2 * PKG_CLI_PATH_CAP + 3];
+    size_t len = strlen(dir), end = len;
+    if (len >= PKG_CLI_PATH_CAP || strchr(dir, '"')) {
+        fprintf(stderr, "zov pkg: invalid init directory\n");
+        return 1;
+    }
+    while (end && dir[end - 1] == '\\')--end;
+    snprintf(quoted, sizeof(quoted), "\"%s%s\"", dir, dir + end);
+    dir = quoted;
+#endif
+    char *args[] = {(char *)"zovc", (char *)"init", (char *)dir, NULL};
+    int status = zov_run_argv(compiler, args);
+    return status < 0 ? 1 : status;
+}
+
 int pkg_native_fetch_lock(int argc, char **argv)
 {
     struct stat st;
@@ -507,7 +532,8 @@ int pkg_native_fetch_lock(int argc, char **argv)
     }
     if (!is_fetch && !is_lock && !is_tree && !is_check && !is_build
         && !is_run) {
-        if (!strcmp(command, "init") || !strcmp(command, "add"))
+        if (!strcmp(command, "init"))return dispatch_init(argc, argv);
+        if (!strcmp(command, "add"))
             return pkg_native_init_add(argc, argv);
         if (!strcmp(command, "install"))
             return pkg_admin_install(argc - 2, argv + 2, getenv("ZOVC"));
@@ -601,8 +627,7 @@ int pkg_native_fetch_lock(int argc, char **argv)
         fprintf(stderr, "zov pkg: error: cannot read or parse zov.toml\n");
         goto done;
     }
-    if (pkg_resolve("zov.toml", fetch_remote, &ctx, &lock, &error) != 0
-        || pkg_lock_write_atomic(&lock, "zov.lock", &error) != 0) {
+    if (pkg_resolve("zov.toml", fetch_remote, &ctx, &lock, &error) != 0) {
         fprintf(stderr, "zov pkg: error: %s\n", error.message);
         goto done;
     }
@@ -618,6 +643,10 @@ int pkg_native_fetch_lock(int argc, char **argv)
     }
     if (!is_tree
         && pkg_lock_validate_compiler_aliases(&lock, &error) != 0) {
+        fprintf(stderr, "zov pkg: error: %s\n", error.message);
+        goto done;
+    }
+    if (pkg_lock_write_atomic(&lock, "zov.lock", &error) != 0) {
         fprintf(stderr, "zov pkg: error: %s\n", error.message);
         goto done;
     }

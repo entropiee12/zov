@@ -18,7 +18,7 @@ fi
 
 "$cc" -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
     -I"$root/include" -I"$root/pkg" \
-    "$root/tests/pkg_init_add.c" "$root/pkg/init_add.c" \
+    "$root/tests/pkg_init_add.c" "$root/pkg/init_add.c" "$root/pkg/init.c" \
     -o "$tmp/pkg-init-add-test$exeext"
 
 "$tmp/pkg-init-add-test$exeext" "$test_arg"

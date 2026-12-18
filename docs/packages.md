@@ -235,7 +235,7 @@ $ZOV_HOME/
 ## Package commands
 
 ### `zov pkg init [dir]`
-Initializes a new Zov package. If `dir` is omitted, initializes the current working directory. Delegates directly to `zov init`.
+Initializes a new Zov package. If `dir` is omitted, initializes the current working directory. Uses the same initializer as `zov init` and preserves existing regular files. If `ZOVC` names an available compiler, `zov pkg init` runs that compiler’s `init` command and returns its exit status. Empty or missing compiler paths use the built-in initializer.
 
 ### `zov pkg fetch`
 Reads `zov.toml`, downloads remote dependencies (Git and URL), verifies SHA-256 integrity, resolves transitive dependencies, caches them in `$ZOV_HOME`, and generates `zov.lock`.
