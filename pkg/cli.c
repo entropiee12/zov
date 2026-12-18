@@ -478,7 +478,7 @@ static int dispatch_init(int argc, char **argv)
     const char *dir = argc >= 3 ? argv[2] : ".";
 #ifdef _WIN32
     /* _spawnvp joins argv with spaces. Quote the directory and double
-     * trailing backslashes so they do not escape the closing quote. */
+    * trailing backslashes so they do not escape the closing quote. */
     char quoted[2 * PKG_CLI_PATH_CAP + 3];
     size_t len = strlen(dir), end = len;
     if (len >= PKG_CLI_PATH_CAP || strchr(dir, '"')) {
