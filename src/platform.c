@@ -39,6 +39,15 @@
 #include <direct.h>
 #include <process.h>
 #include <stdlib.h>
+/* The compatibility header also supplies private host wrappers whose
+ * names overlap this file's public platform functions. */
+#define zov_setenv zov_compat_setenv
+#define zov_popen zov_compat_popen
+#define zov_pclose zov_compat_pclose
+#include "../lib/std/zov_compat.h"
+#undef zov_setenv
+#undef zov_popen
+#undef zov_pclose
 #else
 #include <unistd.h>
 #include <sys/stat.h>
@@ -322,8 +331,8 @@ int zov_run_executable(const char *path, const char *args)
 int zov_run_argv(const char *path, char *const argv[])
 {
 #ifdef _WIN32
-    intptr_t status = _spawnvp(_P_WAIT, path, (const char * const *)argv);
-    return status < 0 ? 127 : (int)status;
+    int status = zov_proc_run(path, argv);
+    return status < 0 ? 127 : status;
 #else
     pid_t child = fork();
     if (child < 0)

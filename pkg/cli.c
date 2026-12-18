@@ -476,19 +476,6 @@ static int dispatch_init(int argc, char **argv)
         return pkg_native_init_add(argc, argv);
 
     const char *dir = argc >= 3 ? argv[2] : ".";
-#ifdef _WIN32
-    /* _spawnvp joins argv with spaces. Quote the directory and double
-    * trailing backslashes so they do not escape the closing quote. */
-    char quoted[2 * PKG_CLI_PATH_CAP + 3];
-    size_t len = strlen(dir), end = len;
-    if (len >= PKG_CLI_PATH_CAP || strchr(dir, '"')) {
-        fprintf(stderr, "zov pkg: invalid init directory\n");
-        return 1;
-    }
-    while (end && dir[end - 1] == '\\')--end;
-    snprintf(quoted, sizeof(quoted), "\"%s%s\"", dir, dir + end);
-    dir = quoted;
-#endif
     char *args[] = {(char *)"zovc", (char *)"init", (char *)dir, NULL};
     int status = zov_run_argv(compiler, args);
     return status < 0 ? 1 : status;
@@ -569,9 +556,14 @@ int pkg_native_fetch_lock(int argc, char **argv)
         return -1;
     }
 
+    int forwarding = 0;
     for (int i = 2; i < argc; ++i) {
-        if (!strcmp(argv[i], "--offline"))offline = 1;
-        else if (!is_fetch && !is_lock && !strcmp(argv[i], "--release"))
+        if (is_run && !forwarding && !strcmp(argv[i], "--")) {
+            forwarding = 1;
+            continue;
+        }
+        if (!forwarding && !strcmp(argv[i], "--offline"))offline = 1;
+        else if (!forwarding && !is_fetch && !is_lock && !strcmp(argv[i], "--release"))
             release = 1;
         else if (is_run) {
             const char **grown = realloc(run_args,

@@ -385,6 +385,42 @@ test -f target/app || test -f target/app.exe
 "$zov" pkg run --offline > run.log
 grep -F 'triple(7)=21' run.log
 
+# Manager options end at --. Preserve each subsequent argument literally.
+mkdir -p "$tmp/run-arguments/src"
+cat > "$tmp/run-arguments/zov.toml" <<'EOF'
+[package]
+name = "run-arguments"
+EOF
+cat > "$tmp/run-arguments/src/main.zov" <<'EOF'
+use std::env as env;
+use std::io;
+
+export fn main() i32 = {
+    let mut i = 1usize;
+    while (i < env::argscount()) {
+        let arg = env::argat(i);
+        io::println("arg=[{arg}]");
+        i += 1usize;
+    };
+    return 0;
+};
+EOF
+(
+    cd "$tmp/run-arguments"
+    "$zov" pkg run --offline --release -- 'two words' '' --release --offline \
+        '$(touch injected);' '--' 'a"b' 'trailing\' > run.log
+    tr -d '\r' < run.log | grep '^arg=' > args.log
+    printf '%s\n' 'arg=[two words]' 'arg=[]' 'arg=[--release]' 'arg=[--offline]' \
+        'arg=[$(touch injected);]' 'arg=[--]' 'arg=[a"b]' 'arg=[trailing\]' > expected-args.log
+    diff -u expected-args.log args.log
+    test ! -e injected
+    "$zov" run src/main.zov -- 'two words' '' --release --offline \
+        '$(touch injected);' '--' 'a"b' 'trailing\' > direct.log
+    tr -d '\r' < direct.log | grep '^arg=' > direct-args.log
+    diff -u expected-args.log direct-args.log
+    test ! -e injected
+)
+
 # The resolver keeps both same-named transitive packages in the lock graph,
 # but the compiler accepts only a flat alias-to-directory mapping. Reject
 # this graph rather than silently binding both imports to the last directory.

@@ -196,7 +196,7 @@ static void check_edition(const char *ed)
 }
 
 static int cmd_project(const char *dir, int release, int test_mode,
-                       const char *run_args, int check_only,
+                       int run_argc, char *const *run_argv, int check_only,
                        const char *cli_edition,
                        CliPkg *cli_pkgs, size_t cli_pkgs_len);
 
@@ -212,9 +212,24 @@ static void mkdirs(char *path)
     zov_mkdir(path, 0755);
 }
 
+/* Execute with an argv vector so program arguments remain literal. */
+static int run_program(const char *path, int argc, char *const *argv)
+{
+    char **args = calloc((size_t)argc + 2, sizeof(*args));
+    if (!args) {
+        fprintf(stderr, "zovc: cannot allocate program arguments\n");
+        return 1;
+    }
+    args[0] = (char *)path;
+    for (int i = 0; i < argc; ++i)args[i + 1] = argv[i];
+    int status = zov_run_argv(path, args);
+    free(args);
+    return status < 0 ? 1 : status;
+}
+
 /* build (and optionally run) a zov.toml project */
 static int cmd_project(const char *dir, int release, int test_mode,
-                       const char *run_args, int check_only,
+                       int run_argc, char *const *run_argv, int check_only,
                        const char *cli_edition,
                        CliPkg *cli_pkgs, size_t cli_pkgs_len)
 {
@@ -335,16 +350,15 @@ static int cmd_project(const char *dir, int release, int test_mode,
         return rc;
     }
     if (test_mode) {
-        /* Spawn directly: cmd.exe cannot execute a "./"-prefixed command. */
-        int st = zov_run_executable(out, run_args ? run_args : "");
+        int st = run_program(out, 0, NULL);
         pkg_free(&pkg);
-        return st >= 0 ? st : 1;
+        return st;
     }
     printf("built %s\n", out);
-    if (run_args != NULL) {
-        int st = zov_run_executable(out, run_args);
+    if (run_argv != NULL) {
+        int st = run_program(out, run_argc, run_argv);
         pkg_free(&pkg);
-        return st >= 0 ? st : 1;
+        return st;
     }
     pkg_free(&pkg);
     return 0;
@@ -497,7 +511,7 @@ int main(int argc, char **argv)
                     da_push(&pkgs, cp);
             }
         }
-        int rc = cmd_project(dir, rel, 0, NULL, 0, edition, pkgs.items, pkgs.len);
+        int rc = cmd_project(dir, rel, 0, 0, NULL, 0, edition, pkgs.items, pkgs.len);
         free(pkgs.items);
         return rc;
     }
@@ -507,12 +521,16 @@ int main(int argc, char **argv)
         int rel = 0;
         const char *edition = NULL;
         DA(CliPkg) pkgs = {0};
-        char runargs[1024] = "";
+        char **runargs = calloc((size_t)argc + 1, sizeof(*runargs));
+        int run_argc = 0;
         int forwarding = 0;
+        if (!runargs) {
+            fprintf(stderr, "zovc: cannot allocate program arguments\n");
+            return 1;
+        }
         for (int i = 2; i < argc; i++) {
             if (forwarding) {
-                size_t len = strlen(runargs);
-                snprintf(runargs + len, sizeof(runargs) - len, " %s", argv[i]);
+                runargs[run_argc++] = argv[i];
                 continue;
             }
             if (strcmp(argv[i], "--") == 0) {
@@ -538,8 +556,7 @@ int main(int argc, char **argv)
             } else if (!target_file && strstr(argv[i], ".zov")) {
                 target_file = argv[i];
             } else {
-                size_t len = strlen(runargs);
-                snprintf(runargs + len, sizeof(runargs) - len, " %s", argv[i]);
+                runargs[run_argc++] = argv[i];
             }
         }
         if (target_file) {
@@ -551,6 +568,7 @@ int main(int argc, char **argv)
             if (!src) {
                 fprintf(stderr, "zovc: cannot open '%s'\n", target_file);
                 free(pkgs.items);
+                free(runargs);
                 return 1;
             }
             Program prog = {0};
@@ -581,14 +599,18 @@ int main(int argc, char **argv)
             free(pkgs.items);
             if (rc != 0) {
                 remove(tmpbin);
+                free(runargs);
                 return 1;
             }
-            int st = zov_run_executable(tmpbin, runargs);
+            int st = run_program(tmpbin, run_argc, runargs);
             remove(tmpbin);
-            return st >= 0 ? st : 1;
+            free(runargs);
+            return st;
         }
-        int rc = cmd_project(dir, rel, 0, runargs, 0, edition, pkgs.items, pkgs.len);
+        int rc = cmd_project(dir, rel, 0, run_argc, runargs, 0, edition,
+                             pkgs.items, pkgs.len);
         free(pkgs.items);
+        free(runargs);
         return rc;
     }
     if (argc >= 2 && strcmp(argv[1], "check") == 0) {
@@ -642,7 +664,7 @@ int main(int argc, char **argv)
             free(pkgs.items);
             return 0;
         } else {
-            int rc = cmd_project(dir, 0, 0, NULL, 1, edition, pkgs.items, pkgs.len);
+            int rc = cmd_project(dir, 0, 0, 0, NULL, 1, edition, pkgs.items, pkgs.len);
             free(pkgs.items);
             return rc;
         }
@@ -673,7 +695,7 @@ int main(int argc, char **argv)
                         da_push(&pkgs, cp);
                 }
             }
-            int rc = cmd_project(dir, 0, 1, NULL, 0, edition, pkgs.items, pkgs.len);
+            int rc = cmd_project(dir, 0, 1, 0, NULL, 0, edition, pkgs.items, pkgs.len);
             free(pkgs.items);
             return rc;
         }
