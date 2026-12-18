@@ -100,7 +100,13 @@ manifest. To resolve a moved branch intentionally, remove its pin from
 matching lock pin and cached source. The native adapters share
 `$ZOV_HOME/cache`: Git checkouts live under `cache/git`, verified URL archives
 under `cache/dl/<sha256>`, and extracted URL packages under `cache/tar/<sha256>`.
-Without `ZOV_HOME`, the cache defaults to `$HOME/.zov/cache`.
+Without `ZOV_HOME`, the cache defaults to `$HOME/.zov/cache`. Windows uses
+`TEMP` when `HOME` is unavailable. On POSIX, the fallback without `HOME` is
+`/tmp/.zov/cache`.
+
+Set `ZOVC` to select the compiler used by package commands. Without it, the
+native manager uses the current `zov` executable when available. Git TLS trust
+overrides are described in the native adapter section above.
 
 The native package CLI routes `init`, `add`, `fetch`, `lock`, `tree`, `check`,
 `build`, `run`, `install`, `version`, and `toolchain` commands through C99
@@ -150,12 +156,14 @@ json_codec = { url = "https://example.com/releases/json_codec-0.4.0.tar.gz", sha
 - `package.version`: Semver version string (e.g. `"0.1.0"`).
 - `package.edition`: Language edition year (e.g. `"2026"`). Rejection occurs if unsupported (`error[E0903]`).
 - `package.zovc`: Minimum required compiler version. If `zovc` is older, build aborts with an actionable error. `zov init` fills this from the version in the canonical C header.
-- `package.entry`: Optional path to entry point (defaults to `src/main.zov` or `main.zov`).
+- `package.entry`: Optional path to the entry point (defaults to `src/main.zov`).
+- `package.freestanding`: Optional boolean for a freestanding build.
+- `c-libraries.links` and `c-libraries.include_dirs`: Optional string arrays of C libraries and include directories.
 - `dependencies.<name>`:
   - `path = "..."`: Local filesystem path relative to the manifest directory.
   - `git = "..."`: Remote or local Git repository URL.
   - `rev = "..."` or `tag = "..."`: Git branch, tag, or commit hash.
-  - `url = "..."`: HTTP/HTTPS or local tarball URL (`.tar.gz` or `.tgz`).
+  - `url = "..."`: HTTP/HTTPS tarball URL (`.tar.gz` or `.tgz`).
   - `sha256 = "..."`: Cryptographic SHA-256 hash required for URL tarball verification.
 
 ---
@@ -221,11 +229,12 @@ Directory hierarchy:
 $ZOV_HOME/
 ├── cache/
 │   ├── git/
-│   │   └── <pkg>-<hash>/      # Cloned Git repository checked out to pinned revision
+│   │   └── <source-hash>/
+│   │       └── <commit>/      # Checkout at the pinned commit
 │   ├── dl/
-│   │   └── <pkg>-<hash>.tar.gz # Downloaded archive files
+│   │   └── <sha256>           # Verified archive bytes
 │   └── tar/
-│       └── <pkg>-<hash>/      # Unpacked archive contents
+│       └── <sha256>/          # Unpacked archive contents
 └── toolchains/
     └── <version>/             # Installed Zov toolchains
 ```
@@ -268,7 +277,7 @@ Fetches dependencies if needed, then invokes `zov check` with `--pkg <name>=<cac
 Fetches dependencies (unless `--offline` is specified), then invokes `zov build` with `--pkg` mappings to build the executable into `target/`.
 
 ### `zov pkg run [--release] [--offline] [-- <run-args>...]`
-Builds the project and executes the binary, forwarding arguments and standard input.
+Builds the project and executes the binary, forwarding arguments and standard input. Arguments after `--` are passed literally, including empty arguments and flags such as `--release`.
 
 ### `zov pkg tree`
 Visualizes the resolved dependency hierarchy in ASCII format:
