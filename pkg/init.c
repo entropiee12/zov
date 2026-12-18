@@ -50,11 +50,11 @@ static int mkdirs(const char *path)
 #endif
         char saved = copy[i];
         copy[i] = '\0';
-        if (*copy && zov_fs_mkdir(copy, 0700) != 0
+        if (*copy && zov_fs_mkdir(copy, 0755) != 0
             && (errno != EEXIST || !path_is_directory(copy)))return 0;
         copy[i] = saved;
     }
-    if (zov_fs_mkdir(copy, 0700) == 0)return 1;
+    if (zov_fs_mkdir(copy, 0755) == 0)return 1;
     return errno == EEXIST && path_is_directory(copy);
 }
 
