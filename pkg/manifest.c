@@ -311,6 +311,21 @@ static int parse_dep_table(char *s, char *end, PkgDep *dep, PkgError *error,
                               dep->name);
                 return 0;
             }
+            /* Validate presence, including empty values, after reading the
+             * whole table so field order does not affect the result. */
+            unsigned int incompatible = 0;
+            if (dep->source_type == PKG_DEP_SOURCE_PATH)
+                incompatible = seen_fields & ((1u << 3) | (1u << 4));
+            else if (dep->source_type == PKG_DEP_SOURCE_GIT)
+                incompatible = seen_fields & (1u << 4);
+            else if (dep->source_type == PKG_DEP_SOURCE_URL)
+                incompatible = seen_fields & (1u << 3);
+            if (incompatible) {
+                pkg_error_set(error, PKG_ERROR_CONFLICT, line_number,
+                              "dependency '%s' field '%s' conflicts with its source",
+                              dep->name, (incompatible & (1u << 3)) ? "rev/tag" : "sha256");
+                return 0;
+            }
             s++;
             if (!only_space(s, end)) {
                 pkg_error_set(error, PKG_ERROR_SYNTAX, line_number,
