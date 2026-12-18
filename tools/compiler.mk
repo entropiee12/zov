@@ -6,7 +6,7 @@ LDLIBS = -lm
 # Headers are inexpensive to track as one inventory. The bootstrap and compiler
 # share objects and differ only in the entry point.
 CORE = src/lexer.o src/ast.o src/parser.o src/cimport.o src/modules.o \
-       pkg/manifest.o pkg/lock.o pkg/resolver.o src/sema.o src/borrow.o src/codegen.o src/driver.o \
+       pkg/init.o pkg/manifest.o pkg/lock.o pkg/resolver.o src/sema.o src/borrow.o src/codegen.o src/driver.o \
        src/diag.o src/frontend.o src/analysis.o src/syntax_cli.o src/native_ir.o \
        src/native_opt.o src/native_lower.o src/platform.o src/native_x86.o \
        src/native_aarch64.o src/native_debug.o src/native_elf.o \
@@ -19,7 +19,7 @@ HEADERS = include/ast.h include/borrow.h include/cimport.h \
        include/native_lower.h include/native_macho.h \
        include/native_x86.h include/parser.h pkg/pkg.h \
        include/platform.h include/sema.h include/token.h \
-       include/zov_version.h pkg/archive.h pkg/gzip.h pkg/tar_internal.h \
+       include/zov_version.h pkg/init.h pkg/archive.h pkg/gzip.h pkg/tar_internal.h \
        pkg/admin.h pkg/init_add.h pkg/project_cli.h pkg/build_run_cli.h
 OBJ = $(CORE) src/main.o
 TCC_DIR = vendor/tinycc
@@ -52,6 +52,8 @@ zovc$(EXEEXT): zov$(EXEEXT)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TCC_CFLAGS) -c -o $@ $<
 
 $(OBJ): $(HEADERS) $(TCC_DEP) build/compiler-profile
+
+pkg/init.o: pkg/init.c lib/std/zov_compat.h
 
 src/main.o: src/main.c pkg/cli.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TCC_CFLAGS) -c -o $@ src/main.c

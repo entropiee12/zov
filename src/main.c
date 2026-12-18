@@ -10,6 +10,7 @@
 #include "cimport.h"
 #include "../pkg/pkg.h"
 #include "../pkg/cli.h"
+#include "../pkg/init.h"
 #include "parser.h"
 #include "modules.h"
 #include "diag.h"
@@ -43,7 +44,8 @@
 #ifndef ZOV_BOOTSTRAP
 static int dispatch_pkg(int argc, char **argv)
 {
-    if (!getenv("ZOVC")) {
+    /* Only an explicit compiler override delegates package initialization. */
+    if (!getenv("ZOVC") && !(argc >= 2 && !strcmp(argv[1], "init"))) {
         char self[4096];
         char resolved[4096];
         const char *exe = argv[0];
@@ -193,7 +195,6 @@ static void check_edition(const char *ed)
     }
 }
 
-static int cmd_init(const char *dir);
 static int cmd_project(const char *dir, int release, int test_mode,
                        const char *run_args, int check_only,
                        const char *cli_edition,
@@ -211,87 +212,6 @@ static void mkdirs(const char *path)
         }
     }
     zov_mkdir(tmp, 0755);
-}
-
-static void write_file_if_absent(const char *path, const char *text)
-{
-    if (access(path, F_OK) == 0)
-        return;
-    FILE *f = fopen(path, "wb");
-    if (!f) {
-        fprintf(stderr, "zovc: cannot write '%s'\n", path);
-        exit(1);
-    }
-    fputs(text, f);
-    fclose(f);
-}
-
-/* Basename of a path, accepting both POSIX and Windows separators. */
-static const char *path_basename(const char *path)
-{
-    const char *base = path;
-    for (const char *p = path; *p; p++) {
-        if (*p == '/' || *p == '\\')
-            base = p + 1;
-    }
-    return base;
-}
-
-static int cmd_init(const char *dir)
-{
-    if (!dir || !*dir)
-        dir = ".";
-    mkdirs(dir);
-    char sub[600];
-    snprintf(sub, sizeof(sub), "%s/src", dir);
-    mkdirs(sub);
-    char name[128] = "app";
-    char dirbuf[512];
-    copy_clamped(dirbuf, sizeof(dirbuf), dir);
-    size_t dlen = strlen(dirbuf);
-    while (dlen > 1 && (dirbuf[dlen - 1] == '/' || dirbuf[dlen - 1] == '\\')) {
-        dirbuf[dlen - 1] = '\0';
-        dlen--;
-    }
-    if (strcmp(dirbuf, ".") == 0) {
-        char cwd[512];
-        if (getcwd(cwd, sizeof(cwd)))
-            copy_clamped(name, sizeof(name), path_basename(cwd));
-    } else {
-        copy_clamped(name, sizeof(name), path_basename(dirbuf));
-    }
-    char toml[1024];
-    snprintf(toml, sizeof(toml),
-             "[package]\n"
-             "name = \"%s\"\n"
-             "version = \"0.1.0\"\n"
-             "edition = \"2026\"\n"
-             "zovc = \"" ZOV_VERSION_STRING "\"\n\n"
-             "[dependencies]\n",
-             name);
-    snprintf(sub, sizeof(sub), "%s/zov.toml", dir);
-    write_file_if_absent(sub, toml);
-    snprintf(sub, sizeof(sub), "%s/src/main.zov", dir);
-    {
-        char starter[512];
-        snprintf(starter, sizeof(starter),
-                 "use std::io;\n"
-                 "\n"
-                 "export fn main() i32 = {\n"
-                 "    io::println(\"hello from %s\");\n"
-                 "    return 0;\n"
-                 "};\n"
-                 "\n"
-                 "test \"sanity\" {\n"
-                 "    assert(1 + 1 == 2);\n"
-                 "};\n",
-                 name);
-        write_file_if_absent(sub, starter);
-    }
-    snprintf(sub, sizeof(sub), "%s/.gitignore", dir);
-    write_file_if_absent(sub, "/target/\n.zov-cache/\n");
-    printf("initialized zov package '%s'\n", name);
-    return 0;
 }
 
 /* build (and optionally run) a zov.toml project */
@@ -540,7 +460,7 @@ int main(int argc, char **argv)
             else if (argv[i][0] != '-')
                 dir = argv[i];
         }
-        return cmd_init(dir);
+        return pkg_init(dir);
     }
     if (argc >= 2 && strcmp(argv[1], "explain") == 0) {
         if (argc < 3) {
