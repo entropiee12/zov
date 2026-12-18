@@ -627,8 +627,7 @@ int pkg_native_fetch_lock(int argc, char **argv)
         fprintf(stderr, "zov pkg: error: cannot read or parse zov.toml\n");
         goto done;
     }
-    if (pkg_resolve("zov.toml", fetch_remote, &ctx, &lock, &error) != 0
-        || pkg_lock_write_atomic(&lock, "zov.lock", &error) != 0) {
+    if (pkg_resolve("zov.toml", fetch_remote, &ctx, &lock, &error) != 0) {
         fprintf(stderr, "zov pkg: error: %s\n", error.message);
         goto done;
     }
@@ -644,6 +643,10 @@ int pkg_native_fetch_lock(int argc, char **argv)
     }
     if (!is_tree
         && pkg_lock_validate_compiler_aliases(&lock, &error) != 0) {
+        fprintf(stderr, "zov pkg: error: %s\n", error.message);
+        goto done;
+    }
+    if (pkg_lock_write_atomic(&lock, "zov.lock", &error) != 0) {
         fprintf(stderr, "zov pkg: error: %s\n", error.message);
         goto done;
     }

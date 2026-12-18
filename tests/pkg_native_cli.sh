@@ -397,13 +397,27 @@ fi
 (
     cd "$alias_conflict"
     export ZOV_HOME=./alias-conflict-home
+    # A previously valid lock must survive rejection of the new compiler mapping.
+    mkdir "$tmp/lock-seed"
+    printf '%s\n' '[package]' 'name = "seed"' > "$tmp/lock-seed/zov.toml"
+    (cd "$tmp/lock-seed" && "$zov" pkg lock --offline)
+    cp "$tmp/lock-seed/zov.lock" zov.lock
+    cp zov.lock previous.lock
+    for command in check build run; do
+        if "$zov" pkg "$command" --offline > alias-conflict.log 2>&1; then
+            exit 1
+        fi
+        grep -F "dependency alias 'same' resolves to distinct packages" \
+            alias-conflict.log
+        grep -F 'root/alpha/same' alias-conflict.log
+        grep -F 'root/same' alias-conflict.log
+        cmp previous.lock zov.lock
+    done
+    rm zov.lock
     if "$zov" pkg check --offline > alias-conflict.log 2>&1; then
         exit 1
     fi
-    grep -F "dependency alias 'same' resolves to distinct packages" \
-        alias-conflict.log
-    grep -F 'root/alpha/same' alias-conflict.log
-    grep -F 'root/same' alias-conflict.log
+    test ! -e zov.lock
 )
 
 # The package CLI must honor a non-default manifest entry. Keep the default
