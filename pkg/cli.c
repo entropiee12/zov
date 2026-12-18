@@ -490,6 +490,17 @@ int pkg_native_fetch_lock(int argc, char **argv)
     is_check = !strcmp(command, "check");
     is_build = !strcmp(command, "build");
     is_run = !strcmp(command, "run");
+    if ((is_build || is_run || is_check || !strcmp(command, "install")
+         || !strcmp(command, "toolchain") || !strcmp(command, "version")
+         || !strcmp(command, "--version") || !strcmp(command, "-V"))
+        && !zov_command_available(getenv("ZOVC"))) {
+        char self[PKG_CLI_PATH_CAP];
+        if (zov_executable_path(self, sizeof(self)) <= 0
+            || zov_replace_env("ZOVC", self) != 0) {
+            fprintf(stderr, "zov pkg: cannot determine compiler path\n");
+            return 1;
+        }
+    }
     if (!is_fetch && !is_lock && !is_tree && !is_check && !is_build
         && !is_run) {
         if (!strcmp(command, "init") || !strcmp(command, "add"))

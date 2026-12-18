@@ -102,9 +102,86 @@ ssize_t zov_executable_path(char *buf, size_t cap)
 int zov_setenv(const char *name, const char *value)
 {
 #ifdef _WIN32
-    return _putenv_s(name, value);
+    return getenv(name) ? 0 : _putenv_s(name, value);
 #else
     return setenv(name, value, 0);
+#endif
+}
+
+int zov_replace_env(const char *name, const char *value)
+{
+#ifdef _WIN32
+    return _putenv_s(name, value);
+#else
+    return setenv(name, value, 1);
+#endif
+}
+
+#ifndef _WIN32
+static int executable_file(const char *path)
+{
+    struct stat info;
+    return stat(path, &info) == 0 && S_ISREG(info.st_mode) && access(path, X_OK) == 0;
+}
+#endif
+
+int zov_command_available(const char *command)
+{
+    if (!command || !*command)return 0;
+#ifdef _WIN32
+    /* Probe the CRT's current directory and PATH, without adding the
+     * executable and system directories searched by SearchPathA. Only
+     * availability matters here; _spawnvp still selects the actual file. */
+    static const char *const suffixes[] = {".com", ".exe", ".bat", ".cmd"};
+    const char *base = command;
+    for (const char *p = command; *p; ++p)
+        if (*p == '/' || *p == '\\' || *p == ':')base = p + 1;
+    if (!*base)return 0;
+    int explicit_extension = strchr(base, '.') != NULL;
+    char candidate[32768];
+    char resolved[32768];
+    for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); ++i) {
+        int n = snprintf(candidate, sizeof(candidate), "%s%s", command,
+                         explicit_extension ? "" : suffixes[i]);
+        if (n < 0 || (size_t)n >= sizeof(candidate))return 0;
+        const char *path = candidate;
+        if (base == command) {
+            if (_searchenv_s(candidate, "PATH", resolved, sizeof(resolved)) != 0)
+                resolved[0] = '\0';
+            path = resolved;
+        }
+        DWORD attrs = GetFileAttributesA(path);
+        if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY))return 1;
+        if (explicit_extension)break;
+    }
+    return 0;
+#else
+    if (strchr(command, '/'))return executable_file(command);
+    const char *dir = getenv("PATH");
+    char defaults[4096];
+    if (!dir) {
+        size_t n = confstr(_CS_PATH, defaults, sizeof(defaults));
+        if (!n || n > sizeof(defaults))return 0;
+        dir = defaults;
+    }
+    size_t length = strlen(command);
+    char *path = malloc(strlen(dir) + length + 2);
+    if (!path)return 0;
+    int found = 0;
+    for (;;) {
+        size_t n = strcspn(dir, ":");
+        /* Empty PATH entries designate the working directory. */
+        if (n) {
+            memcpy(path, dir, n);
+            path[n] = '/';
+        }
+        memcpy(path + (n ? n + 1 : 0), command, length + 1);
+        found = executable_file(path);
+        if (found || !dir[n])break;
+        dir += n + 1;
+    }
+    free(path);
+    return found;
 #endif
 }
 

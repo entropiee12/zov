@@ -46,6 +46,12 @@ ssize_t zov_executable_path(char *buf, size_t cap);
 /* setenv(..., 0) on POSIX; the native Windows equivalent otherwise. */
 int zov_setenv(const char *name, const char *value);
 
+/* Replace an existing value, including an empty one. */
+int zov_replace_env(const char *name, const char *value);
+
+/* Check an executable path or search for a bare command without running it. */
+int zov_command_available(const char *command);
+
 /* POSIX mkdir(path, mode); Windows ignores mode. */
 int zov_mkdir(const char *path, unsigned mode);
 
