@@ -73,6 +73,18 @@ static void print_pkg_help(void)
     puts("  help             display this help message");
 }
 
+static const char *user_home_or_temp(void)
+{
+    const char *home = getenv("HOME");
+    if (home && *home)return home;
+#ifdef _WIN32
+    home = getenv("TEMP");
+    return home && *home ? home : ".";
+#else
+    return "/tmp";
+#endif
+}
+
 static int cache_root(FetchContext *ctx, PkgError *error)
 {
     const char *home = getenv("ZOV_HOME");
@@ -80,16 +92,8 @@ static int cache_root(FetchContext *ctx, PkgError *error)
     char cwd[4096];
     int n;
     if (!home || !*home) {
-        home = getenv("HOME");
+        home = user_home_or_temp();
         suffix = "/.zov/cache";
-        if (!home || !*home) {
-#ifdef _WIN32
-            home = getenv("TEMP");
-            if (!home || !*home)home = ".";
-#else
-            home = "/tmp";
-#endif
-        }
     }
     if (zov_path_is_absolute(home)) {
         n = snprintf(ctx->cache_root, sizeof(ctx->cache_root), "%s%s", home, suffix);
@@ -500,17 +504,13 @@ int pkg_native_fetch_lock(int argc, char **argv)
             static char home_buffer[PKG_CLI_PATH_CAP];
             home = getenv("ZOV_HOME");
             if (!home || !*home) {
-                const char *user_home = getenv("HOME");
-                if (!user_home || !*user_home)home = "/tmp/.zov";
-                else {
-                    int n = snprintf(home_buffer, sizeof(home_buffer),
-                                     "%s/.zov", user_home);
-                    if (n < 0 || (size_t)n >= sizeof(home_buffer)) {
-                        fprintf(stderr, "zov pkg: toolchain home path is too long\n");
-                        return 1;
-                    }
-                    home = home_buffer;
+                int n = snprintf(home_buffer, sizeof(home_buffer),
+                                 "%s/.zov", user_home_or_temp());
+                if (n < 0 || (size_t)n >= sizeof(home_buffer)) {
+                    fprintf(stderr, "zov pkg: toolchain home path is too long\n");
+                    return 1;
                 }
+                home = home_buffer;
             }
             return pkg_admin_toolchain(argc - 2, argv + 2, home,
                                        getenv("ZOVC"));
