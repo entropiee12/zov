@@ -311,6 +311,37 @@ cmp malformed.lock zov.lock
 grep -F 'initialize a new zov package' help.log
 "$zov" pkg version > version.log
 grep -F 'zov' version.log
+(unset ZOVC; "$zov" pkg version) > self.log
+ZOVC='' "$zov" pkg version > empty.log
+ZOVC=./missing-compiler "$zov" pkg version > missing.log
+cmp self.log empty.log
+cmp self.log missing.log
+ZOVC=zov-missing-compiler-115 "$zov" pkg version > missing-name.log
+ZOVC=./ "$zov" pkg version > directory.log
+cmp self.log missing-name.log
+cmp self.log directory.log
+if ! command -v cygpath >/dev/null 2>&1; then
+    printf '%s\n' '#!/bin/sh' 'echo custom-compiler' > custom-zovc
+    chmod +x custom-zovc
+    ZOVC=./custom-zovc "$zov" pkg version > explicit.log
+    PATH="$PWD:$PATH" ZOVC=custom-zovc "$zov" pkg version > path.log
+    grep -Fx custom-compiler explicit.log
+    cmp explicit.log path.log
+    PATH=":$PATH" ZOVC=custom-zovc "$zov" pkg version > cwd.log
+    cmp explicit.log cwd.log
+else
+    mkdir custom-bin
+    printf '%s\n' '#include <stdio.h>' 'int main(void) { puts("custom-compiler"); return 0; }' \
+        > custom-compiler.c
+    "${CC:-cc}" custom-compiler.c -o custom-bin/custom-zovc.exe
+    ZOVC=./custom-bin/custom-zovc "$zov" pkg version > explicit.log
+    PATH="$PWD/custom-bin:$PATH" ZOVC=custom-zovc "$zov" pkg version > path.log
+    grep -F custom-compiler explicit.log
+    cmp explicit.log path.log
+    mv custom-bin/custom-zovc.exe custom-bin/custom-zovc.com
+    PATH="$PWD/custom-bin:$PATH" ZOVC=custom-zovc "$zov" pkg version > com.log
+    cmp explicit.log com.log
+fi
 cp -R "$root/tests/pkg_workspace" "$tmp/native-workspace"
 native_app=$tmp/native-workspace/app
 if command -v cygpath >/dev/null 2>&1; then
