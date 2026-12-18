@@ -23,6 +23,17 @@ fi
 if [ -n "${OS-}" ] && [ -f "$zov.exe" ]; then
     zov=$zov.exe
 fi
+(
+    cd "$tmp/project"
+    unset ZOV_HOME
+    HOME=./user-home "$zov" pkg toolchain list
+    test -d ./user-home/.zov/toolchains
+    if command -v cygpath >/dev/null 2>&1; then
+        unset HOME
+        TEMP=./temp-home "$zov" pkg toolchain list
+        test -d ./temp-home/.zov/toolchains
+    fi
+)
 export ZOV_HOME=./cache-home
 cd "$tmp/project"
 cat > expected-help.log <<'EOF'
