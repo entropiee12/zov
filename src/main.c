@@ -200,18 +200,16 @@ static int cmd_project(const char *dir, int release, int test_mode,
                        const char *cli_edition,
                        CliPkg *cli_pkgs, size_t cli_pkgs_len);
 
-static void mkdirs(const char *path)
+static void mkdirs(char *path)
 {
-    char tmp[512];
-    snprintf(tmp, sizeof(tmp), "%s", path);
-    for (char *p = tmp + 1; *p; p++) {
+    for (char *p = path + 1; *p; p++) {
         if (*p == '/') {
             *p = '\0';
-            zov_mkdir(tmp, 0755);
+            zov_mkdir(path, 0755);
             *p = '/';
         }
     }
-    zov_mkdir(tmp, 0755);
+    zov_mkdir(path, 0755);
 }
 
 /* build (and optionally run) a zov.toml project */
