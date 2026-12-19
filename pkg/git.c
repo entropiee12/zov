@@ -351,7 +351,7 @@ int pkg_git_fetch(const PkgDep *dep, const char *cache_root,
     }
     if (git_libgit2_init() < 0)return set_git_error(error, "initialize libgit2");
     initialized = 1;
-    if (configure_git_tls(error) != 0) {
+    if (!offline && configure_git_tls(error) != 0) {
         if (!error || error->code == PKG_ERROR_NONE)
             set_git_error(error, "configure Git TLS trust store");
         goto done;
@@ -367,7 +367,7 @@ int pkg_git_fetch(const PkgDep *dep, const char *cache_root,
         pkg_error_set(error, PKG_ERROR_VALUE, "Git cache path is too long");
         goto done;
     }
-    if (!mkdirs(parent)) {
+    if (!offline && !mkdirs(parent)) {
         pkg_error_set(error, PKG_ERROR_IO, "cannot create Git cache directory");
         goto done;
     }

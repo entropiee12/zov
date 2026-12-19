@@ -2036,7 +2036,8 @@ use remote_git;
 fn main() void = {};
 EOF
     run_limited "$TMP/net.out" "$TMP/net.err" "$ZOV" build -C "$net_app"
-    if [ $? -ne 0 ] && grep -q "requires network access. Run 'zov pkg fetch'" "$TMP/net.err"; then
+    if [ $? -ne 0 ] && grep -q 'no matching lock pin' "$TMP/net.err" \
+       && grep -q 'zov pkg fetch' "$TMP/net.err"; then
         pass "zovc offline rejection of unmapped network dependency"
     else
         fail "zovc did not reject unmapped network dependency"

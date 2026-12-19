@@ -469,6 +469,96 @@ static int fetch_remote(const PkgDep *dep, const char *parent_id,
                          package_dir, package_dir_cap, commit, commit_cap, error);
 }
 
+typedef struct CachedResolveContext {
+    FetchContext fetch;
+    int saw_remote;
+    int invalid_lock;
+} CachedResolveContext;
+
+static int resolve_cached_remote(const PkgDep *dep, const char *parent_id,
+                                 const char *id, const char *declaring_dir,
+                                 char *directory, size_t directory_cap,
+                                 char *commit, size_t commit_cap, void *context,
+                                 PkgError *error)
+{
+    CachedResolveContext *state = context;
+    FetchContext *ctx = &state->fetch;
+    const PkgLockEntry *pin = NULL;
+    (void)declaring_dir;
+    state->saw_remote = 1;
+    if (state->invalid_lock)
+        return cli_error(error, PKG_ERROR_IO,
+                         "cannot read canonical zov.lock; run zov pkg fetch after migrating it");
+    for (size_t i = 0; i < ctx->prior.packages.len; ++i) {
+        const PkgLockEntry *entry = &ctx->prior.packages.items[i];
+        if (entry->source_type != dep->source_type
+            || strcmp(entry->parent_id, parent_id) || strcmp(entry->id, id))
+            continue;
+        if (dep->source_type == PKG_DEP_SOURCE_GIT
+            && !strcmp(entry->git, dep->git) && !strcmp(entry->rev, dep->rev))
+            pin = entry;
+        else if (dep->source_type == PKG_DEP_SOURCE_URL) {
+            char url[sizeof(entry->url)], digest[65], locked_digest[65];
+            normalize_sha256(dep->sha256, digest);
+            normalize_sha256(entry->sha256, locked_digest);
+            if (pkg_lock_redact_url(dep->url, url, sizeof(url))
+                && !strcmp(entry->url, url) && !strcmp(digest, locked_digest))
+                pin = entry;
+        }
+        break;
+    }
+    if (!pin)
+        return cli_error(error, PKG_ERROR_IO,
+                         "dependency has no matching lock pin; run zov pkg fetch");
+    if (!ctx->cache_loaded) {
+        if (cache_root(ctx, error) != 0)return -1;
+        ctx->cache_loaded = 1;
+    }
+    char root[PKG_CLI_PATH_CAP];
+    if (dep->source_type == PKG_DEP_SOURCE_GIT) {
+        if (!cache_subpath(ctx, "git", root, sizeof(root)))
+            return cli_error(error, PKG_ERROR_VALUE, "Git cache path is too long");
+        return pkg_git_fetch(dep, root, pin->commit, 1, directory,
+                             directory_cap, commit, commit_cap, error);
+    }
+    return extract_url_package(ctx, dep, directory, directory_cap, error);
+}
+
+int pkg_native_resolve_cached(const char *manifest, const char *const *omit,
+                              size_t omit_count, PkgLock *lock, PkgError *error)
+{
+    char full[PKG_CLI_PATH_CAP], dir[PKG_CLI_PATH_CAP], path[PKG_CLI_PATH_CAP];
+    CachedResolveContext state = {0};
+    struct stat st;
+    if (!zov_realpath(manifest, full))return 1;
+    zov_path_dirname(full, dir, sizeof(dir));
+    if (snprintf(path, sizeof(path), "%s/zov.lock", dir) >= (int)sizeof(path))
+        return cli_error(error, PKG_ERROR_VALUE, "lockfile path is too long");
+    if (stat(path, &st) == 0) {
+        PkgError ignored;
+        if (!S_ISREG(st.st_mode)
+            || pkg_lock_load(&state.fetch.prior, path, &ignored) != 0
+            || state.fetch.prior.schema_version != 1) {
+            state.invalid_lock = 1;
+            pkg_lock_free(&state.fetch.prior);
+        }
+    } else if (errno != ENOENT) {
+        state.invalid_lock = 1;
+    }
+    state.fetch.offline = 1;
+    int result = pkg_resolve_except(full, resolve_cached_remote, &state, omit,
+                                    omit_count, lock, error);
+    if (!state.saw_remote) {
+        pkg_lock_free(lock);
+        result = 1;
+    } else if (result == 0) {
+        result = pkg_lock_validate_compiler_aliases(lock, error);
+    }
+    pkg_lock_free(&state.fetch.prior);
+    if (result != 0)pkg_lock_free(lock);
+    return result;
+}
+
 static int dispatch_init(int argc, char **argv)
 {
     const char *compiler = getenv("ZOVC");

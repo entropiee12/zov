@@ -175,7 +175,14 @@ json_codec = { url = "https://example.com/releases/json_codec-0.4.0.tar.gz", sha
 
 ## `zov.lock` Lockfile
 
-Running `zov pkg fetch` or `zov pkg build` generates or updates `zov.lock` in the project root. The C lockfile API writes canonical version 1 records. Lockfile reading is not yet part of ordinary compiler builds.
+Running `zov pkg fetch` or `zov pkg build` generates or updates `zov.lock` in the project root. The C lockfile API writes canonical version 1 records.
+
+Ordinary compiler project commands read the project lock and use cached remote
+dependencies offline. They do not update the lock or access the network.
+Verified URL archives may be extracted again into the package cache. Explicit
+`--pkg name=path` mappings take precedence throughout the graph and need no
+lock pin. If a remote dependency has no matching pin or cached source, run
+`zov pkg fetch` in the project directory or provide a local mapping.
 
 The native package manager recognizes two unversioned legacy layouts for
 diagnostics: repeated `[[package]]` records and the older `[lock]` records.
