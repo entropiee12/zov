@@ -60,6 +60,10 @@ jobs:
           python3 tools/ces_check.py
           python3 tools/portability_check.py
           python3 tools/posix_check.py
+      - name: Install native package build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgit2-dev libcurl4-openssl-dev pkg-config
       - name: Build and run compiler tests
         run: make test
 
