@@ -1,0 +1,12 @@
+// MUST FAIL: the deferred call reads its slice at scope exit.
+use std::arena as arena;
+fn read(view: []u8) void = { assert(view[0] == 0u8); };
+export fn main() i32 = {
+    let mut r = arena::heap();
+    assert(r.tryalloc(1usize, 1usize));
+    let view = r.bytes();
+    defer read(view);
+    assert(r.offset == 1usize);
+    r.reset();
+    return 0;
+};

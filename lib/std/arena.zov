@@ -77,3 +77,100 @@ test "arena bump and reset" {
     assert(a.offset == 0usize);
     a.free();
 };
+
+// Byte-only region. Allocation is lazy so even the first backing allocation
+// can fail without consuming the owner. Keep the raw Arena API independent.
+export type Region = resource struct {
+    buf: nullable * u8,
+    cap: usize,
+    offset: usize,
+    growable: bool,
+    empty: u8,
+};
+
+export fn fixed(cap: usize) Region = {
+    return Region{
+        buf = null,
+        cap = cap,
+        offset = 0usize,
+        growable = false,
+        empty = 0u8
+    };
+};
+
+export fn heap() Region = {
+    return Region{
+        buf = null,
+        cap = 0usize,
+        offset = 0usize,
+        growable = true,
+        empty = 0u8
+    };
+};
+
+// Append a zeroed range. Offset alignment is relative to the malloc-aligned
+// base. A failed request changes neither the region nor its contents.
+export fn (self: &mut Region) tryalloc(size: usize, alignment: usize) bool = {
+    if (alignment == 0usize || alignment > 8usize) {
+        return false;
+    };
+    let mask = alignment - 1usize;
+    if ((alignment & mask) != 0usize) {
+        return false;
+    };
+    if (size == 0usize) {
+        return true;
+    };
+    if (self.offset > ((~0usize) - mask)) {
+        return false;
+    };
+    let start = (self.offset + mask) & (~mask);
+    if (size > ((~0usize) - start)) {
+        return false;
+    };
+    let end = start + size;
+    if (!self.growable && end > self.cap) {
+        return false;
+    };
+    if (self.buf == null || end > self.cap) {
+        let mut capacity = self.cap;
+        if (self.growable) {
+            capacity = end;
+        };
+        let next = mem::tryresizebytes(self.buf, capacity);
+        if (next == null) {
+            return false;
+        };
+        self.buf = next;
+        self.cap = capacity;
+    };
+    let data: *u8 = self.buf !;
+    let mut i = self.offset;
+    while (i < end) {
+        data[i] = 0u8;
+        i += 1usize;
+    };
+    self.offset = end;
+    return true;
+};
+
+// A slice keeps the region borrowed until its last use. The inline byte
+// supplies a valid base for a zero-length slice before the first allocation.
+export fn (self: &Region) bytes()[]u8 = {
+    if (self.buf == null) {
+        let base = (&self.empty) as *u8;
+        return base[0..0];
+    };
+    let data: *u8 = self.buf !;
+    return data[0..self.offset];
+};
+
+export fn (self: &mut Region) reset() void = {
+    self.offset = 0usize;
+};
+
+export fn (self: Region) free() void = {
+    if (self.buf != null) {
+        mem::freeptr[u8](self.buf !);
+    };
+};

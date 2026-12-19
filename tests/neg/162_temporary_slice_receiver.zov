@@ -1,0 +1,7 @@
+type Plain = struct { data: [4]u8 };
+fn make() Plain = { return Plain{data = [1u8, 2u8, 3u8, 4u8]}; };
+fn (self: &Plain) view() []u8 = { return self.data[0usize..4usize]; };
+export fn main() i32 = {
+    let v = make().view();
+    return v[0usize] as i32;
+};

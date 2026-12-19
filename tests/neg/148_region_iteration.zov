@@ -1,0 +1,12 @@
+// MUST FAIL: a loop uses its source on every iteration.
+use std::arena as arena;
+export fn main() i32 = {
+    let mut r = arena::heap();
+    assert(r.tryalloc(4usize, 1usize));
+    for (let b in r.bytes()) {
+        r.reset();
+        assert(b == 0u8);
+    };
+    r.free();
+    return 0;
+};

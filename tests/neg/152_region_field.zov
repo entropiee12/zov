@@ -1,0 +1,12 @@
+// MUST FAIL: assigning a slice into a field keeps its backing owner live.
+use std::arena as arena;
+export type View = struct { data: []u8 };
+export fn main() i32 = {
+    let mut r = arena::fixed(8usize);
+    let mut q = arena::heap();
+    assert(r.tryalloc(4usize, 1usize));
+    let mut v = View{data = q.bytes()};
+    v.data = r.bytes();
+    r.free();
+    return v.data[0] as i32;
+};

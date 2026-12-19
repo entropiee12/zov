@@ -14,7 +14,7 @@ scope-exit cleanup, and no lifetime syntax.
 | `resource struct` | move | yes, its fields | linear by declaration |
 | struct with a linear field | move | yes | linearity is propagated by the compiler |
 | tagged union with a linear member | move | yes, active payload | tag selects what is destructible |
-| `Vec[T]`, `Map[K,V]`, `Arena` | move | yes | declared `resource struct` in `lib/std` |
+| `Vec[T]`, `Map[K,V]`, `Arena`, `Region` | move | yes | declared `resource struct` in `lib/std` |
 
 `let b = a` moves a linear value (`E0503` on later use of `a`). Shared
 references are copied; `&mut T` is linear. Passing by value moves, while
@@ -191,13 +191,80 @@ Use `pop`, `remove`, `replace`, or `take` when ownership must move out of
 the container. These APIs are deliberately distinct from `get()`: no
 safe path hands out a second owner of a resource.
 
-## Arenas
+## Byte regions and raw arenas
 
-An arena owns one byte buffer. Values placed inside it keep their own
-ownership rules: resetting or freeing the arena does not call
-`mem::drop` on anything stored in the bump region. Drop owned values
-first, then reset or free. `allocbytes` checks alignment and capacity
-with `E1006` rather than wrapping the offset.
+Choose the storage policy when you create a hosted `std::arena::Region`.
+Pass the region to code that needs scratch space. Both constructors return
+a movable owner and delay allocation until the first nonempty request.
+
+| Constructor | Storage policy |
+| --- | --- |
+| `arena::fixed(cap)` | Reserve the full capacity on first use. Reject a request that would exceed it, including padding. |
+| `arena::heap()` | Grow the backing heap allocation as needed. A successful growth may move the buffer. |
+
+```zov
+use std::arena as arena;
+
+export fn main() i32 = {
+    let mut scratch = arena::fixed(64usize);
+    defer scratch.free();
+    if (!scratch.tryalloc(4usize, 4usize)) {
+        return 1;
+    };
+    let mut data = scratch.bytes();
+    data[0usize] = 42u8;
+    assert(data[0usize] == 42u8);
+    scratch.reset();
+    return 0;
+};
+```
+
+### Allocation and failure
+
+- `tryalloc(size, alignment)` accepts byte alignments 1, 2, 4 and 8.
+  It rounds the used offset up from a malloc-aligned base, then appends
+  `size` bytes. The new range and any alignment padding are zeroed.
+  The requested range occupies `[offset - size, offset)` after success.
+  A zero-size request with valid alignment succeeds without adding padding
+  or calling the allocator.
+- Invalid alignment, overflow in either arithmetic step, capacity exhaustion
+  and allocation failure return `false`. The old offset, capacity, pointer
+  and contents remain valid. Callers can retry or choose another policy.
+- `bytes()` lends the used prefix, including padding, as `[]u8`. An empty
+  region has a valid zero-length view. A reset retains capacity, clears the
+  used length and invalidates old views. Reusing bytes zeroes them again.
+- `free()` consumes the region and releases its backing allocation with the
+  matching allocator. Use it directly, via `defer`, or via `mem::drop`
+  exactly once. A never-allocated region has nothing to release.
+
+### Lifetime and destruction
+
+Finish using slices, subslices and references to their elements before
+growing, resetting, moving or releasing the region. A helper can return a
+view from a borrowed region parameter. A local or a region consumed by
+value cannot lend its storage past the call. Iteration borrows the backing
+owner through the loop. The checker conservatively retains loans across
+partial field updates and can reject an outer binding that carries a view
+out of a block even when the next statement would replace it. Keep the
+view inside the block or rebind it before leaving.
+
+The checked API stores bytes only. It has no typed construction or hidden
+destructor list. Keep owned resources in typed owners and destroy them
+before resetting any storage they depend on. Direct field manipulation,
+pointer casts and storing typed resources through raw pointers are outside
+the checked API. The backing fields are implementation details.
+
+The existing `arena::new(cap)` and `Arena.allocbytes` remain the raw bump
+allocator. Its pointers carry no compiler-tracked lifetime. The caller must
+destroy every initialized owned value exactly once before reset or release,
+including on early exits. Reset and free never traverse raw storage.
+`allocbytes` reports alignment overflow or exhaustion with `E1006`.
+
+See [region behavior](../tests/69_region.zov) and the
+[failure injection fixture](../tests/region_failure.zov). These hosted
+APIs use C99 and the existing allocator hooks. Freestanding code keeps
+its platform hooks. The experimental native backend does not yet lower
+these resource and slice operations.
 
 ## Allocation
 
@@ -216,6 +283,11 @@ with `E1006` rather than wrapping the offset.
   capability boundary; `std::mem` routes the null result through the
   language assertion panic, so no recoverable allocation-error value is
   returned.
+- `tryresizebytes(ptr, size)` is the recoverable raw byte operation behind
+  regions. Pass null or a live allocation from the same allocator family.
+  Zero size returns null without calling the hook. A null result preserves
+  the old allocation. On success use only the returned pointer, initialize
+  any added bytes, and eventually release it with `freeptr[u8]`.
 - `freeptr[T]` releases storage only. It does not destroy typed values in
   the allocation; call `mem::drop[T]` for each live value before release.
 

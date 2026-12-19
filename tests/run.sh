@@ -2763,6 +2763,24 @@ run_stdout 08_println tests/08_println_chain.zov tests/08_println_chain.expected
 run_exit  09_std_vec tests/09_std_vec_and_methods.zov 0
 run_exit  67_std_mem_contract tests/67_std_mem_contract.zov 0
 run_exit  68_std_collections_contract tests/68_std_collections_contract.zov 0
+run_exit  69_region tests/69_region.zov 0
+
+# Inject failures through the runtime allocator hooks while executing the
+# hosted Zov region code. Only the generated unit uses the hook declarations.
+if run_limited "$TMP/region-failure.c" "$TMP/region-failure.emit.err" \
+    "$ZOV" --emit-c "$ROOT/tests/region_failure.zov" \
+    && cc -std=c99 -DZOV_FREESTANDING -Dmain=zov_generated_main \
+        -I"$ROOT/lib/std" -c "$TMP/region-failure.c" -o "$TMP/region-failure.o" \
+    && cc -std=c99 "$ROOT/tests/region_failure.c" "$TMP/region-failure.o" \
+        -o "$TMP/region-failure" \
+    && run_limited "$TMP/region-failure.out" "$TMP/region-failure.err" \
+        "$TMP/region-failure"; then
+    pass "region allocation failure, retry and matched release"
+else
+    fail "region allocation failure, retry and matched release"
+    show_file "$TMP/region-failure.emit.err"
+    show_file "$TMP/region-failure.err"
+fi
 if cc -std=c99 -pedantic-errors -Wall -Wextra -Werror \
     -I"$ROOT/lib/std" "$ROOT/tests/allocator_adapter.c" \
     -o "$TMP/allocator-adapter" >"$TMP/allocator-adapter.build.out" \

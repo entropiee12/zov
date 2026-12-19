@@ -1,0 +1,10 @@
+// MUST FAIL: counting a loop twice must not expire the view early.
+use std::arena as arena;
+export fn main() i32 = {
+    let mut r = arena::heap();
+    assert(r.tryalloc(1usize, 1usize));
+    let view = r.bytes();
+    for (let i in 0..1) { assert(i == 0); };
+    r.reset();
+    return view[0] as i32;
+};

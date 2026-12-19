@@ -1,0 +1,6 @@
+// MUST FAIL: a temporary region has no stable owner for the returned slice.
+use std::arena as arena;
+fn escape() []u8 = {
+    return arena::heap().bytes();
+};
+export fn main() i32 = { return 0; };

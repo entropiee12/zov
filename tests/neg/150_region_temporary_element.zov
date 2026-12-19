@@ -1,0 +1,9 @@
+// MUST FAIL: borrowing an element of a temporary slice retains the owner.
+use std::arena as arena;
+export fn main() i32 = {
+    let mut r = arena::heap();
+    assert(r.tryalloc(4usize, 1usize));
+    let item = &r.bytes()[0];
+    r.free();
+    return (*item) as i32;
+};

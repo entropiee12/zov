@@ -22,6 +22,10 @@ in each environment and what they depend on.
 
 ## Notes
 
+- [Byte regions](ownership.md#byte-regions-and-raw-arenas) provide a
+  fixed-capacity or heap-growing scratch buffer with recoverable allocation
+  and borrowed slices. The raw `Arena` remains available for pointer users.
+
 - Strict C99 portability and operating-system portability are different
   claims. Several hosted modules use operating-system APIs through the
   private `lib/std/zov_compat.h` adapter, which has POSIX and Windows

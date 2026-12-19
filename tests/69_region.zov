@@ -1,0 +1,77 @@
+// ENT-52: the same algorithm accepts a bounded arena or a growing heap.
+use std::arena as arena;
+
+// Borrowed parameters can lend a subview back to the caller.
+fn prefix(r: &arena::Region) []u8 = {
+    let data = r.bytes();
+    return data[0usize..1usize];
+};
+
+fn firstbyte(r: &arena::Region) &u8 = {
+    return &r.bytes()[0usize];
+};
+
+fn exercise(owner: arena::Region) arena::Region = {
+    let mut r = owner;
+    assert(r.bytes().len == 0usize);
+    assert(r.tryalloc(3usize, 1usize));
+    let mut first = r.bytes();
+    assert(first.len == 3usize);
+    first[0usize] = 42u8;
+    assert(r.tryalloc(2usize, 8usize));
+    let data = r.bytes();
+    assert(data.len == 10usize);
+    assert(data[0usize] == 42u8);
+    assert(data[3usize] == 0u8);
+    assert(data[9usize] == 0u8);
+    assert(!r.tryalloc(1usize, 0usize));
+    assert(!r.tryalloc(1usize, 3usize));
+    assert(!r.tryalloc(1usize, 16usize));
+    assert(!r.tryalloc(~0usize, 8usize));
+    assert(r.tryalloc(0usize, 8usize));
+    assert(r.offset == 10usize);
+    let part = prefix(&r);
+    assert(part[0usize] == 42u8);
+    let firstref = firstbyte(&r);
+    assert((*firstref) == 42u8);
+    let mut total: usize = 0usize;
+    for (let b in r.bytes()) {
+        total += b as usize;
+    };
+    assert(total == 42usize);
+    r.reset();
+    assert(r.bytes().len == 0usize);
+    assert(r.tryalloc(1usize, 1usize));
+    assert(r.bytes()[0usize] == 0u8);
+    return r;
+};
+
+export fn main() i32 = {
+    let mut bounded = arena::fixed(10usize);
+    bounded = exercise(bounded);
+    assert(!bounded.tryalloc(3usize, 8usize));
+    assert(bounded.offset == 1usize);
+    assert(bounded.tryalloc(2usize, 8usize));
+    assert(!bounded.tryalloc(1usize, 1usize));
+    bounded.free();
+    let mut growing = arena::heap();
+    growing = exercise(growing);
+    assert(growing.tryalloc(100usize, 4usize));
+    assert(growing.bytes().len == 104usize);
+    growing.free();
+    let mut empty = arena::fixed(0usize);
+    assert(!empty.tryalloc(1usize, 1usize));
+    assert(empty.tryalloc(0usize, 1usize));
+    assert(empty.bytes().len == 0usize);
+    empty.free();
+
+    // The deferred release must not artificially extend unrelated views.
+    let mut scratch = arena::fixed(64usize);
+    defer scratch.free();
+    assert(scratch.tryalloc(4usize, 4usize));
+    let mut data = scratch.bytes();
+    data[0usize] = 42u8;
+    assert(data[0usize] == 42u8);
+    scratch.reset();
+    return 0;
+};

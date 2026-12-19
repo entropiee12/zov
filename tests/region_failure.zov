@@ -1,0 +1,53 @@
+// Exercise the recoverable arena through the allocator hooks in region_failure.c.
+use std::arena as arena;
+use std::mem as mem;
+
+export fn main() i32 = {
+    let mut r = arena::heap();
+    if (r.tryalloc(4usize, 1usize)) {
+        return 1;
+    };
+    if (r.offset != 0usize) {
+        return 2;
+    };
+    if (!r.tryalloc(4usize, 1usize)) {
+        return 3;
+    };
+    let mut data = r.bytes();
+    data[0usize] = 73u8;
+    if (r.tryalloc(1048576usize, 1usize)) {
+        return 4;
+    };
+    if (r.offset != 4usize) {
+        return 5;
+    };
+    let retained = r.bytes();
+    if (retained[0usize] != 73u8) {
+        return 6;
+    };
+    r.free();
+    let mut fixed = arena::fixed(16usize);
+    if (fixed.tryalloc(2usize, 1usize)) {
+        return 7;
+    };
+    if (fixed.offset != 0usize) {
+        return 8;
+    };
+    if (!fixed.tryalloc(2usize, 1usize)) {
+        return 8;
+    };
+    let mut fixed_data = fixed.bytes();
+    fixed_data[0usize] = 99u8;
+    fixed.reset();
+    if (!fixed.tryalloc(2usize, 1usize)) {
+        return 9;
+    };
+    if (fixed.bytes()[0usize] != 0u8) {
+        return 9;
+    };
+    mem::drop(fixed);
+    let mut last = arena::heap();
+    defer last.free();
+    assert(last.tryalloc(1usize, 1usize));
+    return 0;
+};

@@ -69,3 +69,12 @@ export fn reallocbuf[T](ptr: *T, new_count: usize)*T = {
 export fn freeptr[T](ptr: *T) void = {
     runtime::zov_rt_free(ptr as *void);
 };
+
+// Recoverable byte storage for region growth. The old allocation remains
+// valid on failure. Successful growth does not initialize the added bytes.
+export fn tryresizebytes(ptr: nullable * u8, size: usize) nullable * u8 = {
+    if (size == 0usize) {
+        return null;
+    };
+    return runtime::zov_rt_realloc(ptr as nullable * void, size) as nullable * u8;
+};

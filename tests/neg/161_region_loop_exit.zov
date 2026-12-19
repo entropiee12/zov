@@ -1,0 +1,17 @@
+// MUST FAIL: an exiting branch still needs its own live views.
+use std::arena as arena;
+export fn main() i32 = {
+    let mut r = arena::heap();
+    assert(r.tryalloc(1usize, 1usize));
+    while (true) {
+        let view = r.bytes();
+        if (view.len == 1usize) {
+            r.reset();
+            assert(view[0] == 0u8);
+            break;
+        };
+        return 2;
+    };
+    r.free();
+    return 0;
+};
