@@ -64,5 +64,14 @@ export fn main() i32 = {
     assert(empty.tryalloc(0usize, 1usize));
     assert(empty.bytes().len == 0usize);
     empty.free();
+
+    // The deferred release must not artificially extend unrelated views.
+    let mut scratch = arena::fixed(64usize);
+    defer scratch.free();
+    assert(scratch.tryalloc(4usize, 4usize));
+    let mut data = scratch.bytes();
+    data[0usize] = 42u8;
+    assert(data[0usize] == 42u8);
+    scratch.reset();
     return 0;
 };

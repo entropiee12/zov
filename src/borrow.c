@@ -55,6 +55,7 @@ typedef struct Borrow {
     DA(BVar) vars;
     DA(Loan) loans;
     int pos;
+    int scanning_defer;
     size_t cleanup_loop_base;
     int read_only; /* String operands of concat/print are borrowed, not moved */
     DA(struct UseRec) uses; /* pre-scanned last-use position per name */
@@ -580,44 +581,58 @@ static int root_is_local(Borrow *b, const char *root)
 /* ---- last-use pre-scan (NLL release points) ---- */
 
 static void note_use(Borrow *b, Expr *e);
-static void note_use_range(Borrow *b, Stmt *s);
+static void note_use_stmt(Borrow *b, Stmt *s);
+
+/* A deferred expression reads its arguments at this block's exit. Its
+ * body is not an extra statement in the forward borrow-checking walk. */
+static void note_use_block(Borrow *b, Block *block)
+{
+    for (size_t i = 0; i < block->stmts.len; i++)
+        note_use_stmt(b, block->stmts.items[i]);
+    int saved = b->scanning_defer;
+    b->scanning_defer = 1;
+    for (size_t i = 0; i < block->stmts.len; i++) {
+        Stmt *stmt = block->stmts.items[i];
+        if (stmt->kind == ST_DEFER)
+            note_use_stmt(b, stmt->u.defer);
+    }
+    b->scanning_defer = saved;
+}
 
 static void note_use_stmt(Borrow *b, Stmt *s)
 {
-    b->pos++;
+    if (!b->scanning_defer)
+        b->pos++;
     switch (s->kind) {
     case ST_LET: note_use(b, s->u.let.init); return;
-    case ST_DEFER: note_use_stmt(b, s->u.defer); return;
+    case ST_DEFER: return; /* handled at the enclosing block exit */
     case ST_IF:
         note_use(b, s->u.iff.cond);
-        for (size_t i = 0; i < s->u.iff.then_blk->stmts.len; i++)
-            note_use_stmt(b, s->u.iff.then_blk->stmts.items[i]);
+        note_use_block(b, s->u.iff.then_blk);
         if (s->u.iff.else_stmt) {
             if (s->u.iff.else_stmt->kind == ST_IF)
                 note_use_stmt(b, s->u.iff.else_stmt);
             else
-                for (size_t i = 0; i < s->u.iff.else_stmt->u.block->stmts.len; i++)
-                    note_use_stmt(b, s->u.iff.else_stmt->u.block->stmts.items[i]);
+                note_use_block(b, s->u.iff.else_stmt->u.block);
         }
         return;
     case ST_WHILE:
         note_use(b, s->u.whilee.cond);
-        for (size_t i = 0; i < s->u.whilee.body->stmts.len; i++)
-            note_use_stmt(b, s->u.whilee.body->stmts.items[i]);
+        note_use_block(b, s->u.whilee.body);
         return;
     case ST_FOR_RANGE:
-        note_use_range(b, s);
+        note_use(b, s->u.forr.start);
+        note_use(b, s->u.forr.end);
+        note_use_block(b, s->u.forr.body);
         return;
     case ST_FOR_EACH:
         note_use(b, s->u.foreach.iter);
-        for (size_t i = 0; i < s->u.foreach.body->stmts.len; i++)
-            note_use_stmt(b, s->u.foreach.body->stmts.items[i]);
+        note_use_block(b, s->u.foreach.body);
         return;
     case ST_RETURN: note_use(b, s->u.ret); return;
     case ST_EXPR: note_use(b, s->u.expr); return;
     case ST_BLOCK:
-        for (size_t i = 0; i < s->u.block->stmts.len; i++)
-            note_use_stmt(b, s->u.block->stmts.items[i]);
+        note_use_block(b, s->u.block);
         return;
     default: return;
     }
@@ -688,10 +703,7 @@ static void note_use(Borrow *b, Expr *e)
         for (size_t i = 0; i < e->u.match.arms.len; i++) {
             MatchArm *a = &e->u.match.arms.items[i];
             if (a->jump) {
-                if (a->jump->kind == ST_BLOCK) {
-                    for (size_t j = 0; j < a->jump->u.block->stmts.len; j++)
-                        note_use_stmt(b, a->jump->u.block->stmts.items[j]);
-                }
+                note_use_stmt(b, a->jump);
             } else {
                 note_use(b, a->val);
             }
@@ -2814,18 +2826,6 @@ static void tick(Borrow *b)
             b->loans.items[i].active = 0;
 }
 
-static void note_use_range(Borrow *b, Stmt *s);
-
-static int b_stmt(Borrow *b, Stmt *s);
-static void note_use_stmt(Borrow *b, Stmt *s);
-static void note_use_range(Borrow *b, Stmt *s)
-{
-    note_use(b, s->u.forr.start);
-    note_use(b, s->u.forr.end);
-    for (size_t i = 0; i < s->u.forr.body->stmts.len; i++)
-        note_use_stmt(b, s->u.forr.body->stmts.items[i]);
-}
-
 /* The borrow checker restores its entry snapshot after a loop. Until
  * cleanup has per-edge loop facts, never carry an outer binding's cleanup
  * proof across a loop. New owners declared inside the body can still
@@ -2869,7 +2869,6 @@ static void check_loop_reinitialization(Borrow *b, BVar *base,
 
 static int b_foreach(Borrow *b, Stmt *s)
 {
-    tick(b);
     invalidate_loop_cleanup(b);
     bx_expr(b, s->u.foreach.iter);
     /* Both the iterable and any backing storage of a slice are live
@@ -2922,7 +2921,6 @@ static int b_foreach(Borrow *b, Stmt *s)
 
 static int b_range(Borrow *b, Stmt *s)
 {
-    tick(b);
     invalidate_loop_cleanup(b);
     bx_expr(b, s->u.forr.start);
     bx_expr(b, s->u.forr.end);
@@ -3200,8 +3198,7 @@ static void borrow_fn(Borrow *b, Decl *d)
     b->pos = 0;
     b->uses.len = 0;
     /* NLL pre-scan: last lexical use of every name precedes the checks */
-    for (size_t i = 0; i < d->u.fn.body->stmts.len; i++)
-        note_use_stmt(b, d->u.fn.body->stmts.items[i]);
+    note_use_block(b, d->u.fn.body);
     b->pos = 0;
     b->vars.len = 0;
     for (size_t i = 0; i < d->u.fn.params.len; i++) {
@@ -3218,8 +3215,7 @@ static void borrow_test(Borrow *b, Decl *d)
     b->loans.len = 0;
     b->pos = 0;
     b->uses.len = 0;
-    for (size_t i = 0; i < d->u.test.body->stmts.len; i++)
-        note_use_stmt(b, d->u.test.body->stmts.items[i]);
+    note_use_block(b, d->u.test.body);
     b->pos = 0;
     b->vars.len = 0;
     b_block(b, d->u.test.body);
