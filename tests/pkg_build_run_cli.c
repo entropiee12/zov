@@ -43,14 +43,8 @@ int main(void)
     lock.packages.len = 2;
     strcpy(entries[0].name, "remote");
     strcpy(entries[1].name, "local");
-#ifdef _WIN32
-    assert(_putenv_s("ZOVC", "test-zovc") == 0);
-#else
-    assert(setenv("ZOVC", "test-zovc", 1) == 0);
-#endif
-
     child_status = 17;
-    assert(pkg_native_build_run("build", &pkg, &lock, dirs, 1,
+    assert(pkg_native_build_run("build", "test-zovc", &pkg, &lock, dirs, 1,
                                 0, NULL) == 17);
     assert(captured_count == 9);
     assert(strcmp(captured[0], "test-zovc") == 0);
@@ -63,11 +57,11 @@ int main(void)
     assert(strcmp(captured[7], "--pkg") == 0);
     assert(strcmp(captured[8], "local=/cache/path with spaces") == 0);
 
-    assert(pkg_native_build_run("build", &pkg, &lock, dirs, 0,
+    assert(pkg_native_build_run("build", "test-zovc", &pkg, &lock, dirs, 0,
                                 1, NULL) == 17);
     assert(captured_count == 8);
 
-    assert(pkg_native_build_run("run", &pkg, &lock, dirs, 0,
+    assert(pkg_native_build_run("run", "test-zovc", &pkg, &lock, dirs, 0,
                                 7, run_argv) == 17);
     assert(captured_count == 16);
     assert(strcmp(captured[1], "run") == 0);
@@ -77,7 +71,8 @@ int main(void)
     for (size_t i = 0; i < 7; ++i)
         assert(strcmp(captured[9 + i], run_argv[i]) == 0);
 
-    assert(pkg_native_build_run("run", &pkg, &lock, dirs, 0, 0, NULL) == 17);
+    assert(pkg_native_build_run("run", "test-zovc", &pkg, &lock, dirs, 0,
+                                0, NULL) == 17);
     assert(captured_count == 9);
     assert(strcmp(captured[8], "--") == 0);
 
@@ -95,7 +90,7 @@ int main(void)
                  (unsigned long)i);
         large_dirs[i] = dir_names[i];
     }
-    assert(pkg_native_build_run("run", &pkg, &large_lock, large_dirs, 0,
+    assert(pkg_native_build_run("run", "test-zovc", &pkg, &large_lock, large_dirs, 0,
                                 7, run_argv) == 17);
     assert(captured_count == 2 + (pkg.edition[0] ? 2 : 0)
                               + 2 * large_lock.packages.len + 1 + 7);
@@ -104,11 +99,11 @@ int main(void)
     free(large_entries);
     free(large_dirs);
 
-    assert(pkg_native_build_run("run", &pkg, &lock, NULL, 0,
+    assert(pkg_native_build_run("run", "test-zovc", &pkg, &lock, NULL, 0,
                                 0, NULL) == 1);
-    assert(pkg_native_build_run("unknown", &pkg, &lock, dirs, 0,
+    assert(pkg_native_build_run("unknown", "test-zovc", &pkg, &lock, dirs, 0,
                                 0, NULL) == 1);
-    assert(pkg_native_build_run("run", &pkg, &lock, dirs, 0,
+    assert(pkg_native_build_run("run", "test-zovc", &pkg, &lock, dirs, 0,
                                 1, NULL) == 1);
     return 0;
 }

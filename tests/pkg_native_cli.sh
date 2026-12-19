@@ -400,6 +400,114 @@ test -f target/app || test -f target/app.exe
 "$zov" pkg run --offline > run.log
 grep -F 'triple(7)=21' run.log
 
+# Installation resolves the fetched graph offline and passes every package
+# mapping to the selected compiler, including transitive dependencies.
+install_repo=$tmp/install-dependency
+install_project=$tmp/install-graph
+mkdir -p "$install_repo/src" "$install_repo/leaf/src" "$install_project/src"
+cat > "$install_repo/zov.toml" <<'EOF'
+[package]
+name = "install-dependency"
+version = "1.0.0"
+[dependencies]
+leaf = { path = "leaf" }
+EOF
+printf '%s\n' '[package]' 'name = "leaf"' \
+    > "$install_repo/leaf/zov.toml"
+printf '%s\n' 'export fn value() i32 = { return 21; };' \
+    > "$install_repo/leaf/src/lib.zov"
+printf '%s\n' 'use leaf;' \
+    'export fn value() i32 = { return leaf::value(); };' \
+    > "$install_repo/src/lib.zov"
+git -C "$install_repo" init -qb main
+git -C "$install_repo" config user.name 'ZOV package CLI test'
+git -C "$install_repo" config user.email 'zov-test@example.invalid'
+git -C "$install_repo" add .
+git -C "$install_repo" commit -qm initial
+install_rev=$(git -C "$install_repo" rev-parse HEAD)
+install_url=$(file_url "$install_repo")
+cat > "$install_project/zov.toml" <<EOF
+[package]
+name = "install-graph"
+edition = "2026"
+[dependencies]
+dep = { git = "$install_url", rev = "$install_rev" }
+EOF
+cat > "$install_project/src/main.zov" <<'EOF'
+use dep;
+use std::io;
+export fn main() i32 = { io::println("value={dep::value()}"); return 0; };
+EOF
+(
+    cd "$install_project"
+    export ZOV_HOME="$tmp/install-graph-home"
+    "$zov" pkg fetch
+    cp zov.lock "$tmp/install-graph.lock"
+)
+mv "$install_repo" "$tmp/install-dependency-unavailable"
+mkdir "$tmp/install-compiler-override"
+cat > "$tmp/install-compiler-override/compiler.c" <<'EOF'
+#include <stdlib.h>
+#include <string.h>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+int main(int argc, char **argv)
+{
+    const char *compiler = getenv("ZOV_TEST_COMPILER");
+    if (!compiler || argc < 5 || strcmp(argv[1], "build"))return 90;
+    int edition = 0, release = 0, dep = 0, leaf = 0;
+    for (int i = 2; i < argc; ++i) {
+        if (!strcmp(argv[i], "--edition") && i + 1 < argc
+            && !strcmp(argv[i + 1], "2026"))edition = 1;
+        if (!strcmp(argv[i], "--release"))release = 1;
+        if (!strncmp(argv[i], "dep=", 4))dep = 1;
+        if (!strncmp(argv[i], "leaf=", 5))leaf = 1;
+    }
+    if (!edition || !release || !dep || !leaf)return 91;
+    if (getenv("ZOV_TEST_COMPILER_FAIL"))return 37;
+    argv[0] = (char *)compiler;
+#ifdef _WIN32
+    return _spawnv(_P_WAIT, compiler, (const char * const *)argv);
+#else
+    execv(compiler, argv);
+    return 92;
+#endif
+}
+EOF
+(
+    cd "$tmp/install-compiler-override"
+    "${CC:-cc}" compiler.c -o compiler.exe
+    test_compiler=$zov
+    install_source=$install_project
+    install_prefix=$tmp/install-graph-prefix
+    install_home=$tmp/install-graph-home
+    if command -v cygpath >/dev/null 2>&1; then
+        test_compiler=$(cygpath -am "$zov")
+        install_source=$(cygpath -am "$install_project")
+        install_prefix=$(cygpath -am "$install_prefix")
+        install_home=$(cygpath -am "$install_home")
+    fi
+    export ZOV_TEST_COMPILER="$test_compiler" ZOV_HOME="$install_home"
+    ZOVC=./compiler.exe "$zov" pkg install "$install_source" --prefix "$install_prefix"
+    installed=$install_prefix/bin/install-graph
+    if [ -f "$installed.exe" ]; then installed=$installed.exe; fi
+    "$installed" > "$tmp/install-graph.out"
+    grep -F 'value=21' "$tmp/install-graph.out"
+    cmp "$tmp/install-graph.lock" "$install_project/zov.lock"
+    rc=0
+    ZOV_TEST_COMPILER_FAIL=1 ZOVC=./compiler.exe \
+        "$zov" pkg install "$install_source" --prefix "$install_prefix" || rc=$?
+    test "$rc" -eq 37
+    cmp "$tmp/install-graph.lock" "$install_project/zov.lock"
+    ZOV_HOME="$install_home-missing" ZOVC=./compiler.exe \
+        "$zov" pkg install "$install_source" --prefix "$install_prefix" \
+        > "$tmp/install-missing.log" 2>&1 && exit 1
+    cmp "$tmp/install-graph.lock" "$install_project/zov.lock"
+)
+
 # Manager options end at --. Preserve each subsequent argument literally.
 mkdir -p "$tmp/run-arguments/src"
 cat > "$tmp/run-arguments/zov.toml" <<'EOF'

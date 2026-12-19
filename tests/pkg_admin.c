@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #define _POSIX_C_SOURCE 200809L
 #include "../pkg/admin.h"
+#include "../pkg/cli.h"
+#include "../include/platform.h"
 
 #include <assert.h>
 #include <errno.h>
@@ -28,6 +30,13 @@ void fatal(const char *fmt, ...)
     fputc('\n', stderr);
     va_end(ap);
     exit(70);
+}
+
+/* The resolver is exercised by the package CLI integration tests. */
+int pkg_native_install_build(const char *compiler)
+{
+    char *args[] = {(char *)"zovc", (char *)"build", (char *)"--release", NULL};
+    return zov_run_argv(compiler, args);
 }
 
 static void write_text(const char *path, const char *text, int executable)

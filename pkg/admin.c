@@ -6,6 +6,7 @@
 #endif
 
 #include "admin.h"
+#include "cli.h"
 #include "pkg.h"
 #include "../lib/std/zov_compat.h"
 
@@ -167,7 +168,6 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
     Pkg package;
     PkgError error;
     int rc;
-    char *build_argv[] = {(char *)"zovc", (char *)"build", (char *)"--release", NULL};
 
     if (argc != 1 && argc != 3) {
         fprintf(stderr, "usage: zovc pkg install PATH [--prefix DIR]\n");
@@ -243,7 +243,7 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
         pkg_free(&package);
         return 1;
     }
-    rc = zov_run_argv(compiler, build_argv);
+    rc = pkg_native_install_build(compiler);
     if (zov_chdir(cwd) != 0) {
         fprintf(stderr, "zov pkg: cannot return to original directory\n");
         pkg_free(&package);

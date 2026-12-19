@@ -481,7 +481,9 @@ static int dispatch_init(int argc, char **argv)
     return status < 0 ? 1 : status;
 }
 
-int pkg_native_fetch_lock(int argc, char **argv)
+static int native_project_command(int argc, char **argv,
+                                  const char *compiler_override,
+                                  int write_lock)
 {
     struct stat st;
     PkgLock lock = {0};
@@ -506,7 +508,8 @@ int pkg_native_fetch_lock(int argc, char **argv)
     is_check = !strcmp(command, "check");
     is_build = !strcmp(command, "build");
     is_run = !strcmp(command, "run");
-    if ((is_build || is_run || is_check || !strcmp(command, "install")
+    if (!compiler_override
+        && (is_build || is_run || is_check || !strcmp(command, "install")
          || !strcmp(command, "toolchain") || !strcmp(command, "version")
          || !strcmp(command, "--version") || !strcmp(command, "-V"))
         && !zov_command_available(getenv("ZOVC"))) {
@@ -638,7 +641,7 @@ int pkg_native_fetch_lock(int argc, char **argv)
         fprintf(stderr, "zov pkg: error: %s\n", error.message);
         goto done;
     }
-    if (pkg_lock_write_atomic(&lock, "zov.lock", &error) != 0) {
+    if (write_lock && pkg_lock_write_atomic(&lock, "zov.lock", &error) != 0) {
         fprintf(stderr, "zov pkg: error: %s\n", error.message);
         goto done;
     }
@@ -648,8 +651,10 @@ int pkg_native_fetch_lock(int argc, char **argv)
     } else if (is_check) {
         result = pkg_native_project_check(&pkg, &lock, package_dirs, release);
     } else {
-        result = pkg_native_build_run(command, &pkg, &lock, package_dirs,
-                                      release, run_argc, run_args);
+        result = pkg_native_build_run(command, compiler_override
+                                     ? compiler_override : getenv("ZOVC"),
+                                     &pkg, &lock, package_dirs,
+                                     release, run_argc, run_args);
     }
 done:
     pkg_lock_free(&lock);
@@ -658,4 +663,17 @@ done:
     free(package_dirs);
     free(run_args);
     return result;
+}
+
+int pkg_native_fetch_lock(int argc, char **argv)
+{
+    return native_project_command(argc, argv, NULL, 1);
+}
+
+int pkg_native_install_build(const char *compiler)
+{
+    char *args[] = {(char *)"zov", (char *)"build", (char *)"--offline",
+                    (char *)"--release", NULL};
+    int status = native_project_command(4, args, compiler, 0);
+    return status < 0 ? 1 : status;
 }
