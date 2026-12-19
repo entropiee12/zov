@@ -510,8 +510,8 @@ static int native_project_command(int argc, char **argv,
     is_run = !strcmp(command, "run");
     if (!compiler_override
         && (is_build || is_run || is_check || !strcmp(command, "install")
-         || !strcmp(command, "toolchain") || !strcmp(command, "version")
-         || !strcmp(command, "--version") || !strcmp(command, "-V"))
+            || !strcmp(command, "toolchain") || !strcmp(command, "version")
+            || !strcmp(command, "--version") || !strcmp(command, "-V"))
         && !zov_command_available(getenv("ZOVC"))) {
         char self[PKG_CLI_PATH_CAP];
         if (zov_executable_path(self, sizeof(self)) <= 0
@@ -653,8 +653,8 @@ static int native_project_command(int argc, char **argv,
     } else {
         result = pkg_native_build_run(command, compiler_override
                                      ? compiler_override : getenv("ZOVC"),
-                                     &pkg, &lock, package_dirs,
-                                     release, run_argc, run_args);
+                                      &pkg, &lock, package_dirs,
+                                      release, run_argc, run_args);
     }
 done:
     pkg_lock_free(&lock);
