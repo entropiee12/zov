@@ -14,14 +14,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-int pkg_native_build_run(const char *command, const Pkg *pkg,
+int pkg_native_build_run(const char *command, const char *compiler,
+                         const Pkg *pkg,
                          const PkgLock *lock,
                          const char *const *package_dirs, int release,
                          int run_argc, const char *const *run_argv)
 {
     char **args = NULL;
     char **package_args = NULL;
-    const char *compiler;
     size_t used = 0, arg_count, base_count;
     int result = 1;
     if (!command || (strcmp(command, "build") && strcmp(command, "run"))) {
@@ -37,7 +37,6 @@ int pkg_native_build_run(const char *command, const Pkg *pkg,
         fprintf(stderr, "zov pkg: error: invalid run arguments\n");
         return 1;
     }
-    compiler = getenv("ZOVC");
     if (!compiler || !*compiler)compiler = "zovc";
     base_count = 2 + (pkg->edition[0] ? 2 : 0) + (release ? 1 : 0)
                  + (!strcmp(command, "run") ? 1 : 0) + 1;
