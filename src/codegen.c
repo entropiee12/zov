@@ -2074,14 +2074,15 @@ static int emit_stmt_body(CG *cg, Stmt *s)
 {
     switch (s->kind) {
     case ST_LET: {
+        if (!s->u.let.ty)
+            ice("missing type for local %s", s->u.let.name);
         emit_var(&*cg->cur, cg, s->u.let.ty, mangle_local(s->u.let.name));
         if (!s->u.let.init) {
             /* init-less let: C99 {0} zero-fills every member/element */
             buf_puts(&*cg->cur, " = {0};\n");
             return 0;
         }
-        if (s->u.let.init->kind == EX_ARR_LIT && s->u.let.ty
-            && s->u.let.ty->kind == TY_ARRAY) {
+        if (s->u.let.init->kind == EX_ARR_LIT && s->u.let.ty->kind == TY_ARRAY) {
             /* arrays take initializer lists, not compound literals */
             buf_puts(&*cg->cur, " = { ");
             for (size_t i = 0; i < s->u.let.init->u.elems.len; i++) {
