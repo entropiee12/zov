@@ -252,6 +252,8 @@ static Type *union_ok_member(Type *u)
 
 static const char *c_type(CG *cg, Type *t)
 {
+    if (!t)
+        ice("missing type during C99 generation");
     switch (t->kind) {
     case TY_VOID: return "void";
     case TY_I8: return "int8_t";
@@ -2074,8 +2076,6 @@ static int emit_stmt_body(CG *cg, Stmt *s)
 {
     switch (s->kind) {
     case ST_LET: {
-        if (!s->u.let.ty)
-            ice("missing type for local %s", s->u.let.name);
         emit_var(&*cg->cur, cg, s->u.let.ty, mangle_local(s->u.let.name));
         if (!s->u.let.init) {
             /* init-less let: C99 {0} zero-fills every member/element */
