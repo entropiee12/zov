@@ -276,25 +276,90 @@ static int cmd_project(const char *dir, int release, int test_mode,
         }
     }
 
+#ifndef ZOV_BOOTSTRAP
+    /* Use only the existing lock and cache. Explicit --pkg mappings take
+     * precedence and do not require a fetched package or a manifest. */
+    size_t omit_cap = cli_pkgs_len + pkg.deps.len, omit_count = 0;
+    const char **omit = omit_cap ? calloc(omit_cap, sizeof(*omit)) : NULL;
+    char (*omit_names)[sizeof(pkg.deps.items[0].name)] =
+        omit_cap ? calloc(omit_cap, sizeof(*omit_names)) : NULL;
+    if (omit_cap && (!omit || !omit_names)) {
+        fprintf(stderr, "zovc: out of memory\n");
+        free(omit);
+        free(omit_names);
+        pkg_free(&pkg);
+        return 1;
+    }
+    for (size_t i = 0; i < cli_pkgs_len; ++i) {
+        snprintf(omit_names[omit_count], sizeof(*omit_names), "%s", cli_pkgs[i].name);
+        omit[omit_count] = omit_names[omit_count];
+        omit_count++;
+    }
+    /* Compiler mappings also accept standalone files and absolute paths.
+     * These need no package manifest and retain their existing behavior. */
+    for (size_t i = 0; i < pkg.deps.len; ++i) {
+        const PkgDep *dep = &pkg.deps.items[i];
+        if (dep->source_type != PKG_DEP_SOURCE_PATH)continue;
+        char child_manifest[1024];
+        int n = snprintf(child_manifest, sizeof(child_manifest), "%s/%s/zov.toml",
+                         pkg.dir, dep->path);
+        if (zov_path_is_absolute(dep->path) || n < 0
+            || (size_t)n >= sizeof(child_manifest) || access(child_manifest, F_OK) != 0) {
+            snprintf(omit_names[omit_count], sizeof(*omit_names), "%s", dep->name);
+            omit[omit_count] = omit_names[omit_count];
+            omit_count++;
+        }
+    }
+    PkgLock cached = {0};
+    int cached_rc = pkg_native_resolve_cached(toml, omit, omit_count,
+                                              &cached, &pkg_error);
+    if (cached_rc < 0) {
+        fprintf(stderr, "zovc: error: %s\n", pkg_error.message);
+        free(omit);
+        free(omit_names);
+        pkg_free(&pkg);
+        return 1;
+    }
+    if (cached_rc == 0) {
+        for (size_t i = 0; i < cached.packages.len; ++i) {
+            PkgLockEntry *entry = &cached.packages.items[i];
+            size_t j;
+            for (j = 0; j < omit_count; ++j)
+                if (!strcmp(omit[j], entry->name))break;
+            if (j < omit_count)continue;
+            PkgDep *dep = pkg_find_dep(&pkg, entry->name);
+            if (!dep) {
+                PkgDep added = {0};
+                snprintf(added.name, sizeof(added.name), "%s", entry->name);
+                da_push(&pkg.deps, added);
+                dep = &pkg.deps.items[pkg.deps.len - 1];
+            }
+            if (strlen(entry->resolved_dir) >= sizeof(dep->path)) {
+                fprintf(stderr, "zovc: error: package path is too long for '%s'\n",
+                        entry->name);
+                free(omit);
+                free(omit_names);
+                pkg_lock_free(&cached);
+                pkg_free(&pkg);
+                return 1;
+            }
+            strcpy(dep->path, entry->resolved_dir);
+            dep->source_type = PKG_DEP_SOURCE_PATH;
+        }
+        pkg_lock_free(&cached);
+    }
+    free(omit);
+    free(omit_names);
+#endif
+
     for (size_t i = 0; i < pkg.deps.len; i++) {
         PkgDep *d = &pkg.deps.items[i];
         if (d->path[0] != '\0')
             continue;
-        if (d->git[0] != '\0' || d->url[0] != '\0') {
-            char cand[1024];
-            snprintf(cand, sizeof(cand), "%s/.zov/deps/%s", pkg.dir, d->name);
-            if (access(cand, F_OK) == 0) {
-                copy_clamped(d->path, sizeof(d->path), cand);
-                continue;
-            }
-            snprintf(cand, sizeof(cand), "%s/.zov/cache/git/%s", pkg.dir, d->name);
-            if (access(cand, F_OK) == 0) {
-                copy_clamped(d->path, sizeof(d->path), cand);
-                continue;
-            }
-            fprintf(stderr, "zovc: error: dependency '%s' requires network access. "
-                    "Run 'zov pkg fetch' or 'zov pkg build' to fetch dependencies, "
-                    "or map locally with --pkg\n", d->name);
+        if (d->source_type == PKG_DEP_SOURCE_GIT
+            || d->source_type == PKG_DEP_SOURCE_URL) {
+            fprintf(stderr, "zovc: error: dependency '%s' has no cached lock pin. "
+                    "Run 'zov pkg fetch' or map it locally with --pkg\n", d->name);
             pkg_free(&pkg);
             return 1;
         }

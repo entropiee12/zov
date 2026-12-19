@@ -22,6 +22,8 @@ typedef struct ResolveContext {
     PkgError *error;
     char (*active_dirs)[PKG_RESOLVE_PATH_CAP];
     size_t active_count;
+    const char *const *omit;
+    size_t omit_count;
 } ResolveContext;
 
 static void resolve_error(PkgError *error, PkgErrorCode code, size_t line,
@@ -285,6 +287,10 @@ static int resolve_manifest(ResolveContext *ctx, const Pkg *pkg,
                             const char *parent_id)
 {
     for (size_t i = 0; i < pkg->deps.len; i++) {
+        size_t j;
+        for (j = 0; j < ctx->omit_count; ++j)
+            if (!strcmp(pkg->deps.items[i].name, ctx->omit[j]))break;
+        if (j < ctx->omit_count)continue;
         char child_dir[PKG_RESOLVE_PATH_CAP];
         char commit[128] = "";
         memset(child_dir, 0, sizeof(child_dir));
@@ -295,8 +301,9 @@ static int resolve_manifest(ResolveContext *ctx, const Pkg *pkg,
     return 1;
 }
 
-int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
-                void *context, PkgLock *lock, PkgError *error)
+int pkg_resolve_except(const char *manifest_path, PkgResolveFetchFn fetch,
+                       void *context, const char *const *omit, size_t omit_count,
+                       PkgLock *lock, PkgError *error)
 {
     PkgError local_error;
     PkgLock result;
@@ -309,7 +316,7 @@ int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
     memset(&result, 0, sizeof(result));
     if (!error)error = &local_error;
     else memset(error, 0, sizeof(*error));
-    if (!manifest_path || !lock) {
+    if (!manifest_path || !lock || (omit_count && !omit)) {
         resolve_error(error, PKG_ERROR_VALUE, 0,
                       "manifest path and empty lock output are required");
         return -1;
@@ -350,6 +357,8 @@ int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
     ctx.error = error;
     ctx.active_dirs = active_dirs;
     ctx.active_count = 1;
+    ctx.omit = omit;
+    ctx.omit_count = omit_count;
     copy_checked(ctx.active_dirs[0], PKG_RESOLVE_PATH_CAP, root_dir);
     int ok = resolve_manifest(&ctx, &root, "root");
     pkg_free(&root);
@@ -360,6 +369,12 @@ int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
     }
     *lock = result;
     return 0;
+}
+
+int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
+                void *context, PkgLock *lock, PkgError *error)
+{
+    return pkg_resolve_except(manifest_path, fetch, context, NULL, 0, lock, error);
 }
 
 int pkg_lock_validate_compiler_aliases(const PkgLock *lock, PkgError *error)

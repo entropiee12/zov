@@ -106,6 +106,10 @@ void pkg_lock_free(PkgLock *lock);
  * free it before reusing it. */
 int pkg_resolve(const char *manifest_path, PkgResolveFetchFn fetch,
                 void *context, PkgLock *lock, PkgError *error);
+/* Resolve while omitting aliases supplied directly by the compiler. */
+int pkg_resolve_except(const char *manifest_path, PkgResolveFetchFn fetch,
+                       void *context, const char *const *omit, size_t omit_count,
+                       PkgLock *lock, PkgError *error);
 /* Compiler --pkg aliases are flat. Reject resolved graphs where one alias
  * would have to select between distinct package directories. */
 int pkg_lock_validate_compiler_aliases(const PkgLock *lock, PkgError *error);

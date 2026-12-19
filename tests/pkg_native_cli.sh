@@ -271,8 +271,10 @@ cmp first.lock zov.lock
 
 # URL dependencies are verified before publication and can be rebuilt offline
 # from the digest-addressed archive when their extracted cache is modified.
-mkdir -p "$tmp/url-package"
+mkdir -p "$tmp/url-package/src"
 printf '%s\n' '[package]' 'name = "archive-child"' > "$tmp/url-package/zov.toml"
+printf '%s\n' 'export fn value() i32 = { return 21; };' \
+    > "$tmp/url-package/src/lib.zov"
 printf '%s\n' 'verified archive payload' > "$tmp/url-package/payload.txt"
 tar -czf "$tmp/archive-child.tar.gz" -C "$tmp/url-package" .
 if command -v sha256sum >/dev/null 2>&1; then
@@ -312,6 +314,42 @@ printf '%s\n' tampered > "url-cache-home/cache/tar/$archive_sha/payload.txt"
 "$zov" pkg fetch --offline
 grep -F 'verified archive payload' "url-cache-home/cache/tar/$archive_sha/payload.txt"
 grep -F "sha256 = \"$archive_sha\"" zov.lock
+mkdir -p src
+printf '%s\n' 'use archive_child;' \
+    'export fn main() i32 = { return archive_child::value() - 21; };' > src/main.zov
+cp zov.lock "$tmp/url-compiler.lock"
+printf '%s\n' 'export fn value() i32 = { return 999; };' \
+    > "url-cache-home/cache/tar/$archive_sha/src/lib.zov"
+(
+    export ZOV_HOME="$url_project/url-cache-home"
+    cd "$tmp"
+    "$zov" check -C "$url_project"
+    "$zov" build -C "$url_project"
+    "$zov" run -C "$url_project"
+)
+grep -F 'return 21' "url-cache-home/cache/tar/$archive_sha/src/lib.zov"
+cmp zov.lock "$tmp/url-compiler.lock"
+
+# Archives with a single enclosing directory use the same read-only lookup.
+tar -czf "$tmp/nested-child.tar.gz" -C "$tmp" url-package
+if command -v sha256sum >/dev/null 2>&1; then
+    nested_sha=$(sha256sum "$tmp/nested-child.tar.gz" | awk '{ print tolower($1) }')
+elif command -v sha256 >/dev/null 2>&1; then
+    nested_sha=$(sha256 -q "$tmp/nested-child.tar.gz" | tr 'A-F' 'a-f')
+else
+    nested_sha=$(shasum -a 256 "$tmp/nested-child.tar.gz" | awk '{ print tolower($1) }')
+fi
+nested_url=$(file_url "$tmp/nested-child.tar.gz")
+printf '%s\n' '[package]' 'name = "url-parent"' '[dependencies]' \
+    "archive_child = { url = \"$nested_url\", sha256 = \"$nested_sha\" }" > zov.toml
+"$zov" pkg fetch
+cp zov.lock "$tmp/nested-url-compiler.lock"
+(
+    export ZOV_HOME="$url_project/url-cache-home"
+    cd "$tmp"
+    "$zov" check -C "$url_project"
+)
+cmp zov.lock "$tmp/nested-url-compiler.lock"
 
 # A digest-verified package with no manifest is rejected after extraction.
 # Its read-only member must not leave a private Windows staging directory.
@@ -445,6 +483,88 @@ EOF
     cp zov.lock "$tmp/install-graph.lock"
 )
 mv "$install_repo" "$tmp/install-dependency-unavailable"
+
+# Compiler project commands read the lock next to -C, resolve nested cached
+# dependencies, and allow a flat --pkg override at any depth.
+inner_repo=$tmp/compiler-inner
+outer_repo=$tmp/compiler-outer
+compiler_project=$tmp/compiler-project
+mkdir -p "$inner_repo/src" "$outer_repo/src" "$compiler_project/src"
+printf '%s\n' '[package]' 'name = "inner"' > "$inner_repo/zov.toml"
+printf '%s\n' 'export fn value() i32 = { return 21; };' \
+    > "$inner_repo/src/lib.zov"
+for repo in "$inner_repo" "$outer_repo"; do
+    git init -qb main "$repo"
+    git -C "$repo" config user.name 'ZOV package CLI test'
+    git -C "$repo" config user.email 'zov-test@example.invalid'
+done
+git -C "$inner_repo" add .
+git -C "$inner_repo" commit -qm initial
+inner_url=$(file_url "$inner_repo")
+printf '%s\n' '[package]' 'name = "outer"' '[dependencies]' \
+    "inner = { git = \"$inner_url\" }" > "$outer_repo/zov.toml"
+printf '%s\n' 'use inner;' \
+    'export fn value() i32 = { return inner::value(); };' > "$outer_repo/src/lib.zov"
+git -C "$outer_repo" add .
+git -C "$outer_repo" commit -qm initial
+outer_url=$(file_url "$outer_repo")
+printf '%s\n' '[package]' 'name = "compiler-project"' 'edition = "2026"' \
+    '[dependencies]' "outer = { git = \"$outer_url\" }" > "$compiler_project/zov.toml"
+printf '%s\n' 'use outer;' \
+    'export fn main() i32 = { return outer::value() - 42; };' \
+    > "$compiler_project/src/main.zov"
+compiler_project_native=$compiler_project
+compiler_home_native=$tmp/compiler-home
+override_native=$tmp/compiler-override.zov
+if command -v cygpath >/dev/null 2>&1; then
+    compiler_project_native=$(cygpath -am "$compiler_project")
+    compiler_home_native=$(cygpath -am "$tmp/compiler-home")
+    override_native=$(cygpath -am "$tmp/compiler-override.zov")
+fi
+printf '%s\n' 'export fn value() i32 = { return 42; };' > "$tmp/compiler-override.zov"
+(
+    export ZOV_HOME="$compiler_home_native"
+    cd "$compiler_project"
+    "$zov" pkg fetch
+    cp zov.lock "$tmp/compiler.lock"
+    cd "$tmp"
+    GIT_SSL_CAINFO="$tmp/no-such-ca" "$zov" check -C "$compiler_project_native"
+    # Move the cached inner checkout out of the cache without altering outer.
+    inner_commit=$(git -C "$inner_repo" rev-parse HEAD)
+    set -- "$tmp/compiler-home"/cache/git/*/"$inner_commit"
+    test "$#" -eq 1 && test -d "$1"
+    mv "$1" "$tmp/inner-cached"
+    if "$zov" check -C "$compiler_project_native" > "$tmp/missing-cache.log" 2>&1; then
+        echo 'missing transitive cache unexpectedly accepted' >&2
+        exit 1
+    fi
+    "$zov" check -C "$compiler_project_native" --pkg "inner=$override_native"
+    "$zov" run -C "$compiler_project_native" --pkg "inner=$override_native"
+    cmp "$compiler_project/zov.lock" "$tmp/compiler.lock"
+    # Fully overridden and local-only projects ignore unrelated lock contents.
+    printf '%s\n' 'not a lockfile' > "$compiler_project/zov.lock"
+    cp "$compiler_project/zov.lock" "$tmp/malformed.lock"
+    "$zov" check -C "$compiler_project_native" --pkg "outer=$override_native"
+    cmp "$compiler_project/zov.lock" "$tmp/malformed.lock"
+    printf '%s\n' '[package]' 'name = "compiler-project"' '[dependencies]' \
+        'outer = { path = "../compiler-override.zov" }' > "$compiler_project/zov.toml"
+    "$zov" check -C "$compiler_project_native"
+    cmp "$compiler_project/zov.lock" "$tmp/malformed.lock"
+    rm "$compiler_project/zov.lock"
+    "$zov" check -C "$compiler_project_native"
+    test ! -e "$compiler_project/zov.lock"
+    # A new remote dependency below a local package also requires a pin.
+    printf '%s\n' '[package]' 'name = "compiler-project"' '[dependencies]' \
+        'outer = { path = "../compiler-outer" }' > "$compiler_project/zov.toml"
+    if "$zov" check -C "$compiler_project_native" > "$tmp/no-pin.log" 2>&1; then
+        echo 'unpinned transitive remote unexpectedly accepted' >&2
+        exit 1
+    fi
+    grep -F 'zov pkg fetch' "$tmp/no-pin.log"
+    "$zov" check -C "$compiler_project_native" --pkg "inner=$override_native"
+    test ! -e "$compiler_project/zov.lock"
+)
+
 mkdir "$tmp/install-compiler-override"
 cat > "$tmp/install-compiler-override/compiler.c" <<'EOF'
 #include <stdlib.h>
