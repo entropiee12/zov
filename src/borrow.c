@@ -571,7 +571,10 @@ static int type_contains_ref(Type *t, int depth)
 static int root_is_local(Borrow *b, const char *root)
 {
     BVar *v = var_find(b, root);
-    return v && !v->is_param;
+    /* A by-value owner is local storage too. Only a borrowed parameter
+     * carries a loan that its caller can keep alive. */
+    return v && (!v->is_param || (v->ty && v->ty->kind != TY_MUTREF
+                                  && ty_is_move(b, v->ty, 0)));
 }
 
 /* ---- last-use pre-scan (NLL release points) ---- */
@@ -791,6 +794,11 @@ static void check_holder_backing_borrow(Borrow *b, Expr *e,
 
 static void check_borrow(Borrow *b, Expr *e, int borrow_mut)
 {
+    Expr *place_expr = e->u.unary.e;
+    if (place_expr->kind == EX_CALL && ty_is_move(b, place_expr->type, 0)
+        && place_expr->type->kind == TY_STRUCT)
+        bfatal(E0512, e->span,
+               "cannot borrow a temporary owner; bind the result to a local first");
     /* reborrowing through a reference binding roots the loan at the
      * reference itself; the original loan on the pointee stays intact */
     const char *ref = reborrow_root(b, e->u.unary.e);
@@ -939,7 +947,7 @@ static void check_root_read(Borrow *b, Expr *e, const char *root)
 }
 
 static Expr *peel_try_unwrap(Expr *e);
-static void rebind_view_loans(Borrow *b, const char *holder, Expr *rhs);
+static void bind_view_loans(Borrow *b, const char *holder, Expr *rhs, int replace);
 
 /* Start with allocations whose result is known to own its storage. A
  * move-shaped read from unchecked storage can still be a shallow alias.
@@ -1026,7 +1034,7 @@ static void bx_assign(Borrow *b, Expr *e)
         clear_freed_fields(bv);
         clear_moved_fields(bv);
         if (type_contains_view(b, bv->ty, 0))
-            rebind_view_loans(b, lhs->u.ident, e->u.assign.rhs);
+            bind_view_loans(b, lhs->u.ident, e->u.assign.rhs, 1);
         return;
     }
     if (lhs->kind == EX_DEREF) {
@@ -1082,6 +1090,11 @@ static void bx_assign(Borrow *b, Expr *e)
                 return;
             }
             check_root_write(b, lhs, root);
+            /* Other fields may still carry loans. Preserve them until
+             * the aggregate is replaced or reaches its last use. */
+            if (bv && (bv->ty->kind == TY_STRUCT || bv->ty->kind == TY_ARRAY)
+                && type_contains_view(b, lhs->type, 0))
+                bind_view_loans(b, root, e->u.assign.rhs, 0);
         }
         return;
     }
@@ -1151,6 +1164,16 @@ static void check_free_receiver(Borrow *b, Expr *recv)
 
 static Decl *find_fn_decl(Borrow *b, const char *name);
 
+typedef struct CallRoot {
+    const char *root;
+    const char *place;
+    int exclusive;
+} CallRoot;
+
+typedef DA(CallRoot) CallRootList;
+
+static void collect_view_roots(Borrow *b, Expr *e, CallRootList *roots);
+
 static void bx_call(Borrow *b, Expr *e)
 {
     Expr *callee = e->u.call.callee;
@@ -1189,6 +1212,12 @@ static void bx_call(Borrow *b, Expr *e)
     DA(TempLoan) temps = {0};
     for (size_t i = 0; i < e->u.call.args.len; i++) {
         Expr *arg = e->u.call.args.items[i];
+        /* A consuming method takes ownership. Auto-dereferencing its
+         * receiver must not turn a loan into a second owner. */
+        if (e->method_call && i == 0 && arg->type
+            && arg->type->kind == TY_STRUCT && ty_is_move(b, arg->type, 0)
+            && place_ref_root(b, arg))
+            bfatal(E0605, arg->span, "cannot consume an owner through a reference");
         /* passing an existing &mut binding to a &mut parameter is a
          * reborrow, not a move of the reference */
         if (arg->kind == EX_IDENT && callee_decl
@@ -1229,6 +1258,23 @@ static void bx_call(Borrow *b, Expr *e)
             bx_borrow_operand(b, arg->u.unary.e);
             continue;
         }
+        /* A temporary slice must stay valid through the whole call,
+         * including subsequent mutable or consuming arguments. */
+        if (arg->type && arg->type->kind == TY_SLICE) {
+            CallRootList roots = {0};
+            collect_view_roots(b, arg, &roots);
+            for (size_t j = 0; j < roots.len; j++) {
+                CallRoot *root = &roots.items[j];
+                TempLoan tl = {root->root, root->place, 0, arg->span};
+                da_push(&temps, tl);
+            }
+            free(roots.items);
+        } else if (arg->kind == EX_IDENT && arg->type
+                   && arg->type->kind == TY_STRUCT && ty_is_move(b, arg->type, 0)
+                   && !e->builtin_print && !e->hash_ty) {
+            TempLoan tl = {arg->u.ident, NULL, 1, arg->span};
+            da_push(&temps, tl);
+        }
         int prev = b->read_only;
         if (e->builtin_print)
             b->read_only = 1;
@@ -1253,14 +1299,6 @@ static void bx_call(Borrow *b, Expr *e)
 }
 
 /* ---- return provenance: views returned by calls borrow their args ---- */
-
-typedef struct CallRoot {
-    const char *root;
-    const char *place;
-    int exclusive;
-} CallRoot;
-
-typedef DA(CallRoot) CallRootList;
 
 /* expr? / expr! wrappers keep the underlying call for provenance */
 static Expr *peel_try_unwrap(Expr *e)
@@ -1644,6 +1682,20 @@ static int method_returns_view_from_receiver(Borrow *b, Expr *call)
     return found;
 }
 
+/* Indexing a slice addresses its backing storage, even when the slice
+ * itself is a temporary returned from a call. */
+static Expr *indexed_slice(Expr *place)
+{
+    while (place && (place->kind == EX_FIELD || place->kind == EX_INDEX)) {
+        if (place->kind == EX_INDEX && place->u.index.base->type
+            && place->u.index.base->type->kind == TY_SLICE)
+            return place->u.index.base;
+        place = place->kind == EX_FIELD ? place->u.field.base
+                                        : place->u.index.base;
+    }
+    return NULL;
+}
+
 /* Roots a callee may have captured into its returned view: borrowed
  * receiver (&v / &mut v), slice arguments, and reference/slice locals
  * chained through their own holder loans. */
@@ -1676,15 +1728,9 @@ static void extract_call_roots(Borrow *b, Expr *call, CallRootList *roots)
             }
             continue;
         }
-        if (arg->kind == EX_UNARY && arg->u.unary.op == TK_AMP) {
-            push_place_root(roots, borrowed_place_root(b, arg->u.unary.e),
-                            place_field_name(arg->u.unary.e),
-                            arg->borrow_mut);
-            continue;
-        }
-        if (arg->kind == EX_SLICE) {
-            push_place_root(roots, resolve_root(b, arg->u.slice.base),
-                            place_field_name(arg->u.slice.base), 0);
+        if ((arg->kind == EX_UNARY && arg->u.unary.op == TK_AMP)
+            || arg->kind == EX_SLICE) {
+            collect_view_roots(b, arg, roots);
             continue;
         }
         if (!method && arg->kind == EX_IDENT && arg->type
@@ -1765,6 +1811,7 @@ static void collect_view_roots(Borrow *b, Expr *e, CallRootList *roots)
         const char *root = resolve_root(b, e);
         if (root) {
             push_place_root(roots, root, place_field_name(e), 0);
+            push_holder_roots(b, root, roots, 0);
             return;
         }
         const char *ref = place_ref_root(b, e);
@@ -1793,20 +1840,12 @@ static void collect_view_roots(Borrow *b, Expr *e, CallRootList *roots)
             && e->u.slice.base->type->kind == TY_PTR)
             return; /* raw-pointer slices have no tracked owner */
         if (e->u.slice.base->type
-            && e->u.slice.base->type->kind == TY_STR) {
-            /* slicing a local str copies its data pointer; the local
-             * binding itself owns no bytes.  Inherit the loans the view
-             * already carries (for example a view of a local String). */
-            const char *vr = resolve_root(b, e->u.slice.base);
-            if (vr && root_is_local(b, vr)) {
-                for (size_t i = 0; i < b->loans.len; i++) {
-                    Loan *l = &b->loans.items[i];
-                    if (l->active && l->holder == vr)
-                        push_place_root(roots, l->root, l->place,
-                                        l->exclusive);
-                }
-                return;
-            }
+            && (e->u.slice.base->type->kind == TY_STR
+                || e->u.slice.base->type->kind == TY_SLICE)) {
+            /* A subview copies the backing pointer. Keep the original
+             * owners borrowed after the intermediate view's last use. */
+            collect_view_roots(b, e->u.slice.base, roots);
+            return;
         }
         {
             const char *root = resolve_root(b, e->u.slice.base);
@@ -1823,6 +1862,18 @@ static void collect_view_roots(Borrow *b, Expr *e, CallRootList *roots)
         return;
     case EX_UNARY:
         if (e->u.unary.op == TK_AMP) {
+            Expr *slice = indexed_slice(e->u.unary.e);
+            if (slice) {
+                CallRootList backing = {0};
+                collect_view_roots(b, slice, &backing);
+                for (size_t i = 0; i < backing.len; i++) {
+                    CallRoot *source = &backing.items[i];
+                    push_place_root(roots, source->root, source->place,
+                                    e->borrow_mut || source->exclusive);
+                }
+                free(backing.items);
+                return;
+            }
             const char *ref = reborrow_root(b, e->u.unary.e);
             if (ref) {
                 push_call_root(roots, ref, e->borrow_mut);
@@ -1877,13 +1928,14 @@ static void collect_view_roots(Borrow *b, Expr *e, CallRootList *roots)
 
 /* Rebinding a view-bearing destination replaces its old loans with the
  * roots of the new value, including match arms and aggregate literals. */
-static void rebind_view_loans(Borrow *b, const char *holder, Expr *rhs)
+static void bind_view_loans(Borrow *b, const char *holder, Expr *rhs, int replace)
 {
     CallRootList roots = {0};
     collect_view_roots(b, rhs, &roots);
-    for (size_t i = 0; i < b->loans.len; i++)
-        if (b->loans.items[i].holder == holder)
-            b->loans.items[i].active = 0;
+    if (replace)
+        for (size_t i = 0; i < b->loans.len; i++)
+            if (b->loans.items[i].holder == holder)
+                b->loans.items[i].active = 0;
     Expr *src = peel_try_unwrap(rhs);
     if (src && src->kind == EX_IDENT) {
         BVar *sv = var_find(b, src->u.ident);
@@ -2238,7 +2290,8 @@ static void check_return_escape(Borrow *b, Expr *raw)
         if (local)
             bfatal(E0512, e->span,
                    "cannot return reference to local variable '%s'", local);
-        return;
+        if (!indexed_slice(e->u.unary.e))
+            return;
     }
     if (!e->type || !type_contains_view(b, e->type, 0))
         return;
@@ -2445,6 +2498,7 @@ static void record_fallback_return(Borrow *b, Expr *e)
 {
     size_t nvars = b->vars.len;
     BranchOut success = capture_branch(b, nvars);
+    check_return_escape(b, e->u.orelse.jump->u.ret);
     bx_expr(b, e->u.orelse.jump->u.ret);
     collect_cleanup_owners(b, 0, &e->failure_owners, &e->failure_owner_count);
     restore_branch(b, success.vars, nvars, success.loans, success.nloans);
@@ -2457,6 +2511,23 @@ static int holder_in_base(BVar *base, size_t nvars, const char *holder)
         if (base[i].name == holder)
             return 1;
     return 0;
+}
+
+/* Check before discarding locals or combining branch exits. An outer
+ * binding may keep a view only while its backing storage is still live. */
+static void check_scope_escape(Borrow *b, size_t base)
+{
+    for (size_t i = 0; i < b->loans.len; i++) {
+        Loan *loan = &b->loans.items[i];
+        if (!loan->active || loan->last_use <= b->pos
+            || !holder_in_base(b->vars.items, base, loan->holder))
+            continue;
+        BVar *root = var_find(b, loan->root);
+        if (root && root >= b->vars.items + base)
+            bfatal(E0512, loan->origin,
+                   "borrowed data in '%s' outlives local '%s'",
+                   loan->holder, loan->root);
+    }
 }
 
 /* Leaving a nested scope/loop drops loans held by local bindings but keeps
@@ -2801,9 +2872,17 @@ static int b_foreach(Borrow *b, Stmt *s)
     tick(b);
     invalidate_loop_cleanup(b);
     bx_expr(b, s->u.foreach.iter);
-    /* the container is shared-borrowed for the whole loop lifetime */
-    const char *root = resolve_root(b, s->u.foreach.iter);
-    if (root && !root_locked(b, root)) {
+    /* Both the iterable and any backing storage of a slice are live
+     * until the loop ends, including a temporary returned by a call. */
+    CallRootList roots = {0};
+    Expr *iter = s->u.foreach.iter;
+    push_call_root(&roots, resolve_root(b, iter), 0);
+    if (iter->type && iter->type->kind == TY_SLICE)
+        collect_view_roots(b, iter, &roots);
+    for (size_t i = 0; i < roots.len; i++) {
+        const char *root = roots.items[i].root;
+        if (root_locked(b, root))
+            continue;
         Loan l;
         memset(&l, 0, sizeof(l));
         l.holder = s->u.foreach.name;
@@ -2811,9 +2890,11 @@ static int b_foreach(Borrow *b, Stmt *s)
         l.exclusive = 0;
         l.active = 1;
         l.last_use = 1 << 28; /* outlives every statement position */
-        l.origin = s->u.foreach.iter->span;
+        l.place = roots.items[i].place;
+        l.origin = iter->span;
         da_push(&b->loans, l);
     }
+    free(roots.items);
     size_t nvars = b->vars.len;
     BVar *base = nvars ? malloc(nvars * sizeof(BVar)) : NULL;
     for (size_t i = 0; i < nvars; i++)
@@ -2892,6 +2973,10 @@ static int b_stmt(Borrow *b, Stmt *s)
                                      : place_field_name(init->u.unary.e);
             if (!root)
                 root = resolve_root(b, init->u.unary.e);
+            if (!root && indexed_slice(init->u.unary.e)) {
+                bind_view_loans(b, s->u.let.name, init, 1);
+                return 0;
+            }
             if (root && s->u.let.ty
                 && (s->u.let.ty->kind == TY_REF
                     || s->u.let.ty->kind == TY_MUTREF)) {
@@ -2974,7 +3059,7 @@ static int b_stmt(Borrow *b, Stmt *s)
         local->declaration = s;
         local->cleanup_proven_origin = transferred || cleanup_proven_initializer(init);
         if (lt && type_contains_view(b, lt, 0))
-            rebind_view_loans(b, s->u.let.name, init);
+            bind_view_loans(b, s->u.let.name, init, 1);
         return 0;
     }
     case ST_DEFER:
@@ -3050,6 +3135,8 @@ static int b_stmt(Borrow *b, Stmt *s)
     }
     case ST_BREAK:
     case ST_CONTINUE:
+        if (b->loop_frame)
+            check_scope_escape(b, b->loop_frame->nvars);
         if (b->loop_frame && s->kind == ST_CONTINUE) {
             check_loop_reinitialization(b, b->loop_frame->base,
                                         b->loop_frame->nvars, s->span);
@@ -3098,9 +3185,11 @@ static int b_block(Borrow *b, Block *blk)
     }
     blk->fallthrough_owners = NULL;
     blk->fallthrough_owner_count = 0;
-    if (!diverged)
+    if (!diverged) {
+        check_scope_escape(b, base);
         collect_cleanup_owners(b, base, &blk->fallthrough_owners,
                                &blk->fallthrough_owner_count);
+    }
     return diverged;
 }
 

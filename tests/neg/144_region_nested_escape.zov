@@ -1,0 +1,13 @@
+// MUST FAIL: a region slice cannot outlive an inner scope
+use std::arena as arena;
+export fn main() i32 = {
+    let mut outer = arena::fixed(64usize);
+    assert(outer.tryalloc(4usize, 1usize));
+    let mut v = outer.bytes();
+    {
+        let mut inner = arena::fixed(64usize);
+        assert(inner.tryalloc(4usize, 1usize));
+        v = inner.bytes();
+    };
+    return v[0] as i32;
+};

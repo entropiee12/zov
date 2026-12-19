@@ -134,3 +134,21 @@
 131_mut_slice_element_alias.zov|6|26|E0506|cannot mutably borrow 'values': shared borrow is active
 132_method_returned_view_keeps_receiver.zov|12|5|E0502|cannot free 'owner': it is still borrowed by 'view'
 133_array_field_moves_owner.zov|11|15|E0503|use of moved value 'owner'
+140_region_reset_borrow.zov|7|5|E0506|cannot mutably borrow 'r': shared borrow is active
+141_region_free_borrow.zov|7|5|E0502|cannot move 'r': it is still borrowed by 'v'
+142_region_return_slice.zov|6|12|E0512|cannot return borrowed data from local 'r'
+143_region_return_element.zov|7|12|E0512|cannot return borrowed data from local 'r'
+144_region_nested_escape.zov|10|13|E0512|borrowed data in 'v' outlives local 'inner'
+145_region_helper_borrow.zov|10|5|E0506|cannot mutably borrow 'r': shared borrow is active
+146_region_alloc_borrow.zov|7|12|E0506|cannot mutably borrow 'r': shared borrow is active
+147_region_subslice_borrow.zov|8|5|E0506|cannot mutably borrow 'r': shared borrow is active
+148_region_iteration.zov|7|9|E0506|cannot mutably borrow 'r': shared borrow is active
+149_region_owned_parameter.zov|5|12|E0512|cannot return borrowed data from local 'r'
+150_region_temporary_element.zov|7|5|E0502|cannot move 'r': it is still borrowed by 'item'
+151_region_return_temporary.zov|6|12|E0512|cannot return borrowed data from local 'r'
+152_region_field.zov|10|5|E0502|cannot move 'r': it is still borrowed by 'v'
+153_region_break.zov|8|16|E0512|borrowed data in 'view' outlives local 'inner'
+154_region_temporary_owner.zov|4|12|E0512|cannot borrow a temporary owner; bind the result to a local first
+155_region_free_reference.zov|4|5|E0605|cannot consume an owner through a reference
+156_region_call_arguments.zov|10|28|E0514|conflicting borrows of 'r' in call arguments
+157_region_consume_argument.zov|10|28|E0514|conflicting borrows of 'r' in call arguments

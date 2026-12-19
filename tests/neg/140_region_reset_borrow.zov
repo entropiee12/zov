@@ -1,0 +1,9 @@
+// MUST FAIL: resetting invalidates a live region slice
+use std::arena as arena;
+export fn main() i32 = {
+    let mut r = arena::fixed(64usize);
+    assert(r.tryalloc(4usize, 1usize));
+    let v = r.bytes();
+    r.reset();
+    return v[0] as i32;
+};

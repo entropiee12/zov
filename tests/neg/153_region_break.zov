@@ -1,0 +1,12 @@
+// MUST FAIL: a break cannot carry a region view past its owner.
+use std::arena as arena;
+export fn main() i32 = {
+    let outer = arena::heap();
+    let mut view = outer.bytes();
+    while (true) {
+        let inner = arena::heap();
+        view = inner.bytes();
+        break;
+    };
+    return view.len as i32;
+};

@@ -1,0 +1,6 @@
+// MUST FAIL: only the owner may consume and release a region.
+use std::arena as arena;
+fn bad(region: &arena::Region) void = {
+    region.free();
+};
+export fn main() i32 = { return 0; };

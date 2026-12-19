@@ -1,0 +1,11 @@
+// MUST FAIL: a temporary slice and mutable access conflict in either order.
+use std::arena as arena;
+fn read(v: []u8, r: &mut arena::Region) i32 = {
+    r.reset();
+    return v[0] as i32;
+};
+export fn main() i32 = {
+    let mut r = arena::heap();
+    assert(r.tryalloc(4usize, 1usize));
+    return read(r.bytes(), &mut r);
+};

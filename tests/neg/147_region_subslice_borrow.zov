@@ -1,0 +1,10 @@
+// MUST FAIL: a subslice retains its region borrow
+use std::arena as arena;
+export fn main() i32 = {
+    let mut r = arena::fixed(64usize);
+    assert(r.tryalloc(4usize, 1usize));
+    let v = r.bytes();
+    let sub = v[1usize..3usize];
+    r.reset();
+    return sub[0] as i32;
+};

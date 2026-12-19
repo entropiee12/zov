@@ -1,0 +1,12 @@
+// MUST FAIL: a helper returning a region slice retains its borrow
+use std::arena as arena;
+fn view(r: &arena::Region) []u8 = {
+    return r.bytes();
+};
+export fn main() i32 = {
+    let mut r = arena::fixed(64usize);
+    assert(r.tryalloc(4usize, 1usize));
+    let v = view(&r);
+    r.reset();
+    return v[0] as i32;
+};

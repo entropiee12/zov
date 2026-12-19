@@ -1,0 +1,7 @@
+// MUST FAIL: a consumed parameter cannot lend its backing allocation to the caller.
+use std::arena as arena;
+fn escape(r: arena::Region) []u8 = {
+    defer r.free();
+    return r.bytes();
+};
+export fn main() i32 = { return 0; };

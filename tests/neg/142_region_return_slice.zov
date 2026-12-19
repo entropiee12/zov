@@ -1,0 +1,8 @@
+// MUST FAIL: a slice cannot escape its local region
+use std::arena as arena;
+fn escape() []u8 = {
+    let mut r = arena::fixed(64usize);
+    assert(r.tryalloc(4usize, 1usize));
+    return r.bytes();
+};
+export fn main() i32 = { return 0; };
