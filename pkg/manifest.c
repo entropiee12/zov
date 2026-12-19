@@ -363,6 +363,12 @@ static int parse_dep_table(char *s, char *end, PkgDep *dep, PkgError *error,
             field_bit = 1u << 3;
         else if (strcmp(ks, "sha256") == 0)
             field_bit = 1u << 4;
+        if (!field_bit) {
+            pkg_error_set(error, PKG_ERROR_VALUE, line_number,
+                          "dependency '%s' has unknown field '%s'",
+                          dep->name, ks);
+            return 0;
+        }
         if (field_bit && (seen_fields & field_bit)) {
             pkg_error_set(error, PKG_ERROR_DUPLICATE, line_number,
                           "dependency '%s' has duplicate field '%s'",

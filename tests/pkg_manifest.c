@@ -38,11 +38,26 @@ int main(int argc, char **argv)
         "rev = \"release\", url = \"https://example.invalid/archive\"",
     };
     const char *valid[] = {
-        "path = \"../child\", custom = \"ignored\"",
+        "path = \"../child\"",
         "rev = \"release\", git = \"https://example.invalid/repo\"",
         "git = \"https://example.invalid/repo\", tag = \"v1\"",
         "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\", url = \"https://example.invalid/archive\"",
     };
+    const char *unknown[] = {
+        "path = \"../child\", custom = \"ignored\"",
+        "git = \"https://example.invalid/repo\", revision = \"release\"",
+        "revision = \"release\", git = \"https://example.invalid/repo\"",
+    };
+    for (size_t i = 0; i < sizeof(unknown) / sizeof(unknown[0]); ++i) {
+        FILE *f = fopen(argv[32], "wb");
+        assert(f);
+        assert(fprintf(f, "[package]\nname = \"fixture\"\n[dependencies]\nchild = {%s}\n", unknown[i]) > 0);
+        assert(fclose(f) == 0);
+        assert(pkg_load(&pkg, argv[32], &error) != 0);
+        assert(error.code == PKG_ERROR_VALUE && error.line == 4);
+        assert(strstr(error.message, "unknown field"));
+        assert(strstr(error.message, i == 0 ? "custom" : "revision"));
+    }
     for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
         FILE *f = fopen(argv[32], "wb");
         assert(f);
