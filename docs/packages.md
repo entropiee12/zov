@@ -86,6 +86,9 @@ and Windows; FreeBSD validation runs in scheduled or manually dispatched CI.
 Build the native CLI with `make`. The command implementation is compiled from
 the root-level C99 `pkg/` component and linked directly into `zov` and `zovc`.
 `zov pkg fetch` and `zov pkg lock` handle path, Git, and URL graphs. URL
+dependency tables accept `url` and `sha256`, Git tables accept `git` and
+optional `rev` or `tag`, and path tables accept `path`. Unknown fields are
+rejected to catch misspelled source settings. URL
 archives are SHA-256 verified before they are unpacked. The native extractor
 supports gzip-compressed tar archives, USTAR, GNU long names, PAX path/size
 records, and safe internal symbolic and hard links; traversal, escaping links,
