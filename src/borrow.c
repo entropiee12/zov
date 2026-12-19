@@ -29,6 +29,8 @@ typedef struct BVar {
     int field_tracking_overflow;
 } BVar;
 
+enum { LOOP_LOAN_END = 1 << 28 };
+
 typedef struct Loan {
     const char *holder; /* ref binding owning the loan */
     const char *root;  /* borrowed variable */
@@ -807,8 +809,13 @@ static void check_holder_backing_borrow(Borrow *b, Expr *e,
 static void check_borrow(Borrow *b, Expr *e, int borrow_mut)
 {
     Expr *place_expr = e->u.unary.e;
-    if (place_expr->kind == EX_CALL && ty_is_move(b, place_expr->type, 0)
-        && place_expr->type->kind == TY_STRUCT)
+    while (place_expr->kind == EX_FIELD
+           || (place_expr->kind == EX_INDEX && place_expr->u.index.base->type
+               && place_expr->u.index.base->type->kind == TY_ARRAY))
+        place_expr = place_expr->kind == EX_FIELD ? place_expr->u.field.base
+                                                  : place_expr->u.index.base;
+    if (place_expr->kind == EX_CALL && place_expr->type
+        && place_expr->type->kind == TY_STRUCT && ty_is_move(b, place_expr->type, 0))
         bfatal(E0512, e->span,
                "cannot borrow a temporary owner; bind the result to a local first");
     /* reborrowing through a reference binding roots the loan at the
@@ -2761,6 +2768,28 @@ static void bx_optional_expr(Borrow *b, Expr *e)
 /* Walk one alternative from the current (pre-branch) state. */
 static BranchOut run_block_branch(Borrow *b, Block *body, size_t nvars)
 {
+    /* On a direct loop exit, later statements in the same iteration
+     * cannot read a loop-local view. Retain outer and deferred loans. */
+    if (b->loop_frame && body->stmts.len && b->loans.len) {
+        Stmt *last = body->stmts.items[body->stmts.len - 1];
+        if (last->kind == ST_CONTINUE || last->kind == ST_BREAK) {
+            Borrow uses = {0};
+            uses.pos = b->pos;
+            note_use_block(&uses, body);
+            uses.pos = b->pos;
+            for (size_t i = 0; i < b->loans.len; i++) {
+                Loan *loan = &b->loans.items[i];
+                BVar *holder = var_find(b, loan->holder);
+                if (!loan->active || !holder || holder->defer_used
+                    || loan->last_use == LOOP_LOAN_END
+                    || holder_in_base(b->loop_frame->base, b->loop_frame->nvars,
+                                      loan->holder))
+                    continue;
+                loan->last_use = recorded_last_use(&uses, loan->holder);
+            }
+            free(uses.uses.items);
+        }
+    }
     int diverged = b_block(b, body);
     BranchOut o = capture_branch(b, nvars);
     o.diverged = diverged;
@@ -2888,7 +2917,7 @@ static int b_foreach(Borrow *b, Stmt *s)
         l.root = root;
         l.exclusive = 0;
         l.active = 1;
-        l.last_use = 1 << 28; /* outlives every statement position */
+        l.last_use = LOOP_LOAN_END; /* outlives every statement position */
         l.place = roots.items[i].place;
         l.origin = iter->span;
         da_push(&b->loans, l);

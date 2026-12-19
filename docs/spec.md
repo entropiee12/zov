@@ -202,7 +202,7 @@ prefixes: OWN = ownership/borrow checking.
   backing owner live. The same rule applies to temporary slices in calls
   and iteration. A view cannot outlive a nested local or a consumed owner.
   Finish the borrow before allocation, reset, move or release
-  (`tests/neg/140-159`, [region contract](ownership.md#byte-regions-and-raw-arenas)).
+  (`tests/neg/140-161`, [region contract](ownership.md#byte-regions-and-raw-arenas)).
 
 **Drops, frees, and container element access.**
 

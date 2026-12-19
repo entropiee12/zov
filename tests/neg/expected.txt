@@ -154,3 +154,5 @@
 157_region_consume_argument.zov|10|28|E0514|conflicting borrows of 'r' in call arguments
 158_region_deferred_view.zov|10|5|E0506|cannot mutably borrow 'r': shared borrow is active
 159_region_after_loop.zov|8|5|E0506|cannot mutably borrow 'r': shared borrow is active
+160_region_temporary_field.zov|7|13|E0512|cannot borrow a temporary owner; bind the result to a local first
+161_region_loop_exit.zov|9|13|E0506|cannot mutably borrow 'r': shared borrow is active

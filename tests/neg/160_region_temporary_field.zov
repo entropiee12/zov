@@ -1,0 +1,9 @@
+use std::arena as arena;
+type Holder = resource struct { r: arena::Region };
+fn make() Holder = {
+    return Holder{r = arena::fixed(8usize)};
+};
+export fn main() i32 = {
+    let v = make().r.bytes();
+    return v.len as i32;
+};
