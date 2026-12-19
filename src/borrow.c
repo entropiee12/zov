@@ -814,10 +814,12 @@ static void check_borrow(Borrow *b, Expr *e, int borrow_mut)
                && place_expr->u.index.base->type->kind == TY_ARRAY))
         place_expr = place_expr->kind == EX_FIELD ? place_expr->u.field.base
                                                   : place_expr->u.index.base;
+    /* A call result has no addressable storage for an implicit receiver
+     * borrow. This also applies to copyable structs with inline arrays. */
     if (place_expr->kind == EX_CALL && place_expr->type
-        && place_expr->type->kind == TY_STRUCT && ty_is_move(b, place_expr->type, 0))
+        && place_expr->type->kind == TY_STRUCT)
         bfatal(E0512, e->span,
-               "cannot borrow a temporary owner; bind the result to a local first");
+               "cannot borrow a temporary struct; bind the result to a local first");
     /* reborrowing through a reference binding roots the loan at the
      * reference itself; the original loan on the pointee stays intact */
     const char *ref = reborrow_root(b, e->u.unary.e);
