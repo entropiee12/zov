@@ -25,3 +25,10 @@ export fn equal_code(left: i32, right: i32) i32 = {
 };
 
 export fn absolute(value: i32) i32 = { return c::abs(value); };
+
+export fn reassigned(a: i32, b: i32) i32 = {
+    let mut x = a;
+    let saved = x;
+    x = add_pair(x, b);
+    return x + saved;
+};
