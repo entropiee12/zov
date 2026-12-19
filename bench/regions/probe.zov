@@ -1,0 +1,20 @@
+fn second(values: []i32) i32 = { return values[1]; };
+export fn probe(a: i32, b: i32) i32 = {
+    let data = [a, b, a, b];
+    return second(data[1..4]);
+};
+fn dynamic(i: i32) i32 = {
+    let data = [1, 2];
+    return data[i];
+};
+fn identity() i32 = {
+    let data = [1, 2];
+    let p = &data[0];
+    return *p;
+};
+fn owner() i32 = {
+    let s = String::from("live");
+    defer s.free();
+    return 1;
+};
+fn main() i32 = { return 0; };
