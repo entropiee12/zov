@@ -79,11 +79,12 @@ make_temp_dir()
 (
     parent=$1
     prefix=$2
+    privilege=${3:-}
     umask 077
     attempt=0
     while [ "$attempt" -lt 100 ]; do
         candidate=$parent/$prefix.$$.$attempt
-        if mkdir "$candidate" 2>/dev/null; then
+        if $privilege mkdir -m 700 "$candidate" 2>/dev/null; then
             printf '%s\n' "$candidate"
             exit 0
         fi
@@ -111,6 +112,34 @@ if ! can_write "$PREFIX"; then
         need_sudo="sudo"
     fi
 fi
+
+install_directory()
+(
+    source=$1
+    destination=$2
+    $need_sudo mkdir -p "$destination"
+    # Stage on the destination filesystem so mv replaces each file atomically.
+    # macOS can retain the old executable's code-signing state on an inode
+    # overwritten in place during an upgrade.
+    stage=$(make_temp_dir "$destination" .zov-install "$need_sudo")
+    trap '$need_sudo rm -rf "$stage"' 0
+    trap 'exit 1' HUP INT TERM
+    for entry in "$source"/.[!.]* "$source"/..?* "$source"/*; do
+        [ -e "$entry" ] || [ -L "$entry" ] || continue
+        name=${entry##*/}
+        target=$destination/$name
+        if [ -d "$entry" ] && [ ! -L "$entry" ]; then
+            install_directory "$entry" "$target"
+        else
+            if [ -d "$target" ]; then
+                echo "error: cannot replace directory $target with a file." >&2
+                exit 1
+            fi
+            $need_sudo cp -R -P "$entry" "$stage/$name"
+            $need_sudo mv -f "$stage/$name" "$target"
+        fi
+    done
+)
 
 install_archive() {
     pkg="$1"
@@ -169,10 +198,10 @@ install_archive() {
     fi
 
     mkdir -p "${TMPDIR}/${pkg}"
-    gzip -dc "${TMPDIR}/${archive}" > "${TMPDIR}/${pkg}/archive.tar"
-    (cd "${TMPDIR}/${pkg}" && tar -xf archive.tar)
+    gzip -dc "${TMPDIR}/${archive}" > "${TMPDIR}/${pkg}.tar"
+    (cd "${TMPDIR}/${pkg}" && tar -xf "../${pkg}.tar")
     $need_sudo mkdir -p "${PREFIX}/bin"
-    $need_sudo cp -R "${TMPDIR}/${pkg}/"* "${PREFIX}/"
+    install_directory "${TMPDIR}/${pkg}" "$PREFIX"
     echo "==> installed ${pkg} to ${PREFIX}"
 }
 

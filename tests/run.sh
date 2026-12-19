@@ -2545,6 +2545,14 @@ run_packaging_and_installer() {
         return
     fi
 
+    if TIMEOUT_SECS=120 run_limited "$TMP/install-replace.out" "$TMP/install-replace.err" \
+        sh "$ROOT/tests/test-install-replace.sh"; then
+        pass "install.sh replaces files during upgrades"
+    else
+        fail "install.sh replaces files during upgrades"
+        show_file "$TMP/install-replace.err"
+    fi
+
     case "$(uname -s)" in
         Linux) release_os=linux ;;
         Darwin) release_os=macos ;;
