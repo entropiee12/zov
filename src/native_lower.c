@@ -21,6 +21,7 @@ typedef struct {
     size_t frame_local_count;
     size_t next_mutable_slot;
     bool use_local_slots;
+    const Stmt *array;
 } Lower;
 
 static bool reject(Lower *lower, Span span, const char *message)
@@ -61,6 +62,85 @@ static const Decl *find_function_symbol(const Program *program,
     return NULL;
 }
 
+/* A private slice reader is inline-only in the scalar native subset. Its
+ * complete effect is one checked load, possibly through forwarding calls.
+ * The depth limit also rejects cycles without needing a call graph. */
+static const Decl *direct_reader(const Program *program, const Expr *call)
+{
+    if (call->kind != EX_CALL || call->ffi_call || call->method_call ||
+        call->u.call.args.len != 1 || call->u.call.callee->kind != EX_IDENT)
+        return NULL;
+    const Expr *id = call->u.call.callee;
+    const Decl *target = find_function_symbol(program, id->u.ident);
+    return target && target->span.start && target->span.start == id->resolved_decl.start
+           ? target : NULL;
+}
+
+static bool reader_index(const Program *program, const Decl *fn,
+                         unsigned depth, uint64_t *index)
+{
+    if (!fn || depth >= 4 || fn->exported || fn->modname || fn->u.fn.recv ||
+        fn->u.fn.tparams.len || fn->u.fn.params.len != 1 ||
+        !is_i32(fn->u.fn.ret) || !fn->u.fn.body ||
+        fn->u.fn.body->stmts.len != 1 || zstr_eq(fn->u.fn.name, "main"))
+        return false;
+    const Param *param = &fn->u.fn.params.items[0];
+    const Stmt *ret = fn->u.fn.body->stmts.items[0];
+    if (param->ty->kind != TY_SLICE || !is_i32(param->ty->base) ||
+        ret->kind != ST_RETURN || !ret->u.ret || !param->span.start)
+        return false;
+    const Expr *e = ret->u.ret;
+    const Expr *base;
+    if (e->kind == EX_INDEX && e->u.index.index->kind == EX_INT) {
+        *index = e->u.index.index->u.ilit.v;
+        base = e->u.index.base;
+    } else {
+        const Decl *callee = direct_reader(program, e);
+        if (!reader_index(program, callee, depth + 1, index))
+            return false;
+        base = e->u.call.args.items[0];
+    }
+    return base->kind == EX_IDENT && base->resolved_decl.start == param->span.start;
+}
+
+static bool inline_reader(const Program *program, const Decl *fn)
+{
+    uint64_t index;
+    return reader_index(program, fn, 0, &index);
+}
+
+static bool array_slot(const Lower *lower, const Expr *expr, size_t *slot)
+{
+    const Expr *base;
+    uint64_t index;
+    if (expr->kind == EX_INDEX && expr->u.index.index->kind == EX_INT) {
+        base = expr->u.index.base;
+        index = expr->u.index.index->u.ilit.v;
+    } else {
+        const Decl *target = direct_reader(lower->program, expr);
+        if (!reader_index(lower->program, target, 0, &index))
+            return false;
+        const Expr *slice = expr->u.call.args.items[0];
+        if (slice->kind != EX_SLICE)
+            return false;
+        const Expr *start = slice->u.slice.start;
+        const Expr *end = slice->u.slice.end;
+        if ((start && start->kind != EX_INT) || (end && end->kind != EX_INT))
+            return false;
+        uint64_t lo = start ? start->u.ilit.v : 0;
+        uint64_t hi = end ? end->u.ilit.v : lower->frame_local_count;
+        if (hi > lower->frame_local_count || lo > hi || index >= hi - lo)
+            return false;
+        base = slice->u.slice.base;
+        index += lo;
+    }
+    if (base->kind != EX_IDENT || base->resolved_decl.start != lower->array->span.start ||
+        index >= lower->frame_local_count)
+        return false;
+    *slot = (size_t)index;
+    return true;
+}
+
 /* Return a value only when every intermediate operation fits in i32. */
 static bool constant_i32(const Expr *expr, int32_t *value)
 {
@@ -96,7 +176,11 @@ static bool expression(Lower *lower, InstructionList *instructions,
     if (!expr->type || expr->type->kind != (type == NIR_BOOL ? TY_BOOL : TY_I32))
         return reject(lower, expr->span, "unsupported native expression type");
 
-    if (type == NIR_BOOL) {
+    if (lower->array && (expr->kind == EX_INDEX || expr->kind == EX_CALL)) {
+        if (!array_slot(lower, expr, &ins.local_index))
+            return false;
+        ins.opcode = NIR_LOAD_LOCAL_I32;
+    } else if (type == NIR_BOOL) {
         if (expr->kind != EX_BINARY ||
             (expr->u.binary.op != TK_LT && expr->u.binary.op != TK_EQ))
             return reject(lower, expr->span, "native conditions require an i32 comparison");
@@ -165,6 +249,8 @@ static bool expression(Lower *lower, InstructionList *instructions,
                 return reject(lower, expr->span,
                               "native calls require a local or C function");
             ins.opcode = NIR_CALL;
+            if (inline_reader(lower->program, target))
+                return reject(lower, expr->span, "native slice reader requires a proven local array");
             if (target->modname) {
                 if (target->u.fn.recv || target->u.fn.tparams.len ||
                     !is_i32(target->u.fn.ret) ||
@@ -182,7 +268,8 @@ static bool expression(Lower *lower, InstructionList *instructions,
                     const Decl *prior = lower->program->decls.items[i];
                     if (prior == target)
                         break;
-                    if (prior->kind == DL_FN && !prior->modname)
+                    if (prior->kind == DL_FN && !prior->modname &&
+                        !inline_reader(lower->program, prior))
                         ++index;
                 }
                 ins.callee = index;
@@ -198,6 +285,58 @@ static bool expression(Lower *lower, InstructionList *instructions,
     *value = fn->u.fn.params.len + lower->frame_local_count + instructions->len;
     da_push(instructions, ins);
     return true;
+}
+
+/* Prove all uses before publishing any IR. Only immutable copies can be
+ * initializers. Neither owner cleanup nor an allocator hook can be hidden
+ * in this shape. The instruction budget includes stores and loads at O0. */
+bool nir_lower_storage(const Program *program, const Decl *fn,
+                       NirBlock *block, size_t *slots)
+{
+    const Block *body = fn->u.fn.body;
+    if (program->freestanding || fn->modname || fn->u.fn.recv ||
+        fn->u.fn.tparams.len || fn->u.fn.params.len > NIR_MAX_ARGS ||
+        !is_i32(fn->u.fn.ret) || !body || body->stmts.len != 2)
+        return false;
+    const Stmt *array = body->stmts.items[0];
+    const Stmt *ret = body->stmts.items[1];
+    if (array->kind != ST_LET || array->u.let.mut || !array->span.start ||
+        ret->kind != ST_RETURN || !ret->u.ret)
+        return false;
+    const Type *ty = array->u.let.ty;
+    const Expr *init = array->u.let.init;
+    if (!ty || ty->kind != TY_ARRAY || !is_i32(ty->base) ||
+        !ty->count || ty->count > 64 || !init || init->kind != EX_ARR_LIT ||
+        init->u.elems.len != ty->count)
+        return false;
+    for (size_t i = 0; i < fn->u.fn.params.len; ++i)
+        if (!is_i32(fn->u.fn.params.items[i].ty))
+            return false;
+
+    Lower lower = {.program = program, .function = fn, .frame_local_count = ty->count};
+    InstructionList list = {0};
+    for (size_t i = 0; i < ty->count; ++i) {
+        const Expr *elem = init->u.elems.items[i];
+        NirInstruction store = {.opcode = NIR_STORE_LOCAL_I32, .local_index = i,
+                                .arg_count = 1,
+                                .source = {elem->span.file, elem->span.line, elem->span.col}};
+        if ((elem->kind != EX_IDENT && elem->kind != EX_INT) ||
+            !expression(&lower, &list, elem, NIR_I32, &store.args[0]))
+            goto fallback;
+        da_push(&list, store);
+    }
+    lower.array = array;
+    NirTerminator end = {.kind = NIR_RETURN,
+                         .source = {ret->span.file, ret->span.line, ret->span.col}};
+    if (!expression(&lower, &list, ret->u.ret, NIR_I32, &end.value) || list.len > 192)
+        goto fallback;
+    *block = (NirBlock){.instructions = list.items, .instruction_count = list.len, .end = end};
+    *slots = ty->count;
+    return true;
+
+fallback:
+    free(list.items);
+    return false;
 }
 
 static bool statement(Lower *lower, const Stmt *stmt, size_t *index);
@@ -646,6 +785,8 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
             if ((fn->modname != NULL) != (module_pass != 0))
                 continue;
 
+            if (inline_reader(program, fn))
+                continue;
             lower.function = fn;
             lower.local_count = 0;
             lower.frame_local_count = 0;
@@ -677,13 +818,17 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
             }
 
             size_t entry;
-            int mutable = mutable_body(&lower, fn->u.fn.body, &entry);
+            NirBlock storage;
+            bool placed = nir_lower_storage(program, fn, &storage, &lower.frame_local_count);
+            if (placed)
+                da_push(&lower.blocks, storage);
+            int mutable = placed ? 0 : mutable_body(&lower, fn->u.fn.body, &entry);
             int linear = 0;
-            if (mutable == 0)
+            if (!placed && mutable == 0)
                 linear = linear_body(&lower, fn->u.fn.body, fn->span,
                                      &entry);
             bool lowered = mutable >= 0 && linear >= 0 &&
-                           (mutable != 0 || linear != 0 ||
+                           (placed || mutable != 0 || linear != 0 ||
                             body(&lower, fn->u.fn.body, fn->span, &entry));
             if (!lowered) {
                 if (!module_pass)
