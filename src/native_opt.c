@@ -17,6 +17,65 @@ static void mark_value(bool *live, size_t value)
     live[value] = true;
 }
 
+/* Verified i32 slots have no address-producing operation. Calls can only
+ * receive copies. Restrict promotion to straight-line code so each read has
+ * one reaching store, even without inlining. Reuse the optimizer workspace. */
+static void promote_locals(NirFunction *function, NirBlock *block, size_t *map)
+{
+    if (!function->local_count || function->block_count != 1 ||
+        block->end.kind != NIR_RETURN)
+        return;
+
+    size_t params = function->parameter_count;
+    size_t base = params + function->local_count;
+    for (size_t i = 0; i < params; ++i)
+        map[i] = i;
+    for (size_t i = params; i < base; ++i)
+        map[i] = SIZE_MAX;
+
+    size_t next = params;
+    /* Finish the proof before changing any instruction. */
+    for (size_t i = 0; i < block->instruction_count; ++i) {
+        const NirInstruction *ins = &block->instructions[i];
+        switch (ins->opcode) {
+        case NIR_STORE_LOCAL_I32:
+            map[params + ins->local_index] = map[ins->args[0]];
+            map[base + i] = map[ins->args[0]];
+            break;
+        case NIR_LOAD_LOCAL_I32:
+            if (map[params + ins->local_index] == SIZE_MAX)
+                return;
+            map[base + i] = map[params + ins->local_index];
+            break;
+        case NIR_CONST_I32:
+        case NIR_ADD_I32:
+        case NIR_SUB_I32:
+        case NIR_MUL_I32:
+        case NIR_LT_I32:
+        case NIR_EQ_I32:
+        case NIR_CALL:
+            map[base + i] = next++;
+            break;
+        default:
+            return;
+        }
+    }
+
+    NirInstruction *instructions = (NirInstruction *)block->instructions;
+    size_t retained = 0;
+    for (size_t i = 0; i < block->instruction_count; ++i) {
+        NirInstruction ins = instructions[i];
+        if (ins.opcode == NIR_LOAD_LOCAL_I32 || ins.opcode == NIR_STORE_LOCAL_I32)
+            continue;
+        for (size_t j = 0; j < ins.arg_count; ++j)
+            ins.args[j] = map[ins.args[j]];
+        instructions[retained++] = ins;
+    }
+    block->end.value = map[block->end.value];
+    block->instruction_count = retained;
+    function->local_count = 0;
+}
+
 static bool optimize_block(NirFunction *function, NirBlock *block,
                            NirError *error, size_t function_index,
                            size_t block_index)
@@ -41,6 +100,7 @@ static bool optimize_block(NirFunction *function, NirBlock *block,
         return fail(error, "out of memory in native optimizer");
     }
 
+    promote_locals(function, block, remap);
     for (size_t i = 0; i < function->parameter_count + function->local_count +
          block->parameter_count; ++i)
         remap[i] = i;
@@ -97,6 +157,9 @@ static bool optimize_block(NirFunction *function, NirBlock *block,
         const NirInstruction *instruction = &block->instructions[index];
         size_t result = function->parameter_count + function->local_count + index;
         if (!live[result] && instruction->opcode != NIR_CALL &&
+            instruction->opcode != NIR_ADD_I32 &&
+            instruction->opcode != NIR_SUB_I32 &&
+            instruction->opcode != NIR_MUL_I32 &&
             instruction->opcode != NIR_STORE_LOCAL_I32)
             continue;
         live[result] = true;

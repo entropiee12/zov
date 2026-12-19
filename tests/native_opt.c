@@ -4,8 +4,43 @@
 #include <limits.h>
 #include <string.h>
 
+static void test_slot_promotion(void)
+{
+    NirInstruction code[] = {
+        {.opcode = NIR_STORE_LOCAL_I32, .args = {0}, .arg_count = 1},
+        {.opcode = NIR_LOAD_LOCAL_I32},
+        {.opcode = NIR_CALL, .external_name = "abs", .args = {3}, .arg_count = 1},
+        {.opcode = NIR_STORE_LOCAL_I32, .args = {4}, .arg_count = 1},
+        {.opcode = NIR_ADD_I32, .args = {2, 5}, .arg_count = 2},
+        {.opcode = NIR_LOAD_LOCAL_I32},
+    };
+    NirBlock block = {.instructions = code, .instruction_count = 6,
+                      .end = {.kind = NIR_RETURN, .value = 7}};
+    NirFunction fn = {.parameter_count = 1, .local_count = 1,
+                      .blocks = &block, .block_count = 1};
+    NirProgram program = {.functions = &fn, .function_count = 1};
+    NirError error;
+    assert(nir_optimize(&program, NIR_OPT_NONE, &error));
+    assert(fn.local_count == 1 && block.instruction_count == 6);
+    assert(nir_optimize(&program, NIR_OPT_BASIC, &error));
+    assert(fn.local_count == 0 && block.instruction_count == 2);
+    assert(code[0].opcode == NIR_CALL && code[0].args[0] == 0);
+    /* A potentially overflowing sum must survive even if unused. */
+    assert(code[1].opcode == NIR_ADD_I32);
+    assert(code[1].args[0] == 0 && code[1].args[1] == 1);
+    assert(block.end.value == 1);
+
+    code[0] = (NirInstruction){.opcode = NIR_LOAD_LOCAL_I32};
+    fn.local_count = 1;
+    block.instruction_count = 1;
+    block.end.value = 2;
+    assert(nir_optimize(&program, NIR_OPT_BASIC, &error));
+    assert(fn.local_count == 1 && code[0].opcode == NIR_LOAD_LOCAL_I32);
+}
+
 int main(void)
 {
+    test_slot_promotion();
     const NirSourceLocation source = {"optimizer.zov", 7, 3};
     NirInstruction instructions[] = {
         {.opcode = NIR_CONST_I32, .immediate = 20, .source = source},

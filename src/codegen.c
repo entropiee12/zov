@@ -4,6 +4,7 @@
 
 #include "codegen.h"
 #include "diag.h"
+#include "native_lower.h"
 
 /* An impossible code-generation state is a compiler bug, not a user
  * mistake: report it as E0902 instead of a bare driver error. */
@@ -251,6 +252,8 @@ static Type *union_ok_member(Type *u)
 
 static const char *c_type(CG *cg, Type *t)
 {
+    if (!t)
+        ice("missing type during C99 generation");
     switch (t->kind) {
     case TY_VOID: return "void";
     case TY_I8: return "int8_t";
@@ -2079,8 +2082,7 @@ static int emit_stmt_body(CG *cg, Stmt *s)
             buf_puts(&*cg->cur, " = {0};\n");
             return 0;
         }
-        if (s->u.let.init->kind == EX_ARR_LIT && s->u.let.ty
-            && s->u.let.ty->kind == TY_ARRAY) {
+        if (s->u.let.init->kind == EX_ARR_LIT && s->u.let.ty->kind == TY_ARRAY) {
             /* arrays take initializer lists, not compound literals */
             buf_puts(&*cg->cur, " = { ");
             for (size_t i = 0; i < s->u.let.init->u.elems.len; i++) {
@@ -2364,6 +2366,59 @@ static void emit_params(CG *cg, Decl *d)
     }
 }
 
+static void emit_storage_value(CG *cg, const Decl *fn, size_t value)
+{
+    if (value < fn->u.fn.params.len)
+        buf_puts(cg->cur, mangle_local(fn->u.fn.params.items[value].name));
+    else
+        buf_printf(cg->cur, "zov_value_%lu", (unsigned long)value);
+}
+
+/* Use the same verified promotion as native. Reject the entire plan before
+ * emitting text if it needs any instruction outside the scalar subset. */
+static bool emit_promoted_array(CG *cg, Decl *fn)
+{
+    NirBlock block;
+    size_t slots;
+    if (cg->debug || !nir_lower_storage(cg->prog, fn, &block, &slots))
+        return false;
+    NirFunction function = {.parameter_count = fn->u.fn.params.len,
+                            .local_count = slots, .blocks = &block, .block_count = 1};
+    NirProgram program = {.functions = &function, .function_count = 1};
+    bool ok = nir_optimize(&program, NIR_OPT_BASIC, NULL) && !function.local_count;
+    for (size_t i = 0; ok && i < block.instruction_count; ++i) {
+        NirOpcode op = block.instructions[i].opcode;
+        ok = op == NIR_CONST_I32 || op == NIR_ADD_I32 ||
+             op == NIR_SUB_I32 || op == NIR_MUL_I32;
+    }
+    if (!ok) {
+        free((void *)block.instructions);
+        return false;
+    }
+    for (size_t i = 0; i < function.parameter_count; ++i)
+        buf_printf(cg->cur, "(void)%s;\n", mangle_local(fn->u.fn.params.items[i].name));
+    for (size_t i = 0; i < block.instruction_count; ++i) {
+        const NirInstruction *ins = &block.instructions[i];
+        buf_puts(cg->cur, "int32_t ");
+        emit_storage_value(cg, fn, function.parameter_count + i);
+        buf_puts(cg->cur, " = ");
+        if (ins->opcode == NIR_CONST_I32) {
+            buf_printf(cg->cur, "%ld", (long)ins->immediate);
+        } else {
+            emit_storage_value(cg, fn, ins->args[0]);
+            buf_puts(cg->cur, ins->opcode == NIR_ADD_I32 ? " + " :
+                     ins->opcode == NIR_SUB_I32 ? " - " : " * ");
+            emit_storage_value(cg, fn, ins->args[1]);
+        }
+        buf_puts(cg->cur, ";\n");
+    }
+    buf_puts(cg->cur, "return ");
+    emit_storage_value(cg, fn, block.end.value);
+    buf_puts(cg->cur, ";\n");
+    free((void *)block.instructions);
+    return true;
+}
+
 static void emit_fn(CG *cg, Decl *d, int proto_only)
 {
     /* freestanding: main emits with its declared signature only */
@@ -2400,7 +2455,7 @@ static void emit_fn(CG *cg, Decl *d, int proto_only)
     cg->defers.len = 0;
     cg->fn_ret = d->u.fn.ret;
     cg->switch_depth = 0;
-    int term = emit_block(cg, d->u.fn.body);
+    int term = emit_promoted_array(cg, d) || emit_block(cg, d->u.fn.body);
     cg->fn_ret = NULL;
     if (d->u.fn.ret->kind != TY_VOID && !term)
         buf_puts(&*cg->cur, "return 0;\n");
