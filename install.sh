@@ -129,6 +129,10 @@ install_directory()
         name=${entry##*/}
         target=$destination/$name
         if [ -d "$entry" ] && [ ! -L "$entry" ]; then
+            if [ -L "$target" ]; then
+                echo "error: cannot install directory through symlink $target." >&2
+                exit 1
+            fi
             install_directory "$entry" "$target"
         else
             if [ -d "$target" ]; then

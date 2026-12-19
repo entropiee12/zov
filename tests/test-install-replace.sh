@@ -78,6 +78,26 @@ test "$(readlink "$prefix/bin/zovc")" = zov
 test "$(cat "$work/user-file")" = 'keep external data'
 test "$("$prefix/bin/zovc")" = new
 
+# A nested destination directory symlink must not redirect the install.
+mv "$prefix/lib/std" "$work/saved-std"
+mkdir "$work/external-std"
+printf '%s\n' 'keep external directory data' > "$work/external-std/example.zov"
+ln -s "$work/external-std" "$prefix/lib/std"
+if ./install.sh --from-dir "$dist" --prefix "$prefix" >"$work/symlink.log" 2>&1; then
+    echo "installer followed a nested directory symlink" >&2
+    exit 1
+fi
+test "$(readlink "$prefix/lib/std")" = "$work/external-std"
+test "$(cat "$work/external-std/example.zov")" = 'keep external directory data'
+rm "$prefix/lib/std"
+mv "$work/saved-std" "$prefix/lib/std"
+
+# An explicitly selected prefix may itself be a symlink.
+ln -s "$prefix" "$work/prefix-alias"
+./install.sh --from-dir "$dist" --prefix "$work/prefix-alias"
+test "$(readlink "$work/prefix-alias")" = "$prefix"
+test "$("$prefix/bin/zovc")" = new
+
 # A directory at a file's destination must never receive the file.
 rm "$prefix/bin/zov"
 mkdir "$prefix/bin/zov"
