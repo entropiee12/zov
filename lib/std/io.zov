@@ -23,7 +23,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 use <stdio.h> as c;
-use <zov_compat.h> as host;
+use <zov_compat.h> as u;
 
 use std::mem as mem;
 
@@ -34,7 +34,7 @@ export type IoError = !i32;
 // Read only the requested line. The next byte must remain available to
 // other descriptor readers, even if several lines arrived together.
 fn readbyte(dst: *u8) i64 = {
-    return host::zov_read(0, dst as *void, 1usize);
+    return u::zov_read(0, dst as *void, 1usize);
 };
 
 // A blank line owns an empty String. EOF before any byte owns no buffer.

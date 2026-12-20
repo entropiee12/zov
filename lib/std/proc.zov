@@ -22,7 +22,7 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-use <zov_compat.h> as host;
+use <zov_compat.h> as pw;
 
 use std::internal::hoststr as hoststr;
 use std::mem as mem;
@@ -53,7 +53,7 @@ fn runstatus(prog: str, args: []str) (u32 | ProcError) = {
     let mut status: i32 = -1;
     if (count == args.len + 1usize) {
         argv[count] = 0i64 as *i8;
-        status = host::zov_proc_run(argv[0usize] as *void, argv as *void);
+        status = pw::zov_proc_run(argv[0usize] as *void, argv as *void);
     };
     for (let i in 0..count) {
         mem::freeptr[u8](argv[i] as *u8);

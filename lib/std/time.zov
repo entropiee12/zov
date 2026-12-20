@@ -22,18 +22,18 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-use <zov_compat.h> as host;
+use <zov_compat.h> as unistd;
 
 // Whole-second chunks fit the host u32 interface even when the Windows
 // adapter rounds up to milliseconds. Only the last chunk needs rounding.
 fn sleepus(us: u64) void = {
     let mut left = us;
     while (left >= 4000000000u64) {
-        host::zov_usleep(4000000000u32);
+        unistd::zov_usleep(4000000000u32);
         left -= 4000000000u64;
     };
     if (left > 0u64) {
-        host::zov_usleep(left as u32);
+        unistd::zov_usleep(left as u32);
     };
 };
 

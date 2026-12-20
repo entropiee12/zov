@@ -23,7 +23,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 use <stdio.h> as c;
-use <zov_compat.h> as host;
+use <zov_compat.h> as st;
 
 use std::internal::hoststr as hoststr;
 use std::mem as mem;
@@ -39,9 +39,9 @@ fn openfile(path: str, write: bool) nullable * c::FILE = {
     let p = raw !;
     defer mem::freeptr[u8](p);
     if (write) {
-        return host::zov_fopen(p as *void, "w");
+        return st::zov_fopen(p as *void, "w");
     };
-    return host::zov_fopen(p as *void, "rb");
+    return st::zov_fopen(p as *void, "rb");
 };
 
 // Both seeks must succeed. Keep room for the trailing zero on narrow hosts.
@@ -113,7 +113,7 @@ export fn exists(path: str) bool = {
     };
     let p = raw !;
     defer mem::freeptr[u8](p);
-    return host::zov_access(p as *void, 0) == 0;
+    return st::zov_access(p as *void, 0) == 0;
 };
 
 fn filekind(path: str) i32 = {
@@ -123,7 +123,7 @@ fn filekind(path: str) i32 = {
     };
     let p = raw !;
     defer mem::freeptr[u8](p);
-    return host::zov_file_kind(p as *void);
+    return st::zov_file_kind(p as *void);
 };
 
 export fn isdir(path: str) bool = {
@@ -141,7 +141,7 @@ export fn remove(path: str) bool = {
     };
     let p = raw !;
     defer mem::freeptr[u8](p);
-    return host::zov_unlink(p as *void) == 0;
+    return st::zov_unlink(p as *void) == 0;
 };
 
 export fn rmdir(path: str) bool = {
@@ -151,7 +151,7 @@ export fn rmdir(path: str) bool = {
     };
     let p = raw !;
     defer mem::freeptr[u8](p);
-    return host::zov_fs_rmdir(p as *void) == 0;
+    return st::zov_fs_rmdir(p as *void) == 0;
 };
 
 export fn mkdir(path: str) bool = {
@@ -161,7 +161,7 @@ export fn mkdir(path: str) bool = {
     };
     let p = raw !;
     defer mem::freeptr[u8](p);
-    return host::zov_fs_mkdir(p as *void, 493) == 0;
+    return st::zov_fs_mkdir(p as *void, 493) == 0;
 };
 
 export fn rename(oldpath: str, newpath: str) bool = {
@@ -177,5 +177,5 @@ export fn rename(oldpath: str, newpath: str) bool = {
     };
     let b = new !;
     defer mem::freeptr[u8](b);
-    return host::zov_rename(a as *void, b as *void) == 0;
+    return st::zov_rename(a as *void, b as *void) == 0;
 };
