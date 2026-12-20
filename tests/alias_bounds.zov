@@ -16,4 +16,13 @@ export fn untouched(a: i32) i32 = {
     return dst[0];
 };
 
-fn main() i32 = { return copy(7, 32) + untouched(10); };
+export fn full(a: i32) i32 = {
+    let src = [a, 2];
+    let mut dst = [0, 0];
+    for (let i in 0..2) {
+        dst[i] = src[i];
+    };
+    return dst[0];
+};
+
+fn main() i32 = { return copy(7, 32) + untouched(6) + full(4); };

@@ -2952,7 +2952,7 @@ static int b_foreach(Borrow *b, Stmt *s)
 
 /* Only direct accesses to an initialized local array can participate.
  * Match declaration spans as well as names to reject shadowed bindings. */
-static const Stmt *copy_array(Borrow *b, const Stmt *loop, const Expr *access)
+static const Stmt *copy_operand(Borrow *b, const Stmt *loop, const Expr *access)
 {
     if (access->kind != EX_INDEX)
         return NULL;
@@ -2964,7 +2964,7 @@ static const Stmt *copy_array(Borrow *b, const Stmt *loop, const Expr *access)
     const BVar *v = var_find(b, base->u.ident);
     if (!v || v->is_param || !v->declaration || !v->declaration->span.start ||
         base->resolved_decl.start != v->declaration->span.start ||
-        v->declaration->u.let.init->kind != EX_ARR_LIT ||
+        !v->declaration->u.let.init || v->declaration->u.let.init->kind != EX_ARR_LIT ||
         v->ty->kind != TY_ARRAY || v->ty->base->kind != TY_I32 ||
         loop->u.forr.end->u.ilit.v > v->ty->count)
         return NULL;
@@ -2978,6 +2978,8 @@ static void prove_array_copy(Borrow *b, Stmt *loop)
     const Expr *start = loop->u.forr.start;
     const Expr *end = loop->u.forr.end;
     const Block *body = loop->u.forr.body;
+    /* EX_INT stores an unsigned magnitude. A negative bound is EX_UNARY
+     * and must keep its checks. The final increment reaches end exactly. */
     if (loop->u.forr.ty->kind != TY_I32 || start->kind != EX_INT ||
         end->kind != EX_INT || start->u.ilit.v >= end->u.ilit.v ||
         end->u.ilit.v > INT32_MAX || body->stmts.len != 1 ||
@@ -2986,11 +2988,12 @@ static void prove_array_copy(Borrow *b, Stmt *loop)
     const Expr *e = body->stmts.items[0]->u.expr;
     if (e->kind != EX_ASSIGN || e->comp_op || e->assign_destroy)
         return;
-    const Stmt *dst = copy_array(b, loop, e->u.assign.lhs);
-    const Stmt *src = copy_array(b, loop, e->u.assign.rhs);
+    const Stmt *dst = copy_operand(b, loop, e->u.assign.lhs);
+    const Stmt *src = copy_operand(b, loop, e->u.assign.rhs);
     if (dst && src && dst != src && dst->u.let.mut) {
-        loop->u.forr.copy_dst = dst;
-        loop->u.forr.copy_src = src;
+        ArrayCopyProof *copy = zalloc(sizeof(*copy));
+        *copy = (ArrayCopyProof){src, dst, (size_t)start->u.ilit.v, (size_t)end->u.ilit.v};
+        loop->u.forr.copy = copy;
     }
 }
 
