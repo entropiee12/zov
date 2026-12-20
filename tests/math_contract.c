@@ -42,20 +42,33 @@ int main(void)
     double inf = INFINITY, nan = NAN;
     double big = 4503599627370496.0;
 
-    const double cases[] = {
-        -INFINITY, -big - 1, -big, -big + 0.5, -2.5, -1.5, -1.0,
-        neg_half_down, -0.5, neg_half_up, -0.25, -0.0, 0.0, 0.25,
-        half_down, 0.5, half_up, 1.0, 1.5, 2.5, big - 0.5, big,
-        big + 1, INFINITY
+    /* A host round() can disagree at a half-neighbor. Check the exact
+       ties-away result, including the sign of zero, on every platform. */
+    const struct { double input, rounded; } cases[] = {
+        { -INFINITY, -INFINITY }, { -big - 1, -big - 1 }, { -big, -big },
+        { -big + 0.5, -big }, { -2.5, -3.0 }, { -1.5, -2.0 }, { -1.0, -1.0 },
+        { neg_half_down, -1.0 }, { -0.5, -1.0 }, { neg_half_up, -0.0 },
+        { -0.25, -0.0 }, { -0.0, -0.0 }, { 0.0, 0.0 }, { 0.25, 0.0 },
+        { half_down, 0.0 }, { 0.5, 1.0 }, { half_up, 1.0 },
+        { 1.0, 1.0 }, { 1.5, 2.0 }, { 2.5, 3.0 }, { big - 0.5, big },
+        { big, big }, { big + 1, big + 1 }, { INFINITY, INFINITY }
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-        double x = cases[i];
+        double x = cases[i].input;
+        double expected = cases[i].rounded;
+        double host = round(x);
         double a = zov_zovmod_math__floor(x);
         double b = zov_zovmod_math__ceil(x);
         double c = zov_zovmod_math__round(x);
         CHECK(a == floor(x) && !!signbit(a) == !!signbit(floor(x)));
         CHECK(b == ceil(x) && !!signbit(b) == !!signbit(ceil(x)));
-        CHECK(c == round(x) && !!signbit(c) == !!signbit(round(x)));
+        if (c != expected || !!signbit(c) != !!signbit(expected)) {
+            fprintf(stderr, "round contract failed for %.17g: got %.17g, expected %.17g\n",
+                    x, c, expected);
+            return 1;
+        }
+        if (host != expected || !!signbit(host) != !!signbit(expected))
+            printf("Host round(%.17g) returned %.17g, Zov returned %.17g\n", x, host, c);
         CHECK(zov_zovmod_math__fabs(x) == fabs(x));
     }
     CHECK(zov_zovmod_math__sqrt(inf) == inf);

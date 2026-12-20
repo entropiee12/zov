@@ -137,10 +137,12 @@ these helpers changes the runtime hook signatures. C99 and native backends
 share the qualified scalar subset. Native support for the full floating-point,
 slice and aggregate paths still needs separate qualification.
 
-`tests/math_contract.c` compares the generated functions with C99 references,
-including values adjacent to half-integers, signed zero, NaN and infinity.
-It injects 15-bit and 31-bit random sources to test both endpoints of the
-full `i32` range and rejection of an incomplete bucket.
+`tests/math_contract.c` checks generated functions against C99 references
+and explicit rounding results. The expected values for `round` cover signed
+zeros, ties and both neighbors of ±0.5 independently of host library behavior.
+The fixture checks NaN and infinity, and injects 15-bit and 31-bit random
+sources to test both endpoints of the full `i32` range and rejection of an
+incomplete bucket.
 `tests/69_std_remaining_contract.zov` checks borrowed slices and arithmetic
 boundaries. The freestanding tests inspect C headers and object references.
 
