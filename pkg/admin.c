@@ -145,7 +145,7 @@ static int copy_executable(const char *source, const char *destination)
 #ifndef _WIN32
     if (pkg_chmod(temp, 0755) != 0)goto done;
 #endif
-    if (zov_rename(temp, destination) != 0)goto done;
+    if (zov_fs_rename(temp, destination) != 0)goto done;
     ok = 1;
 done:
     if (in)fclose(in);
@@ -238,13 +238,13 @@ int pkg_admin_install(int argc, char **argv, const char *compiler)
         }
         compiler = compiler_resolved;
     }
-    if (zov_chdir(source) != 0) {
+    if (zov_env_chdir(source) != 0) {
         fprintf(stderr, "zov pkg: cannot enter %s\n", source_arg);
         pkg_free(&package);
         return 1;
     }
     rc = pkg_native_install_build(compiler);
-    if (zov_chdir(cwd) != 0) {
+    if (zov_env_chdir(cwd) != 0) {
         fprintf(stderr, "zov pkg: cannot return to original directory\n");
         pkg_free(&package);
         return 1;

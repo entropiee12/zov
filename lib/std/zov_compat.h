@@ -101,6 +101,26 @@ ZOV_COMPAT_FN int zov_access(const char *path, int mode)
 #endif
 }
 
+/* Only the host knows its file mode bits. A failed lookup and a
+ * non-regular, non-directory object satisfy neither type predicate. */
+ZOV_COMPAT_FN int zov_file_kind(const char *path)
+{
+#ifdef _WIN32
+    char native[1024];
+    struct _stat64 info;
+    path = zov_native_path(native, sizeof(native), path);
+    if (_stat64(path, &info) != 0)
+        return 0;
+    return (info.st_mode & _S_IFMT) == _S_IFREG ? 1 :
+           (info.st_mode & _S_IFMT) == _S_IFDIR ? 2 : 0;
+#else
+    struct stat info;
+    if (stat(path, &info) != 0)
+        return 0;
+    return S_ISREG(info.st_mode) ? 1 : S_ISDIR(info.st_mode) ? 2 : 0;
+#endif
+}
+
 ZOV_COMPAT_FN DIR *zov_opendir(const char *path)
 {
 #ifdef _WIN32
@@ -110,7 +130,7 @@ ZOV_COMPAT_FN DIR *zov_opendir(const char *path)
     return opendir(path);
 }
 
-ZOV_COMPAT_FN int zov_rename(const char *oldpath, const char *newpath)
+ZOV_COMPAT_FN int zov_fs_rename(const char *oldpath, const char *newpath)
 {
 #ifdef _WIN32
     char old_native[1024];
@@ -210,8 +230,10 @@ ZOV_COMPAT_FN int zov_proc_run(const char *prog, char *const *argv)
     if (posix_spawnp(&pid, prog, NULL, NULL, argv, environ) != 0)
         return -1;
     int status = 0;
-    if (waitpid(pid, &status, 0) < 0)
-        return -1;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR)
+            return -1;
+    }
     if (WIFEXITED(status))
         return WEXITSTATUS(status);
     if (WIFSIGNALED(status))
@@ -249,7 +271,8 @@ ZOV_COMPAT_FN void zov_usleep(unsigned int usecs)
     struct timespec ts;
     ts.tv_sec = (time_t)(usecs / 1000000u);
     ts.tv_nsec = (long)(usecs % 1000000u) * 1000L;
-    nanosleep(&ts, NULL);
+    while (nanosleep(&ts, &ts) < 0 && errno == EINTR)
+        continue;
 #endif
 }
 
@@ -278,7 +301,11 @@ ZOV_COMPAT_FN int zov_fs_rmdir(const char *path)
 
 ZOV_COMPAT_FN ssize_t zov_read(int fd, void *buf, size_t count)
 {
-    return read(fd, buf, count);
+    ssize_t n;
+    do {
+        n = read(fd, buf, count);
+    } while (n < 0 && errno == EINTR);
+    return n;
 }
 
 ZOV_COMPAT_FN char *zov_getcwd(char *buf, size_t cap)
@@ -301,6 +328,14 @@ ZOV_COMPAT_FN char *zov_getcwd(char *buf, size_t cap)
 #else
     return getcwd(buf, cap);
 #endif
+}
+
+/* Map platform errno immediately. The caller owns the growth policy. */
+ZOV_COMPAT_FN int zov_cwd_status(char *buf, size_t cap)
+{
+    if (zov_getcwd(buf, cap))
+        return 0;
+    return errno == ERANGE ? 1 : -1;
 }
 
 ZOV_COMPAT_FN FILE *zov_popen(const char *cmd, const char *mode)
@@ -347,7 +382,7 @@ ZOV_COMPAT_FN ssize_t zov_readlink(const char *path, void *buf, size_t cap)
 #endif
 }
 
-ZOV_COMPAT_FN int zov_chdir(const char *path)
+ZOV_COMPAT_FN int zov_env_chdir(const char *path)
 {
 #ifdef _WIN32
     char native[1024];

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 entropiee and contributors
 // All rights reserved.
 //
@@ -23,16 +24,26 @@
 // POSSIBILITY OF SUCH DAMAGE.
 use <zov_compat.h> as unistd;
 
-// sleeps for fractional seconds; sub-microsecond precision is truncated
-export fn sleep(secs: f64) void = {
-    if (secs <= 0.0) {
-        return;
+// Whole-second chunks fit the host u32 interface even when the Windows
+// adapter rounds up to milliseconds. Only the last chunk needs rounding.
+fn sleepus(us: u64) void = {
+    let mut left = us;
+    while (left >= 4000000000u64) {
+        unistd::zov_usleep(4000000000u32);
+        left -= 4000000000u64;
     };
-    let usecs: u32 = (secs * 1000000.0) as u32;
-    unistd::zov_usleep(usecs);
+    if (left > 0u64) {
+        unistd::zov_usleep(left as u32);
+    };
 };
 
-// sleeps for whole milliseconds
+export fn sleep(secs: f64) void = {
+    // An out-of-range float-to-integer conversion is undefined in C99.
+    if (secs > 0.0 && secs < 18446744073709551616.0 / 1000000.0) {
+        sleepus((secs * 1000000.0) as u64);
+    };
+};
+
 export fn sleepms(ms: u32) void = {
-    unistd::zov_usleep(ms * 1000u32);
+    sleepus((ms as u64) * 1000u64);
 };

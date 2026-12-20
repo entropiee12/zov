@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 entropiee and contributors
 // All rights reserved.
 //
@@ -26,33 +27,30 @@ use <zov_compat.h> as u;
 
 use std::mem as mem;
 
-// Distinct variants: a blank line is a String of length 0, Eof means no
-// bytes remained, and IoError carries the read failure code.
 export type Eof = !void;
 
 export type IoError = !i32;
 
-// one line from stdin; trailing \n and \r are stripped.  The returned
-// String owns its buffer and the caller must release it with free().
+// Read only the requested line. The next byte must remain available to
+// other descriptor readers, even if several lines arrived together.
+fn readbyte(dst: *u8) i64 = {
+    return u::zov_read(0, dst as *void, 1usize);
+};
+
+// A blank line owns an empty String. EOF before any byte owns no buffer.
 export fn readline() (String | Eof | IoError) = {
-    let mut cap: usize = 256usize;
-    let mut buf: *u8 = mem::alloc[u8](cap);
     let one: [1]u8;
+    let mut n = readbyte((&one[0usize]) as *u8);
+    if (n < 0i64) {
+        return 1;
+    };
+    if (n == 0i64) {
+        return Eof;
+    };
+    let mut cap: usize = 256usize;
+    let mut buf = mem::alloc[u8](cap);
     let mut len: usize = 0usize;
-    let mut got: bool = false;
-    while (true) {
-        let n = u::zov_read(0, (&one[0usize]) as *void, 1usize);
-        if (n < 0i64) {
-            mem::freeptr[u8](buf);
-            return 1;
-        };
-        if (n == 0i64) {
-            break;
-        };
-        got = true;
-        if (one[0usize] == 10u8) {
-            break;
-        };
+    while (n > 0i64 && one[0usize] != 10u8) {
         if (len == cap) {
             if (cap > 1073741824usize) {
                 mem::freeptr[u8](buf);
@@ -63,10 +61,11 @@ export fn readline() (String | Eof | IoError) = {
         };
         buf[len] = one[0usize];
         len += 1usize;
+        n = readbyte((&one[0usize]) as *u8);
     };
-    if (!got) {
+    if (n < 0i64) {
         mem::freeptr[u8](buf);
-        return Eof;
+        return 1;
     };
     if (len > 0usize && buf[len - 1usize] == 13u8) {
         len -= 1usize;
@@ -74,16 +73,20 @@ export fn readline() (String | Eof | IoError) = {
     return String::fromowned(buf, len, cap);
 };
 
-// Streaming fallback for non-specialized callers.  The compiler lowers
-// ordinary io::print/println calls directly and does not allocate here.
+// Ordinary print calls stream through the compiler's specialized path.
+// Keep the generic fallback byte-counted, including embedded zeroes.
+fn writebytes(v: str) void = {
+    if (v.len > 0usize) {
+        c::fwrite(v.data as *void, 1usize, v.len, c::stdout);
+    };
+};
+
 export fn print[T](msg: T) void = {
     let s = "" + msg;
-    let v: str = s.view();
-    c::fwrite(v.data as *void, 1usize, v.len, c::stdout);
+    writebytes(s.view());
     s.free();
 };
 
-// forces pending stdout bytes to reach the terminal
 export fn flush() void = {
     c::fflush(c::stdout);
 };

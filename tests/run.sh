@@ -974,21 +974,21 @@ run_freestanding() {
         pass "freestanding allocation diagnostic"
     fi
 
-    # pure std::math and std::str stay available without a hosted libc
+    # Pure modules and unused hosted imports must compile without a hosted libc.
     printf 'use std::math as m;\nexport fn kmain() i32 = {\n    let r: f64 = m::sqrt(9.0f64);\n    return m::min(1, 2) + m::popcnt(7u32) + m::nextpow2(9u32) as i32 + r as i32;\n};\n' \
         >"$TMP/fs_math_pure.zov"
     printf 'use std::str as strlib;\nexport fn kmain() i32 = {\n    let t: str = strlib::trim(" hi ");\n    if (!strlib::startswith(t, "h")) { return 1; };\n    let r = strlib::findbyte(t, 105u8);\n    let n: usize = match (r) {\n        case let i: usize => i,\n        case strlib::NotFound => 9usize,\n    };\n    return n as i32;\n};\n' \
         >"$TMP/fs_str_pure.zov"
-    # aggregate literals and union payloads must not lower to an external
-    # memset either; newer clang zero-fills them with a libcall even at -O0
+    # Aggregate literals and union payloads must avoid external memset even at -O0.
     printf 'export type Pair = struct { a: i32, b: i32, c: i32 };\nexport type Holder = struct { ptr: nullable *i32 };\nexport fn kmain() i32 = {\n    let h = Holder{ ptr = null };\n    let p = Pair{ b = 7 };\n    if (p.a != 0 || p.b != 7 || p.c != 0) { return 1; };\n    if (h.ptr != null) { return 2; };\n    let t: str = "abc";\n    let r = t[0..2];\n    if (r.len != 2usize) { return 3; };\n    return 0;\n};\n' \
         >"$TMP/fs_aggregate_pure.zov"
-    for fs_case in fs_math_pure fs_str_pure fs_aggregate_pure; do
+    printf 'use std::io;\nuse std::fs;\nuse std::env;\nuse std::proc;\nuse std::time;\nexport fn kmain() i32 = { return 0; };\n' >"$TMP/fs_unused_hosted.zov"
+    for fs_case in fs_math_pure fs_str_pure fs_aggregate_pure fs_unused_hosted; do
         run_limited "$TMP/$fs_case.c" "$TMP/$fs_case.err" \
             "$ZOV" --freestanding --emit-c "$TMP/$fs_case.zov"
         fs_status=$?
         if [ "$fs_status" -ne 0 ] \
-           || grep -qE 'math\.h|stdlib\.h|stdio\.h' "$TMP/$fs_case.c" \
+           || grep -qE '(math|stdlib|stdio|zov_compat|zov_alloc)\.h' "$TMP/$fs_case.c" \
            || ! grep -q "zov_kmain" "$TMP/$fs_case.c"; then
             fail "freestanding $fs_case emission (status $fs_status)"
             show_file "$TMP/$fs_case.err"
@@ -1012,7 +1012,7 @@ run_freestanding() {
             return
         fi
     done
-    pass "freestanding pure math and str"
+    pass "freestanding pure math, str and unused hosted imports"
 
     # hosted-only standard modules must be rejected at the user's call site
     fs_reject_ok=0
@@ -2080,6 +2080,10 @@ run_staged_install() {
         return
     fi
 
+    if [ ! -f "$staged_prefix/lib/std/internal/hoststr.zov" ]; then
+        fail "staged make install missing hosted string helper"
+        return
+    fi
     if [ "${OS:-}" = "Windows_NT" ]; then
         if [ -x "$staged_prefix/bin/zov.exe" ] \
            && [ -x "$staged_prefix/bin/zovc.exe" ] \
@@ -2962,6 +2966,14 @@ run_freestanding_arch
 run_freestanding_package
 run_sanitizer
 run_sanitizer_sweep
+if TIMEOUT_SECS=180 run_limited "$TMP/hosted.out" "$TMP/hosted.err" \
+    sh "$ROOT/tests/hosted_io.sh" "$ZOVC" "$TMP" "${sweep_cc:-}"; then
+    pass "hosted I/O, filesystem failures, environment, process and time"
+else
+    fail "hosted I/O, filesystem failures, environment, process and time"
+    show_file "$TMP/hosted.out"
+    show_file "$TMP/hosted.err"
+fi
 run_zovc_offline
 run_staged_install
 run_pkg_integration

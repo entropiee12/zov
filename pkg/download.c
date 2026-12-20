@@ -82,7 +82,7 @@ static int curl_size_option(CURL *curl, CURLoption option, curl_off_t value,
 
 static int publish_verified_file(const char *temp_path, const char *final_path)
 {
-    return zov_rename(temp_path, final_path) == 0;
+    return zov_fs_rename(temp_path, final_path) == 0;
 }
 
 static size_t receive_data(char *data, size_t size, size_t nmemb, void *context)

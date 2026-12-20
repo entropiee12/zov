@@ -4,6 +4,7 @@
 
 #include "borrow.h"
 #include "diag.h"
+#include "sema.h"
 
 typedef struct BVar {
     Stmt *declaration;
@@ -3306,7 +3307,8 @@ void borrow_check(Program *prog)
     b->prog = prog;
     for (size_t i = 0; i < prog->decls.len; i++) {
         Decl *d = prog->decls.items[i];
-        if (d->kind == DL_FN && d->u.fn.tparams.len == 0)
+        if (d->kind == DL_FN && d->u.fn.tparams.len == 0
+            && !sema_skip_hosted_decl(prog, d))
             borrow_fn(b, d);
         if (d->kind == DL_TEST)
             borrow_test(b, d);

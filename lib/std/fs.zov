@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 entropiee and contributors
 // All rights reserved.
 //
@@ -23,104 +24,165 @@
 // POSSIBILITY OF SUCH DAMAGE.
 use <stdio.h> as c;
 use <zov_compat.h> as st;
-use <dirent.h> as d;
 
+use std::internal::hoststr as hoststr;
 use std::mem as mem;
 
 export type FsError = !i32;
 
-// Reads the whole file into an owned String.  The caller must free it.
+fn pathcopy(path: str) nullable * u8 = {
+    if (!hoststr::valid(path, true)) {
+        return null;
+    };
+    return hoststr::copy(path, mem::alloc[u8](path.len + 1usize)) as nullable * u8;
+};
+
+// A path can be a slice. Keep its terminated copy only until open returns.
+fn openfile(path: str, write: bool) nullable * c::FILE = {
+    let raw = pathcopy(path);
+    if (raw == null) {
+        return null;
+    };
+    let p = raw !;
+    defer mem::freeptr[u8](p);
+    if (write) {
+        return st::zov_fopen(p as *void, "w");
+    };
+    return st::zov_fopen(p as *void, "rb");
+};
+
+// Both seeks must succeed. Keep room for the trailing zero on narrow hosts.
+fn filesize(fp: *c::FILE) i64 = {
+    if (c::fseek(fp, 0, c::SEEK_END) != 0) {
+        return -1i64;
+    };
+    let size: i64 = c::ftell(fp);
+    if (size < 0i64 || (size as u64) >= ((~0usize) as u64)) {
+        return -1i64;
+    };
+    if (c::fseek(fp, 0, c::SEEK_SET) != 0) {
+        return -1i64;
+    };
+    return size;
+};
+
+// Return a complete owned String or an error. The first failure wins.
 export fn readstr(path: str) (String | FsError) = {
-    let raw: nullable * c::FILE = st::zov_fopen(path, "rb");
-    let fp: *c::FILE = match (raw) {
+    let fp: *c::FILE = match (openfile(path, false)) {
         case null => return 1,
         case let p: *c::FILE => p,
     };
-    defer c::fclose(fp);
-    c::fseek(fp, 0, c::SEEK_END);
-    let size: i64 = c::ftell(fp);
+    let size = filesize(fp);
     if (size < 0i64) {
+        c::fclose(fp);
         return 2;
     };
-    c::fseek(fp, 0, c::SEEK_SET);
-    let cap: usize = (size as usize) + 1usize;
-    let buf: *u8 = mem::alloc[u8](cap);
-    let n = c::fread(buf as *void, 1usize, size as usize, fp);
+    let count = size as usize;
+    let cap = count + 1usize;
+    let buf = mem::alloc[u8](cap);
+    let n: usize = c::fread(buf as *void, 1usize, count, fp);
+    let closed: i32 = c::fclose(fp);
+    if (n != count || closed != 0) {
+        mem::freeptr[u8](buf);
+        if (n != count) {
+            return 3;
+        };
+        return 4;
+    };
     return String::fromowned(buf, n, cap);
 };
 
 export fn writestr(path: str, content: str) (void | FsError) = {
-    let raw: nullable * c::FILE = st::zov_fopen(path, "w");
-    let fp: *c::FILE = match (raw) {
+    let fp: *c::FILE = match (openfile(path, true)) {
         case null => return 1,
         case let p: *c::FILE => p,
     };
-    defer c::fclose(fp);
-    c::fwrite(content.data as *void, 1usize, content.len, fp);
+    let mut failed = false;
+    if (content.len > 0usize) {
+        let n: usize = c::fwrite(content.data as *void, 1usize, content.len, fp);
+        failed = n != content.len;
+    };
+    let flushed: i32 = c::fflush(fp);
+    let closed: i32 = c::fclose(fp);
+    if (failed || flushed != 0) {
+        return 3;
+    };
+    if (closed != 0) {
+        return 4;
+    };
     return;
 };
 
-// NUL-terminated copy for POSIX calls; the caller frees it.
-fn dupz(s: str)*u8 = {
-    let p: *u8 = mem::alloc[u8](s.len + 1usize);
-    let mut i: usize = 0usize;
-    while (i < s.len) {
-        p[i] = s.data[i];
-        i += 1usize;
-    };
-    p[s.len] = 0u8;
-    return p;
-};
-
 export fn exists(path: str) bool = {
-    let p: *u8 = dupz(path);
-    let rc: i32 = st::zov_access(p as *void, 0);
-    mem::freeptr[u8](p);
-    return rc == 0;
-};
-
-export fn isdir(path: str) bool = {
-    let p: *u8 = dupz(path);
-    defer mem::freeptr[u8](p);
-    let raw: nullable * d::DIR = st::zov_opendir(p as *void);
+    let raw = pathcopy(path);
     if (raw == null) {
         return false;
     };
-    let dirp: *d::DIR = raw !;
-    d::closedir(dirp);
-    return true;
+    let p = raw !;
+    defer mem::freeptr[u8](p);
+    return st::zov_access(p as *void, 0) == 0;
+};
+
+fn filekind(path: str) i32 = {
+    let raw = pathcopy(path);
+    if (raw == null) {
+        return 0;
+    };
+    let p = raw !;
+    defer mem::freeptr[u8](p);
+    return st::zov_file_kind(p as *void);
+};
+
+export fn isdir(path: str) bool = {
+    return filekind(path) == 2;
 };
 
 export fn isfile(path: str) bool = {
-    return exists(path) && !isdir(path);
+    return filekind(path) == 1;
 };
 
 export fn remove(path: str) bool = {
-    let p: *u8 = dupz(path);
-    let rc: i32 = st::zov_unlink(p as *void);
-    mem::freeptr[u8](p);
-    return rc == 0;
+    let raw = pathcopy(path);
+    if (raw == null) {
+        return false;
+    };
+    let p = raw !;
+    defer mem::freeptr[u8](p);
+    return st::zov_unlink(p as *void) == 0;
 };
 
 export fn rmdir(path: str) bool = {
-    let p: *u8 = dupz(path);
-    let rc: i32 = st::zov_fs_rmdir(p as *void);
-    mem::freeptr[u8](p);
-    return rc == 0;
+    let raw = pathcopy(path);
+    if (raw == null) {
+        return false;
+    };
+    let p = raw !;
+    defer mem::freeptr[u8](p);
+    return st::zov_fs_rmdir(p as *void) == 0;
 };
 
 export fn mkdir(path: str) bool = {
-    let p: *u8 = dupz(path);
-    let rc: i32 = st::zov_fs_mkdir(p as *void, 493);
-    mem::freeptr[u8](p);
-    return rc == 0;
+    let raw = pathcopy(path);
+    if (raw == null) {
+        return false;
+    };
+    let p = raw !;
+    defer mem::freeptr[u8](p);
+    return st::zov_fs_mkdir(p as *void, 493) == 0;
 };
 
 export fn rename(oldpath: str, newpath: str) bool = {
-    let a: *u8 = dupz(oldpath);
-    let b: *u8 = dupz(newpath);
-    let rc: i32 = st::zov_rename(a as *void, b as *void);
-    mem::freeptr[u8](a);
-    mem::freeptr[u8](b);
-    return rc == 0;
+    let old = pathcopy(oldpath);
+    if (old == null) {
+        return false;
+    };
+    let a = old !;
+    defer mem::freeptr[u8](a);
+    let new = pathcopy(newpath);
+    if (new == null) {
+        return false;
+    };
+    let b = new !;
+    defer mem::freeptr[u8](b);
+    return st::zov_fs_rename(a as *void, b as *void) == 0;
 };

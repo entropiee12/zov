@@ -12,8 +12,8 @@ in each environment and what they depend on.
 | `std::map` | yes | no (`E0306`) | `std::mem` |
 | `std::arena` | yes | no (`E0306`) | `std::mem` |
 | `std::io` | yes | no (`E0306`) | `stdio.h` and private `zov_compat.h` descriptor-read adapter |
-| `std::fs` | yes | no (`E0306`) | `stdio.h`, `dirent.h`, and private POSIX/Windows adapters in `zov_compat.h` |
-| `std::env` | yes | no (`E0306`) | compiler-generated process/environment access plus `stdlib.h` and `zov_compat.h` |
+| `std::fs` | yes | no (`E0306`) | `stdio.h` and private file and path adapters in `zov_compat.h` |
+| `std::env` | yes | no (`E0306`) | compiler-generated argument and environment access plus `zov_compat.h` |
 | `std::time` | yes | no (`E0306`) | `zov_compat.h` (`nanosleep` on POSIX, `Sleep` on Windows) |
 | `std::proc` | yes | no (`E0306`) | `zov_compat.h` (`posix_spawnp`/`waitpid` on POSIX, `_spawnvp` on Windows) |
 | `std::math` | yes | partly: pure helpers yes, libm functions no (`E0306`) | pure Zov; `math.h`/`stdlib.h` only for hosted functions |
@@ -53,18 +53,6 @@ in each environment and what they depend on.
 - A kernel can expose its own C functions with `use <header.h> as name;`
   and call them from Zov like any other C import. That is how a platform
   allocator or console is integrated today.
-- `std::env` exposes `argscount`, `argat`, zero-copy `get`, owned
-  `getstr`, `set`, `unset`, owned `cwd`, and `chdir`. `cwd` grows its
-  buffer and returns `EnvNotFound` on failure. `std::fs` exposes
-  `readstr` (owned `String`), `writestr`, `exists`, `isfile`, `isdir`,
-  `mkdir`, `rename`, `remove`, and `rmdir`; every path is copied to a
-  temporary NUL-terminated buffer and released before return.
-- `std::proc::run(prog, args)` starts the program with a temporary
-  NUL-terminated argv, waits for it, frees every temporary buffer, and
-  returns the exit code (`128 + signal` when a POSIX child was signaled,
-  or `ProcError` on creation/wait failure). It uses `posix_spawnp` and
-  `waitpid` on POSIX and `_spawnvp` on Windows; it is hosted-only and
-  reports `E0306` in freestanding builds.
 - `Map[K, V]` supports owned `String` keys: keys hash and compare by
   bytes, insertion/replacement/removal/clear/free destroy owned keys and
   values, and the fallible `findref`/assertion-panic `getref` lookups borrow the
@@ -78,9 +66,56 @@ in each environment and what they depend on.
 - Canonical intrinsic spellings are smooshed lowercase:
   `String::fromowned` and `hashval`. `String::from_owned` and `hash_val`
   remain accepted as compatibility aliases.
-- Module-private C imports (`use <unistd.h> as u;` inside `std::io`) are
-  not visible to importers in hosted or freestanding builds.
+- C imports such as `use <stdio.h> as c;` inside `std::io` stay private
+  to the module in both environments.
 - Owned `String` buffers obtained from `String::fromowned` are released
   through `zov_rt_free`; see [runtime/README.md](../runtime/README.md).
 - Packaging and dependencies are managed via `zov pkg`; see [the package guide](packages.md)
   for package manifests (`zov.toml`), remote fetching, and caching.
+
+## Hosted I/O and platform services
+
+These contracts apply to hosted C99 programs. Freestanding programs can
+import these modules without pulling in their host APIs. Calling a hosted
+function reports `E0306` at the call site. Free each returned owned
+`String` when finished with it.
+
+- `std::io::readline` returns one owned line, including an empty string
+  for a blank line. It drops the LF and one trailing CR. An unterminated
+  final line is returned before `Eof`. A failed read discards any partial
+  line and returns `IoError` with payload 1. Payload 2 indicates the line
+  exceeded the buffer limit. `print`, `println`, and `flush` return `void`.
+- `std::fs::readstr` reads a seekable file in binary mode into an owned
+  string. `writestr` keeps the host's text-mode newline handling. File
+  contents may contain zero bytes. Both operations report the first
+  failure via `FsError` as shown below. A failed write can leave a partial
+  file. `exists`, `isfile`, `isdir`, `mkdir`, `rename`, `remove`, and
+  `rmdir` return false on failure. `isfile` tests for a regular file.
+- `std::env::argscount` and `argat` expose program arguments. `get`
+  borrows host environment storage, which can change after `set` or
+  `unset`. Use `getstr` for an owned copy. Names must be 1 to 4095 bytes
+  and contain neither `=` nor a zero byte. Values cannot contain zero
+  bytes. Invalid lookup names produce `EnvNotFound`, and invalid edits
+  return false. `cwd` returns an owned path or `EnvNotFound`. `chdir`
+  returns a boolean.
+- `std::proc::run(prog, args)` passes arguments directly to the program,
+  waits, and returns its exit code (or `128 + signal` on POSIX). An empty
+  program, a zero byte in the program or arguments, or a spawn or wait
+  failure produces `ProcError` with payload 2. A child that exits with 2
+  returns a successful `i32` result.
+- `std::time::sleepms` accepts the full `u32` millisecond range.
+  `sleep` truncates positive seconds to whole microseconds and ignores
+  nonpositive, nonfinite, or out-of-range durations. Actual resolution
+  depends on the host.
+
+| `FsError` payload | First failure |
+|---|---|
+| 1 | Invalid path or failed open |
+| 2 | Seek, size lookup, or unrepresentable buffer size |
+| 3 | Short read, short write, or failed flush |
+| 4 | Failed close |
+
+Filesystem operations and `env::chdir` use exactly the bytes of a path
+slice. For compatibility with existing callers, a path may include one
+final zero byte. Any earlier zero rejects the path. The host determines
+path encoding.

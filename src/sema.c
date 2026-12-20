@@ -1346,20 +1346,24 @@ static int math_hosted_fn(const char *name)
            || zstr_eq(name, "cos") || zstr_eq(name, "tan");
 }
 
-static const char *fn_srcname(Decl *d)
+static const char *fn_srcname(const Decl *d)
 {
     if (!d || d->kind != DL_FN)
         return NULL;
     return d->u.fn.srcname ? d->u.fn.srcname : d->u.fn.name;
 }
 
-static int decl_is_hosted_only(Decl *d)
+int sema_skip_hosted_decl(const Program *prog, const Decl *d)
 {
-    if (!d || d->kind != DL_FN || !d->modname)
+    if (!prog->freestanding || !d->modname)
+        return 0;
+    if (d->kind == DL_USE && d->u.use.is_c_header)
+        return hosted_only_module(d->modname) || zstr_eq(d->modname, "math");
+    if (d->kind != DL_FN)
         return 0;
     if (zstr_eq(d->modname, "math"))
         return math_hosted_fn(fn_srcname(d));
-    return zstr_eq(d->modname, "strsplit");
+    return hosted_only_module(d->modname);
 }
 
 static Decl *find_decl_by_regname(Sema *se, const char *name)
@@ -3518,9 +3522,7 @@ void sema_check(Program *prog, int allow_missing_main)
     bool have_curmod = false;
     for (size_t i = 0; i < prog->decls.len; i++) {
         Decl *d = prog->decls.items[i];
-        if (prog->freestanding && d->kind == DL_FN
-            && (hosted_only_module(d->modname)
-                || decl_is_hosted_only(d)))
+        if (sema_skip_hosted_decl(prog, d))
             continue;
         if ((d->kind == DL_FN && d->u.fn.tparams.len == 0)
             || d->kind == DL_TEST) {

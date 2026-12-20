@@ -826,8 +826,18 @@ jobs:
         run: make test-pkg-native
 
       # The full shell suite currently fails unrelated Windows tool argument
-      # forwarding cases. Native adapter coverage above and release/install
-      # checks below remain the Windows verification gate.
+      # forwarding cases. Run the hosted standard-library tests separately.
+      - name: Test hosted standard-library services
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          native_work=$(cygpath -u "$RUNNER_TEMP")
+          test_dir=$(mktemp -d "$native_work/zov-hosted-tests.XXXXXX")
+          cleanup() { rm -rf "$test_dir"; }
+          trap cleanup EXIT
+          ZOV_STD_PATH=$(cygpath -m "$PWD/lib/std")
+          export ZOV_STD_PATH
+          sh tests/hosted_io.sh "$PWD/zovc.exe" "$test_dir"
 
       - name: Build Windows release archive
         shell: msys2 {0}
