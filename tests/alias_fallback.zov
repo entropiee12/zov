@@ -44,11 +44,18 @@ fn extra_statement() i32 = {
     };
     return dst[0];
 };
+fn empty_at_limit() i32 = {
+    let src = [1, 2];
+    let mut dst = [10, 20];
+    for (let i in 2147483647..2147483647) { dst[i] = src[i]; };
+    return dst[0];
+};
 fn main() i32 = {
     let values = [1, 2];
     if (raw((&values[0]) as *i32) != 2) { return 11; };
     if (compound() != 22) { return 12; };
     if (different_index() != 1) { return 13; };
     if (extra_statement() != 9) { return 14; };
+    if (empty_at_limit() != 10) { return 15; };
     return same() + unknown(2) + foreign();
 };

@@ -98,13 +98,17 @@ The samples overlap. They do not establish a process RSS improvement.
 
 ## Proven array copies (ENT-55)
 
-After checking a range body, the borrow checker records both declarations
-only for a single plain assignment of the form `dst[i] = src[i]`. Both
+After checking a range body, the borrow checker records the two declarations
+and the checked bounds in one proof shared by both backends. The body must
+be a single plain assignment of the form `dst[i] = src[i]`. The operands
 must be distinct local i32 arrays initialized by array literals. The
 destination must be mutable. The indices must resolve to the same loop
 binding. Literal i32 bounds must satisfy
 `0 <= start < end <= min(src.count, dst.count, INT32_MAX)`. The last
-increment can reach the exclusive end without overflowing.
+increment can reach the exclusive end without overflowing. An empty range
+at `INT32_MAX` does no work. A range ending there over two elements fails
+its bounds check (E1001). The literal `2147483648` fails i32 type checking
+before the optimization (E0701).
 
 Hosted C99 release builds introduce restricted pointers in a new block
 around just this loop. In that block every access to the modified array
@@ -122,27 +126,35 @@ IR. Initializers must be parameter or literal copies. The combined limit
 is 64 elements and 192 instructions. Native O1 can then promote the slots.
 Outside that subset the regular native lowering and diagnostics apply.
 
-### First measurements
+### Measurements
 
-Run `python3.13 bench/alias_bounds.py ./zovc --cc clang` and repeat with
-`--cc gcc-16`. Each sample times five million checked calls across a
-separate object boundary on Intel macOS 15.8.3. Each host compiler builds
-the C99 output and driver at -O2. Native O0 and O1 use the same driver.
+Compiler and benchmark revision `ac612d1` on Intel macOS 15.8.3, built with
+Apple Clang 17. Each sample times five million calls to `copy` across a
+separate object boundary and checks each result. Each host compiler builds
+the C99 output and driver at `-O2`. Native O0 and O1 use the same driver.
 Times below are process CPU microseconds in rotated order.
+
+```sh
+make -j4 zovc
+python3.13 bench/alias_bounds.py ./zovc --cc clang
+python3.13 bench/alias_bounds.py ./zovc --cc gcc-16
+```
 
 | Driver | Mode | Median | Samples |
 | --- | --- | ---: | --- |
-| Apple Clang 17 | C99 debug | 4394.5 | 4630, 4295, 4682, 4601, 4469, 4320, 4181, 4182 |
-| Apple Clang 17 | C99 release | 4408.5 | 4209, 4303, 4351, 4532, 4986, 4466, 4207, 5077 |
-| Apple Clang 17 | Native O0 | 30573 | 29855, 31078, 30681, 30475, 30671, 30677, 30430, 30393 |
-| Apple Clang 17 | Native O1 | 7209 | 7370, 7520, 7016, 7647, 7885, 7011, 7048, 6877 |
-| GCC 16.2 | C99 debug | 4397.5 | 4335, 4211, 4384, 4474, 4334, 4962, 4609, 4411 |
-| GCC 16.2 | C99 release | 4278.5 | 4209, 4213, 4185, 4755, 4250, 4358, 4307, 4337 |
-| GCC 16.2 | Native O0 | 31752.5 | 34178, 30920, 30415, 30890, 32022, 34070, 34565, 31483 |
-| GCC 16.2 | Native O1 | 7380.5 | 7399, 7520, 7280, 7434, 7362, 7151, 9311, 7358 |
+| Apple Clang 17 | C99 debug | 13437 | 13680, 13319, 13562, 9760, 13260, 13934, 13555, 12936 |
+| Apple Clang 17 | C99 release | 13357 | 13384, 12886, 13403, 13448, 13643, 13330, 11311, 12849 |
+| Apple Clang 17 | Native O0 | 83610.5 | 81032, 62758, 87157, 79635, 83768, 87027, 85107, 83453 |
+| Apple Clang 17 | Native O1 | 16598.5 | 14636, 16115, 16744, 16821, 14070, 17207, 16895, 16453 |
+| GCC 16.2 | C99 debug | 15708 | 15267, 15805, 16370, 16196, 15354, 16036, 15611, 15375 |
+| GCC 16.2 | C99 release | 15518.5 | 15953, 15473, 15867, 15564, 15343, 14991, 15821, 15418 |
+| GCC 16.2 | Native O0 | 80321.5 | 81316, 80128, 77855, 78048, 87326, 77241, 80515, 84297 |
+| GCC 16.2 | Native O1 | 15686 | 15329, 16598, 13861, 16095, 16496, 15028, 14974, 16043 |
 
 The generated C removes both checks per copied element. C99 timings
 overlap. A host optimizer may already eliminate the loop. Native O1
 includes slot promotion and constant folding, so its result does not
-isolate the benefit of the alias proof. The pinned TinyCC ran both C99
-fixtures with the same results using -run, without separate timing.
+isolate the benefit of the alias proof. TinyCC at the pinned revision
+`e23dabe` ran the debug and release C99 output of `tests/alias_bounds.zov`
+and `tests/alias_fallback.zov` with `-run`. The exit values were 42 and 6
+respectively, matching Clang and GCC. TinyCC was not timed.
