@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) 2026 entropiee and contributors
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are met:
+//
+// 1. Redistributions of source code must retain the above copyright notice,
+//    this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+// LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+// POSSIBILITY OF SUCH DAMAGE.
+use std::mem as mem;
+
+// A Zov str can end inside a larger buffer. Only pass a terminated
+// copy of the exact slice to host APIs that take a C string.
+export fn copy(s: str) nullable * u8 = {
+    if (s.len == ~0usize) {
+        return null;
+    };
+    let p: *u8 = mem::alloc[u8](s.len + 1usize);
+    for (let i in 0..s.len) {
+        if (s.ptr[i] == 0u8) {
+            mem::freeptr[u8](p);
+            return null;
+        };
+        p[i] = s.ptr[i];
+    };
+    p[s.len] = 0u8;
+    return p as nullable * u8;
+};
+
+// Existing callers such as zovfmt sometimes count the final terminator
+// in the path length. Accept one final zero, never a truncated prefix.
+export fn path(s: str) nullable * u8 = {
+    if (s.len == ~0usize) {
+        return null;
+    };
+    if (s.len > 0usize && s.ptr[s.len - 1usize] == 0u8) {
+        return copy(s[0..s.len - 1usize]);
+    };
+    return copy(s);
+};

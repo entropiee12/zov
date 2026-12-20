@@ -1,12 +1,13 @@
 # Standard library C dependency inventory and migration design
 
-Tracking: ENT-43 — Inventory std C dependencies and design full-Zov migration.
+ENT-43 tracks the inventory and migration design. ENT-45 covers hosted I/O,
+filesystem, environment, process, and sleep behavior.
 
 This is a source inventory of the standard-library and generated-support
 surfaces at the current repository tree. It describes current dependencies;
 it does not claim that all target combinations have equivalent behavior. The
-proposed sequence is planning only. A wholesale standard-library rewrite stays
-gated on native backend qualification and explicit API/ownership decisions.
+migration sequence identifies which behavior still needs native backend
+qualification or explicit API and ownership decisions.
 
 ## Current layers
 
@@ -14,7 +15,7 @@ There are four distinct C/platform surfaces. Keeping them separate avoids
 mistaking “the standard library is written in Zov” for “programs need no C
 runtime.”
 
-1. **Zov library modules** in `lib/std/*.zov` contain most algorithms and
+1. **Zov library modules** in `lib/std/` contain most algorithms and
    expose the user-facing APIs.
 2. **Private C imports** in those modules bind to ISO C library calls or
    `lib/std/zov_compat.h`. The C import preprocessor resolves these headers
@@ -43,11 +44,11 @@ explicit user/platform FFI responsibility.
 | `std::vec` | Generic growable vector, slices, insertion/removal and destruction | Depends on `std::mem`; owns a resizable buffer and destroys owned elements. Bounds failures use the language assertion panic. Algorithms are in Zov. | Hosted only through allocator dependency. |
 | `std::map` | Generic open-addressed map, owned String keys, borrowed `str` lookups | Depends on `std::mem`; hashing, probing and table logic are Zov/compiler-generated. Invalid required lookups and invariant failures use the language assertion panic. | Hosted only through allocator dependency. |
 | `std::arena` | Bump allocator, reset and free | Backing storage uses `std::mem`; bump allocation and alignment logic are Zov. | Hosted only through allocator dependency. Reset does not destroy values placed in the arena. |
-| `std::io` | `readline`, `print`, `println`, `flush` | `<stdio.h>` for streaming and output; `zov_compat.h` for descriptor read. `codegen.c` specializes ordinary print calls into generated `stdio` code. | Hosted only today; input/output need a platform capability in a freestanding port. |
-| `std::fs` | Whole-file read/write, existence/type checks, create/remove/rename | `<stdio.h>`, `<dirent.h>`, and `zov_compat.h`; uses file streams, access, directory open, unlink, mkdir/rmdir and rename wrappers. | Hosted only. The compatibility header maps some operations to POSIX or Windows CRT APIs. |
-| `std::env` | Arguments, environment lookup/mutation, cwd and chdir | `<stdlib.h>` and `zov_compat.h`; `argscount`/`argat`/`get` also use compiler-generated startup/environment helpers. | Hosted only. `get` borrows environment storage; `getstr` copies it. |
-| `std::time` | Sleep by seconds or milliseconds | `zov_compat.h`: `nanosleep` on POSIX and `Sleep` on Windows. | Hosted only. Current public surface is sleep, not a clock API. |
-| `std::proc` | Run a program with an argument slice and wait for exit | `zov_compat.h`: `posix_spawnp` + `waitpid` on POSIX, `_spawnvp` on Windows; Windows shim quotes CRT command-line arguments. | Hosted only. It does not invoke a shell. |
+| `std::io` | `readline`, `print`, `println`, `flush` | Zov handles line assembly and ownership. `zov_compat.h` reads a descriptor. Ordinary print calls use compiler-generated `stdio` output. The module uses `<stdio.h>` for the fallback and flush. | Hosted only. |
+| `std::fs` | Whole-file read/write, existence/type checks, create/remove/rename | Zov handles paths, sizing, transfer checks and cleanup. `<stdio.h>` provides streams. `zov_compat.h` provides path operations and classifies files using `stat` or `_stat64`. | Hosted only. |
+| `std::env` | Arguments, environment lookup/mutation, cwd and chdir | Compiler-generated startup and lookup helpers. `zov_compat.h` handles mutation and working-directory calls. Zov validates names and owns temporary storage. | Hosted only. `get` borrows environment storage and `getstr` copies it. |
+| `std::time` | Sleep by seconds or milliseconds | Zov checks the range and splits durations. `zov_compat.h` uses POSIX `nanosleep` or Windows `Sleep`. | Hosted only. |
+| `std::proc` | Run a program with an argument slice and wait for exit | Zov constructs and releases argv. `zov_compat.h` uses POSIX `posix_spawnp` and `waitpid`, or CRT quoting and `_spawnvp` on Windows. | Hosted only. No shell is invoked. |
 | `std::strsplit` | `splitbyte`, `lines`, returning `Vec[str]` | Depends on `std::vec` and therefore `std::mem`; splitting logic is Zov. | Hosted only through allocator dependency. |
 | Core `String` support | Owned strings, conversion, concatenation, destruction | Emitted by `src/codegen.c`; hosted path uses `realloc`, `free`, `memcpy`, `strlen`, `fprintf`, and `abort` as needed. Freestanding owned strings use `zov_rt_realloc`/`zov_rt_free`. | Hosted by default; constrained `fromowned` support exists freestanding. |
 | Core panic and printing | Bounds/unwrap/assert diagnostics, `print`/`println` | Hosted generated C uses `stdio` and `abort`; freestanding panic calls `zov_panic`. | Different hosted and freestanding implementations. |
@@ -66,39 +67,39 @@ compiler executable itself (executable path, process environment, path
 operations, and running generated programs). They should not be confused
 with `zov_compat.h` or included wholesale in the standard-library rewrite.
 
-## Current public API and semantic gaps to preserve or decide
+## Hosted behavior and remaining limits
 
-The public API is small and its error detail is uneven. Existing behavior
-must be captured before implementation changes:
+See [hosted I/O and platform services](stdlib.md#hosted-io-and-platform-services)
+for the public error payloads, ownership rules and byte-string restrictions.
+The hosted C99 implementation keeps these decisions in Zov.
 
-- `fs::readstr` returns error tag `1` when open fails and `2` when size
-  lookup fails. It currently ignores seek failures and does not verify a
-  short `fread`; `writestr` does not check short writes or close failure.
-  `exists`, `isfile`, and `isdir` collapse errors into booleans.
-- `env::get` returns a borrowed view into host environment storage;
-  mutation may invalidate it. `getstr` copies it into owned storage.
-  Environment-name conversion currently truncates names longer than 4095
-  bytes in the generated helper; the intended policy for such names is
-  unresolved.
-- `proc::run` passes an argument vector without a shell. A normal child
-  exit is returned directly; the POSIX shim maps a signal exit to `128 +
-  signal`. Creation/wait errors currently collapse to the `ProcError`
-  payload `2` in the Zov wrapper.
-- `time` exposes relative sleeps only. Resolution, interruption, overflow,
-  and whether sleep is allowed in a freestanding target need a contract.
-- `mem::alloc` zero-initializes and panics on allocation failure;
-  `reallocbuf` preserves contents and follows the same failure path. The global
-  hosted allocator cannot currently be selected or scoped.
-- `io::readline` reads one byte at a time, strips LF and one trailing CR,
-  distinguishes empty lines from EOF, and returns numeric error payloads.
-  Output formatting and output failure behavior are split between module
-  code and compiler-generated code.
-- `str`/`String` use byte slices, while filesystem paths and process/env
-  inputs are converted to NUL-terminated C strings. Embedded NUL handling,
-  path encoding, and invalid UTF-8 policy are not uniformly specified.
+- The internal `std::internal::hoststr` helper copies the exact input slice
+  and adds a terminator. Paths can include one final zero for callers such
+  as zovfmt. Arguments and environment strings reject all zero bytes.
+  Encoding remains host-defined. Temporary copies are released on every
+  normal and error return, including partially constructed argument lists.
+- Filesystem reads require a seekable stream and a size representable by
+  `ftell` and the destination buffer. A transfer or flush error takes
+  precedence over a subsequent close error. Zov releases failed reads
+  and closes each opened stream once. Boolean predicates expose no OS error.
+- The generated lookup helpers have a 4096-byte buffer. Zov rejects names
+  longer than 4095 bytes before lookup or mutation. `cwd` retries only
+  when the host reports insufficient space, doubling from 256 bytes up to
+  1 MiB. Setting an empty value retains the host's semantics (`_putenv_s`
+  removes the variable on Windows).
+- Descriptor reads and POSIX waits retry on interruption. POSIX sleep
+  resumes with the remaining interval. Windows rounds positive fractional
+  milliseconds up. A successful child exit of 2 and a `ProcError` with
+  payload 2 have distinct result tags.
+- `mem::alloc` zero-initializes memory. Allocation failure still follows
+  the assertion panic path. These APIs do not turn it into a file or
+  process error. Output APIs still have no recoverable error result.
 
-These observations are migration requirements or open design questions,
-not authorization to change the current API in this issue.
+`tests/hosted_io.sh` runs debug and release programs against real files,
+stdin, a separate child and the environment. It also injects host failures
+into generated C to check error payloads, stream closure and buffer cleanup.
+The optional sanitizer sweep exercises these same paths. This coverage
+does not qualify native code generation or add freestanding services.
 
 ## Proposed boundary
 
@@ -152,10 +153,10 @@ and both backends must consume the same standard-library behavior contract.
    the allocator interface, then `mem`, `vec`, `map`, `arena`, and
    `strsplit`. Keep the current ownership/borrow checks and destruction
    behavior; test allocator failure and overflow policy.
-6. **Port hosted services by capability.** Move `io`, `fs`, `env`, `time`,
-   and `proc` in separate slices. Keep OS-specific details in adapters;
-   qualify Linux, macOS, Windows, and FreeBSD behavior per function rather
-   than inferring support from a successful compile.
+6. **Port hosted services by capability.** ENT-45 implements the C99
+   behavior above for `io`, `fs`, `env`, `time`, and `proc`. Keep the
+   host-specific adapters and run the same behavior tests on each target
+   before claiming equivalent support in additional backends.
 7. **Keep freestanding opt-in.** Add a runtime implementation only when a
    target explicitly supports that capability. Preserve `E0306` or a more
    precise capability diagnostic for unavailable services.

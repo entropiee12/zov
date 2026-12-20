@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-only
+use std::fs as fs;
+use std::io;
+use std::time;
+
+export fn main() i32 = {
+    time::sleepms(0u32);
+    let blank_result = io::readline();
+    let blank: String = match (blank_result) {
+        case let s: String => s,
+        case Eof => return 10,
+        case IoError => return 11,
+    };
+    if (blank.len() != 0usize) { return 12; };
+    blank.free();
+
+    let crlf_result = io::readline();
+    let crlf: String = match (crlf_result) {
+        case let s: String => s,
+        case Eof => return 13,
+        case IoError => return 14,
+    };
+    if (crlf != "crlf") { return 15; };
+    crlf.free();
+
+    let last_result = io::readline();
+    let last: String = match (last_result) {
+        case let s: String => s,
+        case Eof => return 16,
+        case IoError => return 17,
+    };
+    if (last.len() != 4097usize) { return 18; };
+    let mut i: usize = 0usize;
+    while (i < last.len()) {
+        if (last.view().ptr[i] != 'x' as u8) { return 19; };
+        i += 1usize;
+    };
+    last.free();
+    let eof_result = io::readline();
+    match (eof_result) {
+        case Eof => {},
+        case let s: String => { s.free(); return 20; },
+        case IoError => return 21,
+    };
+
+    assert(fs::mkdir("dir with spaces"));
+    let longer: str = "dir with spaces/data.bin-extra";
+    let path = longer[0..24];
+    let payload: str = "a\0b";
+    let wr = fs::writestr(path, payload);
+    match (wr) { case FsError => return 22, case _ => {}, };
+    assert(fs::exists("dir with spaces/data.bin"));
+    assert(!fs::exists(longer));
+    let content: String = match (fs::readstr(path)) {
+        case let s: String => s,
+        case FsError => return 23,
+    };
+    if (content.len() != 3usize || content.view().ptr[0usize] != 'a' as u8
+        || content.view().ptr[1usize] != 0u8 || content.view().ptr[2usize] != 'b' as u8) {
+        content.free();
+        return 24;
+    };
+    content.free();
+
+    let ew = fs::writestr("empty", "");
+    match (ew) { case FsError => return 25, case _ => {}, };
+    let empty: String = match (fs::readstr("empty")) {
+        case let s: String => s,
+        case FsError => return 26,
+    };
+    if (empty.len() != 0usize) { empty.free(); return 27; };
+    empty.free();
+    if (fs::exists("missing")) { return 28; };
+    match (fs::readstr("missing")) {
+        case FsError => {},
+        case let s: String => { s.free(); return 29; },
+    };
+    let fail_write = fs::writestr("no-dir/file", "x");
+    match (fail_write) { case FsError => {}, case _ => return 30, };
+    if (!fs::mkdir("subdir")) { return 31; };
+    if (!fs::isdir("subdir") || !fs::isfile(path)) { return 32; };
+    if (!fs::rename(path, "subdir/moved")) { return 33; };
+    if (!fs::exists("subdir/moved") || fs::exists(path)) { return 34; };
+    if (!fs::remove("subdir/moved") || !fs::remove("empty")) { return 35; };
+    if (!fs::rmdir("subdir")) { return 36; };
+
+    assert(fs::rmdir("dir with spaces"));
+
+    let seed = fs::writestr("bad", "preserve");
+    match (seed) { case FsError => return 41, case _ => {}, };
+    let nul: str = "bad\0path";
+    if (fs::exists(nul) || fs::isdir(nul) || fs::isfile(nul)) { return 37; };
+    if (fs::remove(nul) || fs::rmdir(nul) || fs::mkdir(nul)
+        || fs::rename(nul, "x") || fs::rename("x", nul)) { return 38; };
+    match (fs::readstr(nul)) {
+        case FsError => {},
+        case let s: String => { s.free(); return 39; },
+    };
+    let nw = fs::writestr(nul, "x");
+    match (nw) { case FsError => {}, case _ => return 40, };
+    assert(fs::exists("bad\0"));
+    assert(!fs::exists("bad\0\0"));
+    let kept: String = match (fs::readstr("bad\0")) {
+        case let s: String => s,
+        case FsError => return 42,
+    };
+    assert(kept.view() == "preserve");
+    kept.free();
+    assert(fs::remove("bad"));
+    return 0;
+};

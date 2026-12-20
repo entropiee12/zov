@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 entropiee and contributors
 // All rights reserved.
 //
@@ -21,48 +22,51 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-// Hosted process execution through the platform compatibility layer.
-use <zov_compat.h> as pw;
+use <zov_compat.h> as host;
 
+use std::internal::hoststr as hoststr;
 use std::mem as mem;
 
 export type ProcError = !i32;
 
-fn dupz(s: str)*u8 = {
-    let p: *u8 = mem::alloc[u8](s.len + 1usize);
-    let mut i: usize = 0usize;
-    while (i < s.len) {
-        p[i] = s.data[i];
-        i += 1usize;
-    };
-    p[s.len] = 0u8;
-    return p;
-};
-
-// Runs prog with args, waits for it, and returns the child's exit code.
-// A child killed by signal N returns 128 + N.  Fork or wait failures return
-// ProcError.  All temporary argv buffers are freed before returning.
-export fn run(prog: str, args: []str) (i32 | ProcError) = {
-    let argc: usize = args.len;
-    let argv: **i8 = mem::alloc[*i8](argc + 2usize);
-    let p0: *u8 = dupz(prog);
-    argv[0usize] = p0 as *i8;
-    let mut i: usize = 0usize;
-    while (i < argc) {
-        let p: *u8 = dupz(args[i]);
-        argv[i + 1usize] = p as *i8;
-        i += 1usize;
-    };
-    argv[argc + 1usize] = (0i64 as *i8);
-    let got: i32 = pw::zov_proc_run(argv[0usize] as *void, argv as *void);
-    let mut k: usize = 0usize;
-    while (k < argc + 1usize) {
-        mem::freeptr[u8](argv[k] as *u8);
-        k += 1usize;
-    };
-    mem::freeptr[*i8](argv);
-    if (got < 0) {
+// The host receives only a fully initialized, terminated argv. The same
+// release path covers invalid argument bytes and a failed spawn or wait.
+fn runstatus(prog: str, args: []str) (u32 | ProcError) = {
+    if (prog.len == 0usize || args.len > ((~0usize) / sizeof[*i8]()) - 2usize) {
         return 2;
     };
-    return got;
+    let argv = mem::alloc[*i8](args.len + 2usize);
+    defer mem::freeptr[*i8](argv);
+    let mut count: usize = 0usize;
+    while (count <= args.len) {
+        let mut part: str = prog;
+        if (count > 0usize) {
+            part = args[count - 1usize];
+        };
+        let raw = hoststr::copy(part);
+        if (raw == null) {
+            break;
+        };
+        argv[count] = (raw !) as *i8;
+        count += 1usize;
+    };
+    let mut status: i32 = -1;
+    if (count == args.len + 1usize) {
+        argv[count] = 0i64 as *i8;
+        status = host::zov_proc_run(argv[0usize] as *void, argv as *void);
+    };
+    for (let i in 0..count) {
+        mem::freeptr[u8](argv[i] as *u8);
+    };
+    if (status < 0) {
+        return 2;
+    };
+    return status as u32;
+};
+
+// Only successful child statuses are nonnegative. Use a distinct success
+// type internally so an i32 error payload cannot become exit status 2.
+export fn run(prog: str, args: []str) (i32 | ProcError) = {
+    let status = runstatus(prog, args)?;
+    return status as i32;
 };

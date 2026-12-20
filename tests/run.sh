@@ -2080,6 +2080,10 @@ run_staged_install() {
         return
     fi
 
+    if [ ! -f "$staged_prefix/lib/std/internal/hoststr.zov" ]; then
+        fail "staged make install missing hosted string helper"
+        return
+    fi
     if [ "${OS:-}" = "Windows_NT" ]; then
         if [ -x "$staged_prefix/bin/zov.exe" ] \
            && [ -x "$staged_prefix/bin/zovc.exe" ] \
@@ -2962,6 +2966,14 @@ run_freestanding_arch
 run_freestanding_package
 run_sanitizer
 run_sanitizer_sweep
+if TIMEOUT_SECS=180 run_limited "$TMP/hosted.out" "$TMP/hosted.err" \
+    sh "$ROOT/tests/hosted_io.sh" "$ZOVC" "$TMP" "${sweep_cc:-}"; then
+    pass "hosted I/O, filesystem failures, environment, process and time"
+else
+    fail "hosted I/O, filesystem failures, environment, process and time"
+    show_file "$TMP/hosted.out"
+    show_file "$TMP/hosted.err"
+fi
 run_zovc_offline
 run_staged_install
 run_pkg_integration

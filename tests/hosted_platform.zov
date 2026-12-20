@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-only
+use std::env as env;
+use std::fs as fs;
+use std::mem as mem;
+use std::proc as proc;
+use std::str as text;
+use std::time as time;
+
+fn exitcode(prog: str, args: []str) i32 = {
+    let result = proc::run(prog, args);
+    let code: i32 = match (result) {
+        case let n: i32 => n,
+        case proc::ProcError => -1,
+    };
+    return code;
+};
+
+export fn main() i32 = {
+    assert(env::argscount() == 2usize);
+    let prog = env::argat(1usize);
+    let args = ["", "two words", "a\"b", "tail\\", "last"];
+    assert(exitcode(prog, args[0..5]) == 23);
+
+    // A failed spawn and a successful child exiting with 2 are distinct.
+    let two = ["exit-two"];
+    assert(exitcode(prog, two[0..1]) == 2);
+    assert(exitcode("./missing-executable", two[0..0]) == -1);
+    let badprog = prog + "\0ignored";
+    assert(exitcode(badprog.view(), two[0..1]) == -1);
+    badprog.free();
+    let badargs = ["first", "argument\0tail"];
+    assert(exitcode(prog, badargs[0..2]) == -1);
+
+    let key: str = "ZOV_HOSTED_PLATFORM_REGRESSION";
+    assert(env::set(key, "before"));
+    let owned: String = match (env::getstr(key)) {
+        case let value: String => value,
+        case env::EnvNotFound => return 1,
+    };
+    let borrowed: str = match (env::get(key)) {
+        case let value: str => value,
+        case env::EnvNotFound => return 2,
+    };
+    assert(borrowed == "before");
+    assert(!env::set("", "bad"));
+    assert(!env::unset(""));
+    assert(!env::set("a=b", "bad"));
+    assert(!env::set("ZOV_HOSTED_PLATFORM_REGRESSION\0suffix", "truncated"));
+    assert(!env::set(key, "value\0tail"));
+    assert(!env::unset("ZOV_HOSTED_PLATFORM_REGRESSION\0suffix"));
+    match (env::get("ZOV_HOSTED_PLATFORM_REGRESSION\0suffix")) {
+        case env::EnvNotFound => {},
+        case _ => return 3,
+    };
+    // A lookup name must fit the runtime buffer without truncation.
+    let buf = mem::alloc[u8](4096usize);
+    for (let i in 0..4096usize) {
+        buf[i] = 'N' as u8;
+    };
+    let longkey = String::fromowned(buf, 4096usize, 4096usize);
+    assert(!env::set(longkey.view(), "bad"));
+    assert(!env::unset(longkey.view()));
+    match (env::get(longkey.view())) {
+        case env::EnvNotFound => {},
+        case _ => return 7,
+    };
+    longkey.free();
+    assert(env::set(key, "after"));
+    assert(owned.view() == "before");
+    owned.free();
+    assert(env::unset(key));
+    match (env::get(key)) {
+        case env::EnvNotFound => {},
+        case _ => return 4,
+    };
+
+    let original: String = match (env::cwd()) {
+        case let path: String => path,
+        case env::EnvNotFound => return 5,
+    };
+    let dir: str = "platform cwd";
+    assert(fs::mkdir(dir));
+    assert(!env::chdir("platform cwd\0suffix"));
+    assert(env::chdir(dir));
+    let changed: String = match (env::cwd()) {
+        case let path: String => path,
+        case env::EnvNotFound => return 6,
+    };
+    assert(text::endswith(changed.view(), dir));
+    changed.free();
+    assert(env::chdir(original.view()));
+    original.free();
+    assert(fs::rmdir(dir));
+
+    time::sleepms(1u32);
+    return 0;
+};
