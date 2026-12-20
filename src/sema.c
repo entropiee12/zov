@@ -1338,12 +1338,9 @@ static int math_hosted_fn(const char *name)
 {
     if (!name)
         return 0;
-    return zstr_eq(name, "randint") || zstr_eq(name, "fmin")
-           || zstr_eq(name, "fmax") || zstr_eq(name, "fclamp")
-           || zstr_eq(name, "fabs") || zstr_eq(name, "pow")
-           || zstr_eq(name, "floor") || zstr_eq(name, "ceil")
-           || zstr_eq(name, "round") || zstr_eq(name, "sin")
-           || zstr_eq(name, "cos") || zstr_eq(name, "tan");
+    return zstr_eq(name, "randint") || zstr_eq(name, "pow")
+           || zstr_eq(name, "sin") || zstr_eq(name, "cos")
+           || zstr_eq(name, "tan");
 }
 
 static const char *fn_srcname(const Decl *d)

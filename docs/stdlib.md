@@ -16,7 +16,7 @@ in each environment and what they depend on.
 | `std::env` | yes | no (`E0306`) | compiler-generated argument and environment access plus `zov_compat.h` |
 | `std::time` | yes | no (`E0306`) | `zov_compat.h` (`nanosleep` on POSIX, `Sleep` on Windows) |
 | `std::proc` | yes | no (`E0306`) | `zov_compat.h` (`posix_spawnp`/`waitpid` on POSIX, `_spawnvp` on Windows) |
-| `std::math` | yes | partly: pure helpers yes, libm functions no (`E0306`) | pure Zov; `math.h`/`stdlib.h` only for hosted functions |
+| `std::math` | yes | all except `randint`, `pow`, `sin`, `cos`, `tan` (`E0306`) | Zov helpers plus hosted `math.h` and `stdlib.h` primitives |
 | `std::str` | yes | yes | nothing: zero-copy queries only |
 | `std::strsplit` | yes | no (`E0306`) | `std::vec` for `splitbyte`/`lines` |
 
@@ -44,12 +44,10 @@ in each environment and what they depend on.
   `trim` are zero-allocation sub-slice queries and work in kernels.
   Allocating `splitbyte` and `lines` live in `std::strsplit`, which is
   hosted-only because it returns `Vec[str]`.
-- `std::math` keeps the established single-module API but gates each
-  function. Pure helpers (`min`, `max`, `clamp`, `abs`, `sqrt`, `popcnt`,
-  `nextpow2`) are checked and emitted in freestanding builds; `sqrt` uses
-  a portable Newton iteration rather than libm. `randint` and the libm
-  functions (`pow`, trig, rounding, `fmin`/`fmax`) report `E0306` at the
-  call site, and their C headers are not emitted.
+- `std::math` supports integer operations, floating-point comparisons,
+  clamping, absolute values, rounding and square root in freestanding
+  builds. Only `randint`, `pow`, `sin`, `cos` and `tan` require a host.
+  Calls to those functions report `E0306` in freestanding builds.
 - A kernel can expose its own C functions with `use <header.h> as name;`
   and call them from Zov like any other C import. That is how a platform
   allocator or console is integrated today.
@@ -72,6 +70,31 @@ in each environment and what they depend on.
   through `zov_rt_free`; see [runtime/README.md](../runtime/README.md).
 - Packaging and dependencies are managed via `zov pkg`; see [the package guide](packages.md)
   for package manifests (`zov.toml`), remote fetching, and caching.
+
+## Math and borrowed string slices
+
+- `floor` and `ceil` round toward negative and positive infinity.
+  `round` chooses the nearest integer with halfway cases going away from
+  zero. All three preserve signed zero and pass through infinities and NaNs.
+- `fmin` and `fmax` select the numeric argument if only one argument is NaN.
+  Under default floating-point rounding, mixed zero signs give negative zero
+  for the minimum and positive zero for the maximum. `fclamp` applies
+  `fmax` with the lower bound, then `fmin` with the upper bound.
+- `sqrt` uses a scaled Newton iteration. It retains the existing result of
+  positive zero for nonpositive inputs. Positive infinity returns positive
+  infinity, and NaN produces NaN.
+- `abs` takes an `i32` and returns an `i32`. The magnitude of −2147483648
+  cannot fit, so this input triggers the standard assertion panic (`E1006`).
+  `nextpow2` returns zero when the next power exceeds the `u32` range.
+- `randint(lo, hi)` includes both endpoints. It accepts the full ordered
+  `i32` range and raises `E1006` if `lo > hi`. Zov maps the host's `rand`
+  samples into the requested interval. The sample sequence depends on the
+  host and may change between versions.
+- `std::strsplit::splitbyte` and `lines` return an owned vector of views.
+  Keep the source alive until the last use of a view and free the vector.
+  Empty fields are retained, including the one after a final delimiter.
+  `lines` splits on LF and drops one trailing CR from each field, including
+  the final field. `splitbyte` leaves CR bytes intact.
 
 ## Hosted I/O and platform services
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 entropiee and contributors
 // All rights reserved.
 //
@@ -25,32 +26,34 @@
 // allocator.  std::str keeps the zero-allocation queries for kernels.
 use std::vec as vec;
 
-// zero-copy split: pieces are sub-slices of the original
-export fn splitbyte(s: str, delim: u8) vec::Vec[str] = {
+// Each piece borrows the input. Visit the end once to retain the empty
+// piece after a delimiter, including the single piece of an empty input.
+fn pieces(s: str, delim: u8, stripcr: bool) vec::Vec[str] = {
     let mut out = vec::new[str]();
     let mut start: usize = 0usize;
     let mut i: usize = 0usize;
-    while (i < s.len) {
-        if (s.ptr[i] == delim) {
-            out.push(s[start..i]);
+    while (true) {
+        if (i == s.len || s.ptr[i] == delim) {
+            let mut end = i;
+            if (stripcr && end > start && s.ptr[end - 1usize] == 13u8) {
+                end -= 1usize;
+            };
+            out.push(s[start..end]);
+            if (i == s.len) {
+                break;
+            };
             start = i + 1usize;
         };
         i += 1usize;
     };
-    out.push(s[start..s.len]);
     return out;
 };
 
-// splits on LF, stripping one trailing CR per line
+export fn splitbyte(s: str, delim: u8) vec::Vec[str] = {
+    return pieces(s, delim, false);
+};
+
+// Split on LF, stripping one trailing CR from each line.
 export fn lines(s: str) vec::Vec[str] = {
-    let mut out = splitbyte(s, 10u8);
-    let mut i: usize = 0usize;
-    while (i < out.len()) {
-        let line: str = out.get(i);
-        if (line.len > 0usize && line.ptr[line.len - 1usize] == 13u8) {
-            out.set(i, line[0..(line.len - 1usize)]);
-        };
-        i += 1usize;
-    };
-    return out;
+    return pieces(s, 10u8, true);
 };
