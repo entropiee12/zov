@@ -287,6 +287,83 @@ static bool expression(Lower *lower, InstructionList *instructions,
     return true;
 }
 
+enum { STORAGE_SLOTS = 64, STORAGE_INSTRUCTIONS = 192 };
+
+/* Both bounded storage paths permit only plain parameter or literal
+ * initializers. Store each element once in its own verified local slot. */
+static bool init_array_slots(Lower *lower, InstructionList *list,
+                             const Stmt *array, size_t offset)
+{
+    const Expr *init = array->u.let.init;
+    if (!init || init->kind != EX_ARR_LIT ||
+        init->u.elems.len != array->u.let.ty->count)
+        return false;
+    for (size_t i = 0; i < init->u.elems.len; ++i) {
+        const Expr *elem = init->u.elems.items[i];
+        NirInstruction store = {.opcode = NIR_STORE_LOCAL_I32, .local_index = offset + i,
+                                .arg_count = 1,
+                                .source = {elem->span.file, elem->span.line, elem->span.col}};
+        if ((elem->kind != EX_IDENT && elem->kind != EX_INT) ||
+            !expression(lower, list, elem, NIR_I32, &store.args[0]))
+            return false;
+        da_push(list, store);
+    }
+    return true;
+}
+
+/* Native IR has no pointer ABI. Represent the two disjoint local arrays
+ * with disjoint slot ranges. Bound unrolling to the storage pass budget,
+ * and only accept a constant-index read from the destination afterwards. */
+static bool lower_array_copy(Lower *lower, const Block *body)
+{
+    if (!body || body->stmts.len != 4)
+        return false;
+    const Stmt *loop = body->stmts.items[2];
+    const Stmt *ret = body->stmts.items[3];
+    const ArrayCopyProof *copy = loop->kind == ST_FOR_RANGE ? loop->u.forr.copy : NULL;
+    if (!copy || copy->src != body->stmts.items[0] || copy->dst != body->stmts.items[1] ||
+        ret->kind != ST_RETURN || !ret->u.ret || ret->u.ret->kind != EX_INDEX)
+        return false;
+    size_t n = copy->src->u.let.ty->count;
+    size_t m = copy->dst->u.let.ty->count;
+    const Expr *base = ret->u.ret->u.index.base;
+    const Expr *index = ret->u.ret->u.index.index;
+    if (n > STORAGE_SLOTS || m > STORAGE_SLOTS - n || copy->begin >= copy->end ||
+        copy->end > n || copy->end > m || base->kind != EX_IDENT ||
+        base->resolved_decl.start != copy->dst->span.start ||
+        index->kind != EX_INT || index->u.ilit.v >= m)
+        return false;
+
+    Lower scratch = {.program = lower->program, .function = lower->function,
+                     .frame_local_count = n + m};
+    InstructionList list = {0};
+    if (!init_array_slots(&scratch, &list, copy->src, 0) ||
+        !init_array_slots(&scratch, &list, copy->dst, n) ||
+        list.len + 2 * (copy->end - copy->begin) + 1 > STORAGE_INSTRUCTIONS) {
+        free(list.items);
+        return false;
+    }
+    size_t values = lower->function->u.fn.params.len + n + m;
+    NirSourceLocation loc = {loop->span.file, loop->span.line, loop->span.col};
+    for (size_t i = copy->begin; i < copy->end; ++i) {
+        NirInstruction load = {.opcode = NIR_LOAD_LOCAL_I32, .local_index = i, .source = loc};
+        NirInstruction store = {.opcode = NIR_STORE_LOCAL_I32, .local_index = n + i,
+                                .arg_count = 1, .args = {values + list.len}, .source = loc};
+        da_push(&list, load);
+        da_push(&list, store);
+    }
+    NirInstruction result = {.opcode = NIR_LOAD_LOCAL_I32,
+                             .local_index = n + (size_t)index->u.ilit.v,
+                             .source = {ret->span.file, ret->span.line, ret->span.col}};
+    da_push(&list, result);
+    NirBlock block = {.instructions = list.items, .instruction_count = list.len,
+                      .end = {.kind = NIR_RETURN, .value = values + list.len - 1,
+                              .source = result.source}};
+    lower->frame_local_count = n + m;
+    da_push(&lower->blocks, block);
+    return true;
+}
+
 /* Prove all uses before publishing any IR. Only immutable copies can be
  * initializers. Neither owner cleanup nor an allocator hook can be hidden
  * in this shape. The instruction budget includes stores and loads at O0. */
@@ -304,10 +381,8 @@ bool nir_lower_storage(const Program *program, const Decl *fn,
         ret->kind != ST_RETURN || !ret->u.ret)
         return false;
     const Type *ty = array->u.let.ty;
-    const Expr *init = array->u.let.init;
     if (!ty || ty->kind != TY_ARRAY || !is_i32(ty->base) ||
-        !ty->count || ty->count > 64 || !init || init->kind != EX_ARR_LIT ||
-        init->u.elems.len != ty->count)
+        !ty->count || ty->count > STORAGE_SLOTS)
         return false;
     for (size_t i = 0; i < fn->u.fn.params.len; ++i)
         if (!is_i32(fn->u.fn.params.items[i].ty))
@@ -315,20 +390,13 @@ bool nir_lower_storage(const Program *program, const Decl *fn,
 
     Lower lower = {.program = program, .function = fn, .frame_local_count = ty->count};
     InstructionList list = {0};
-    for (size_t i = 0; i < ty->count; ++i) {
-        const Expr *elem = init->u.elems.items[i];
-        NirInstruction store = {.opcode = NIR_STORE_LOCAL_I32, .local_index = i,
-                                .arg_count = 1,
-                                .source = {elem->span.file, elem->span.line, elem->span.col}};
-        if ((elem->kind != EX_IDENT && elem->kind != EX_INT) ||
-            !expression(&lower, &list, elem, NIR_I32, &store.args[0]))
-            goto fallback;
-        da_push(&list, store);
-    }
+    if (!init_array_slots(&lower, &list, array, 0))
+        goto fallback;
     lower.array = array;
     NirTerminator end = {.kind = NIR_RETURN,
                          .source = {ret->span.file, ret->span.line, ret->span.col}};
-    if (!expression(&lower, &list, ret->u.ret, NIR_I32, &end.value) || list.len > 192)
+    if (!expression(&lower, &list, ret->u.ret, NIR_I32, &end.value)
+        || list.len > STORAGE_INSTRUCTIONS)
         goto fallback;
     *block = (NirBlock){.instructions = list.items, .instruction_count = list.len, .end = end};
     *slots = ty->count;
@@ -822,6 +890,8 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
             bool placed = nir_lower_storage(program, fn, &storage, &lower.frame_local_count);
             if (placed)
                 da_push(&lower.blocks, storage);
+            else
+                placed = lower_array_copy(&lower, fn->u.fn.body);
             int mutable = placed ? 0 : mutable_body(&lower, fn->u.fn.body, &entry);
             int linear = 0;
             if (!placed && mutable == 0)

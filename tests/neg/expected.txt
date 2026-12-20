@@ -157,3 +157,6 @@
 160_region_temporary_field.zov|7|13|E0512|cannot borrow a temporary struct; bind the result to a local first
 161_region_loop_exit.zov|9|13|E0506|cannot mutably borrow 'r': shared borrow is active
 162_temporary_slice_receiver.zov|5|13|E0512|cannot borrow a temporary struct; bind the result to a local first
+163_copy_bound_overflow.zov|4|22|E0701|integer literal 2147483648 does not fit in i32
+164_copy_live_loan.zov|5|30|E0508|cannot mutate 'dst': shared borrow is active
+165_copy_overlapping_slices.zov|5|30|E0508|cannot mutate 'dst': underlying data is borrowed by 'src'

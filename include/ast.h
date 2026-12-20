@@ -204,6 +204,13 @@ typedef struct Block {
     size_t fallthrough_owner_count;
 } Block;
 
+/* A checked, disjoint local-array copy over [begin, end). Both backends
+ * consume the same declaration identities and already validated bounds. */
+typedef struct ArrayCopyProof {
+    const struct Stmt *src, *dst;
+    size_t begin, end;
+} ArrayCopyProof;
+
 typedef struct Stmt {
     StmtKind kind;
     Span span;
@@ -219,7 +226,7 @@ typedef struct Stmt {
         struct { Expr *cond; Block *then_blk; struct Stmt *else_stmt; } iff;
         struct { Expr *cond; Block *body; } whilee;
         struct { const char *name; Type *ty; Expr *start, *end;
-                 Block *body; } forr;
+                 Block *body; const ArrayCopyProof *copy; } forr;
         struct { const char *name; Type *ty; Expr *iter;
                  Block *body; } foreach;
         Expr *ret;

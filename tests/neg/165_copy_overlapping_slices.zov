@@ -1,0 +1,7 @@
+fn main() i32 = {
+    let mut data = [1, 2, 3];
+    let src = data[0..2];
+    let mut dst = data[1..3];
+    for (let i in 0..2) { dst[i] = src[i]; };
+    return dst[1];
+};

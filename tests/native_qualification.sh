@@ -129,6 +129,85 @@ for array in dynamicdata outsidebounds effectdata recursivebuffer identity overs
     }
 done
 
+# A proven copy may use block-scoped restrict in hosted release C99.
+# Count actual check calls, including multiple accesses on the same line.
+copy="$root/tests/alias_bounds.zov"
+fallback="$root/tests/alias_fallback.zov"
+"$zov" --emit-c "$copy" > "$tmp/copy-debug.c"
+"$zov" --release --emit-c "$copy" > "$tmp/copy-release.c"
+"$zov" --freestanding --release --emit-c "$copy" > "$tmp/copy-free.c"
+"$zov" --emit-c "$fallback" > "$tmp/copy-fallback-debug.c"
+"$zov" --release --emit-c "$fallback" > "$tmp/copy-fallback-release.c"
+if grep -F '*restrict ' "$tmp/copy-debug.c" "$tmp/copy-free.c" "$tmp"/copy-fallback-*.c; then
+    echo 'error: restrict escaped the proven hosted release loop' >&2
+    exit 1
+fi
+check_count() {
+    awk '{ n += gsub(/zov_bounds\(\(size_t\)/, "") } END { print n + 0 }' "$1"
+}
+# Three checked reads after the loops remain. Debug and freestanding
+# also check both operands of each copy.
+test "$(grep -cF '*restrict ' "$tmp/copy-release.c")" -eq 6
+test "$(check_count "$tmp/copy-release.c")" -eq 3
+test "$(check_count "$tmp/copy-debug.c")" -eq 9
+test "$(check_count "$tmp/copy-free.c")" -eq 9
+grep -F 'zov_bounds((size_t)' "$tmp/copy-fallback-debug.c" > "$tmp/checked-debug"
+grep -F 'zov_bounds((size_t)' "$tmp/copy-fallback-release.c" > "$tmp/checked-release"
+cmp "$tmp/checked-debug" "$tmp/checked-release"
+
+for mode in debug release fallback-debug fallback-release; do
+    "$cc" -std=c99 -O2 "$tmp/copy-$mode.c" -o "$tmp/copy-$mode"
+    status=0
+    "$tmp/copy-$mode" || status=$?
+    case "$mode" in
+        fallback-*) expected=6 ;;
+        *) expected=42 ;;
+    esac
+    test "$status" -eq "$expected"
+done
+for level in 0 1; do
+    "$zov" --backend=native --native-opt="$level" "$copy" -o "$tmp/copy-native"
+    status=0
+    "$tmp/copy-native" || status=$?
+    test "$status" -eq 42
+done
+
+# Accesses outside either array must still panic in both C99 modes.
+# Native has no checked array loop yet and must decline these cases.
+check_copy_panic() {
+    cat > "$tmp/copy-panic.zov" <<ZOV
+fn main() i32 = {
+    let src = [$1];
+    let mut dst = [$2];
+    for (let i in $3) { dst[i] = src[i]; };
+    return dst[0];
+};
+ZOV
+    for mode in debug release; do
+        flags=
+        if [ "$mode" = release ]; then flags=--release; fi
+        "$zov" $flags --emit-c "$tmp/copy-panic.zov" > "$tmp/copy-panic.c"
+        test "$(check_count "$tmp/copy-panic.c")" -eq 3
+        "$cc" -std=c99 -O2 "$tmp/copy-panic.c" -o "$tmp/copy-panic"
+        status=0
+        "$tmp/copy-panic" 2>"$tmp/copy-panic.err" || status=$?
+        test "$status" -eq 101
+        grep -F 'E1001' "$tmp/copy-panic.err" >/dev/null
+    done
+    rm -f "$tmp/copy-panic.o"
+    if "$zov" --backend=native --native-opt=1 --emit-obj "$tmp/copy-panic.zov" \
+        -o "$tmp/copy-panic.o" 2> "$tmp/copy-panic.err"; then
+        echo "error: native accepted out-of-bounds copy $3" >&2
+        exit 1
+    fi
+    grep -F 'native backend:' "$tmp/copy-panic.err" >/dev/null
+    test ! -e "$tmp/copy-panic.o"
+}
+check_copy_panic 1,2 0,0 '-1..2'
+check_copy_panic 1,2 0,0 '0..2147483647'
+check_copy_panic 1,2 0,0,0 '0..3'
+check_copy_panic 1,2,3 0,0 '0..3'
+
 app="$root/tests/native_qualification_app.zov"
 "$zov" --backend=c99 "$app" -o "$tmp/app-reference"
 "$zov" --backend=native --native-opt=0 --no-debug-info \
@@ -237,4 +316,4 @@ fi
 grep -F 'native backend:' "$tmp/unsupported-allocator.err" >/dev/null
 test ! -e "$tmp/unsupported-allocator.o"
 
-printf 'PASS: native/C99 differential, std::math, apps, mutable local joins, six-argument ABI, allocator rejection, and other unsupported fixtures\n'
+printf 'PASS: native/C99 differential, proven copies and bounds failures, std::math, apps, mutable local joins, six-argument ABI, allocator rejection, and other unsupported fixtures\n'

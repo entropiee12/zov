@@ -2131,6 +2131,20 @@ static int emit_stmt_body(CG *cg, Stmt *s)
         return t;
     }
     case ST_FOR_RANGE: {
+        const ArrayCopyProof *copy = s->u.forr.copy;
+        if (!cg->debug && !cg->freestanding && copy) {
+            /* These restricted pointers live only for the proven loop.
+            * No other path accesses either array inside this block. */
+            buf_printf(cg->cur,
+                       "{\nint32_t *restrict zov_dst = %s;\n"
+                       "const int32_t *restrict zov_src = %s;\n"
+                       "for (int32_t zov_i = %lu; zov_i < %lu; ++zov_i)\n"
+                       "    zov_dst[zov_i] = zov_src[zov_i];\n}\n",
+                       mangle_local(copy->dst->u.let.name),
+                       mangle_local(copy->src->u.let.name),
+                       (unsigned long)copy->begin, (unsigned long)copy->end);
+            return 0;
+        }
         // half-open range; the bound is evaluated exactly once
         int id = cg->tmp_id++;
         char ub[24];

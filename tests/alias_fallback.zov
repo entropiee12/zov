@@ -1,0 +1,61 @@
+use <stdlib.h> as c;
+
+fn same() i32 = {
+    let mut data = [1, 2];
+    for (let i in 0..2) { data[i] = data[i]; };
+    return data[1];
+};
+fn unknown(n: i32) i32 = {
+    let src = [1, 2];
+    let mut dst = [0, 0];
+    for (let i in 0..n) { dst[i] = src[i]; };
+    return dst[1];
+};
+fn raw(src: *i32) i32 = {
+    let mut dst = [0, 0];
+    for (let i in 0..2) { dst[i] = src[i]; };
+    return dst[1];
+};
+fn foreign() i32 = {
+    let src = [-1, -2];
+    let mut dst = [0, 0];
+    for (let i in 0..2) { dst[i] = c::abs(src[i]); };
+    return dst[1];
+};
+fn compound() i32 = {
+    let src = [1, 2];
+    let mut dst = [10, 20];
+    for (let i in 0..2) { dst[i] += src[i]; };
+    return dst[1];
+};
+fn different_index() i32 = {
+    let src = [1, 2];
+    let mut dst = [0, 0];
+    let j = 0;
+    for (let i in 0..2) { dst[i] = src[j]; };
+    return dst[1];
+};
+fn extra_statement() i32 = {
+    let src = [1, 2];
+    let mut dst = [0, 0];
+    for (let i in 0..2) {
+        dst[i] = src[i];
+        dst[0] = 9;
+    };
+    return dst[0];
+};
+fn empty_at_limit() i32 = {
+    let src = [1, 2];
+    let mut dst = [10, 20];
+    for (let i in 2147483647..2147483647) { dst[i] = src[i]; };
+    return dst[0];
+};
+fn main() i32 = {
+    let values = [1, 2];
+    if (raw((&values[0]) as *i32) != 2) { return 11; };
+    if (compound() != 22) { return 12; };
+    if (different_index() != 1) { return 13; };
+    if (extra_statement() != 9) { return 14; };
+    if (empty_at_limit() != 10) { return 15; };
+    return same() + unknown(2) + foreign();
+};
