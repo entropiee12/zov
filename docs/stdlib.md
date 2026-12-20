@@ -75,8 +75,9 @@ in each environment and what they depend on.
 
 ## Hosted I/O and platform services
 
-These contracts apply to hosted C99 programs. The five modules below
-report `E0306` in freestanding programs. Free each returned owned
+These contracts apply to hosted C99 programs. Freestanding programs can
+import these modules without pulling in their host APIs. Calling a hosted
+function reports `E0306` at the call site. Free each returned owned
 `String` when finished with it.
 
 - `std::io::readline` returns one owned line, including an empty string
