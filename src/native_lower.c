@@ -287,6 +287,73 @@ static bool expression(Lower *lower, InstructionList *instructions,
     return true;
 }
 
+/* Native IR has no pointer ABI. Represent the two disjoint local arrays
+ * with disjoint slot ranges. Bound unrolling to the storage pass budget,
+ * and only accept a constant-index read from the destination afterwards. */
+static bool lower_array_copy(Lower *lower, const Block *body)
+{
+    if (!body || body->stmts.len != 4)
+        return false;
+    const Stmt *loop = body->stmts.items[2];
+    const Stmt *ret = body->stmts.items[3];
+    if (loop->kind != ST_FOR_RANGE || !loop->u.forr.copy_dst ||
+        loop->u.forr.copy_src != body->stmts.items[0] ||
+        loop->u.forr.copy_dst != body->stmts.items[1] ||
+        ret->kind != ST_RETURN || !ret->u.ret || ret->u.ret->kind != EX_INDEX)
+        return false;
+    const Stmt *src = loop->u.forr.copy_src;
+    const Stmt *dst = loop->u.forr.copy_dst;
+    size_t n = src->u.let.ty->count;
+    size_t m = dst->u.let.ty->count;
+    const Expr *base = ret->u.ret->u.index.base;
+    const Expr *index = ret->u.ret->u.index.index;
+    if (n > 64 || m > 64 - n || src->u.let.init->u.elems.len != n ||
+        dst->u.let.init->u.elems.len != m || base->kind != EX_IDENT ||
+        base->resolved_decl.start != dst->span.start ||
+        index->kind != EX_INT || index->u.ilit.v >= m)
+        return false;
+
+    InstructionList list = {0};
+    lower->frame_local_count = n + m;
+    size_t values = lower->function->u.fn.params.len + n + m;
+    for (size_t i = 0; i < n + m; ++i) {
+        const Expr *init = (i < n ? src : dst)->u.let.init;
+        const Expr *elem = init->u.elems.items[i < n ? i : i - n];
+        NirInstruction store = {.opcode = NIR_STORE_LOCAL_I32, .local_index = i,
+                                .arg_count = 1,
+                                .source = {elem->span.file, elem->span.line, elem->span.col}};
+        if ((elem->kind != EX_IDENT && elem->kind != EX_INT) ||
+            !expression(lower, &list, elem, NIR_I32, &store.args[0])) {
+            free(list.items);
+            lower->frame_local_count = 0;
+            return false;
+        }
+        da_push(&list, store);
+    }
+    NirSourceLocation loc = {loop->span.file, loop->span.line, loop->span.col};
+    for (size_t i = (size_t)loop->u.forr.start->u.ilit.v; i < loop->u.forr.end->u.ilit.v; ++i) {
+        NirInstruction load = {.opcode = NIR_LOAD_LOCAL_I32, .local_index = i, .source = loc};
+        NirInstruction store = {.opcode = NIR_STORE_LOCAL_I32, .local_index = n + i,
+                                .arg_count = 1, .args = {values + list.len}, .source = loc};
+        da_push(&list, load);
+        da_push(&list, store);
+    }
+    if (list.len >= 192) {
+        free(list.items);
+        lower->frame_local_count = 0;
+        return false;
+    }
+    NirInstruction result = {.opcode = NIR_LOAD_LOCAL_I32,
+                             .local_index = n + (size_t)index->u.ilit.v,
+                             .source = {ret->span.file, ret->span.line, ret->span.col}};
+    da_push(&list, result);
+    NirBlock block = {.instructions = list.items, .instruction_count = list.len,
+                      .end = {.kind = NIR_RETURN, .value = values + list.len - 1,
+                              .source = result.source}};
+    da_push(&lower->blocks, block);
+    return true;
+}
+
 /* Prove all uses before publishing any IR. Only immutable copies can be
  * initializers. Neither owner cleanup nor an allocator hook can be hidden
  * in this shape. The instruction budget includes stores and loads at O0. */
@@ -822,6 +889,8 @@ bool nir_lower_checked(const Program *program, NirProgram *out, NirLowerError *e
             bool placed = nir_lower_storage(program, fn, &storage, &lower.frame_local_count);
             if (placed)
                 da_push(&lower.blocks, storage);
+            else
+                placed = lower_array_copy(&lower, fn->u.fn.body);
             int mutable = placed ? 0 : mutable_body(&lower, fn->u.fn.body, &entry);
             int linear = 0;
             if (!placed && mutable == 0)

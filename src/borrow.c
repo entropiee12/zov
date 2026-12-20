@@ -2950,6 +2950,50 @@ static int b_foreach(Borrow *b, Stmt *s)
     return 0;
 }
 
+/* Only direct accesses to an initialized local array can participate.
+ * Match declaration spans as well as names to reject shadowed bindings. */
+static const Stmt *copy_array(Borrow *b, const Stmt *loop, const Expr *access)
+{
+    if (access->kind != EX_INDEX)
+        return NULL;
+    const Expr *base = access->u.index.base;
+    const Expr *index = access->u.index.index;
+    if (base->kind != EX_IDENT || index->kind != EX_IDENT ||
+        !loop->span.start || index->resolved_decl.start != loop->span.start)
+        return NULL;
+    const BVar *v = var_find(b, base->u.ident);
+    if (!v || v->is_param || !v->declaration || !v->declaration->span.start ||
+        base->resolved_decl.start != v->declaration->span.start ||
+        v->declaration->u.let.init->kind != EX_ARR_LIT ||
+        v->ty->kind != TY_ARRAY || v->ty->base->kind != TY_I32 ||
+        loop->u.forr.end->u.ilit.v > v->ty->count)
+        return NULL;
+    return v->declaration;
+}
+
+/* The whole block must be one plain copy. No other access, address
+ * observation, call, or change to the induction variable is possible. */
+static void prove_array_copy(Borrow *b, Stmt *loop)
+{
+    const Expr *start = loop->u.forr.start;
+    const Expr *end = loop->u.forr.end;
+    const Block *body = loop->u.forr.body;
+    if (loop->u.forr.ty->kind != TY_I32 || start->kind != EX_INT ||
+        end->kind != EX_INT || start->u.ilit.v >= end->u.ilit.v ||
+        end->u.ilit.v > INT32_MAX || body->stmts.len != 1 ||
+        body->stmts.items[0]->kind != ST_EXPR)
+        return;
+    const Expr *e = body->stmts.items[0]->u.expr;
+    if (e->kind != EX_ASSIGN || e->comp_op || e->assign_destroy)
+        return;
+    const Stmt *dst = copy_array(b, loop, e->u.assign.lhs);
+    const Stmt *src = copy_array(b, loop, e->u.assign.rhs);
+    if (dst && src && dst != src && dst->u.let.mut) {
+        loop->u.forr.copy_dst = dst;
+        loop->u.forr.copy_src = src;
+    }
+}
+
 static int b_range(Borrow *b, Stmt *s)
 {
     invalidate_loop_cleanup(b);
@@ -2966,6 +3010,7 @@ static int b_range(Borrow *b, Stmt *s)
     LoopFrame frame = {base, nvars, b->loop_frame, NULL, 0, 0};
     b->loop_frame = &frame;
     int diverged = b_block(b, s->u.forr.body);
+    prove_array_copy(b, s);
     b->loop_frame = frame.parent;
     b->cleanup_loop_base = saved_loop_base;
     BranchOut fallthrough = {0};

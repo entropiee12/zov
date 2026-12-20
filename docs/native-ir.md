@@ -95,3 +95,54 @@ arrays and release emitted zero in both comparisons.
 | -O2 | 3536, 3560, 3532, 3528, 3516, 3548, 3564 | 3528, 3520, 3564, 3576, 3556, 3548, 3548 |
 
 The samples overlap. They do not establish a process RSS improvement.
+
+## Proven array copies (ENT-55)
+
+After checking a range body, the borrow checker records both declarations
+only for a single plain assignment of the form `dst[i] = src[i]`. Both
+must be distinct local i32 arrays initialized by array literals. The
+destination must be mutable. The indices must resolve to the same loop
+binding. Literal i32 bounds must satisfy
+`0 <= start < end <= min(src.count, dst.count, INT32_MAX)`. The last
+increment can reach the exclusive end without overflowing.
+
+Hosted C99 release builds introduce restricted pointers in a new block
+around just this loop. In that block every access to the modified array
+uses the destination pointer, and the source is a different object.
+No calls, additional accesses, address escapes or unrelated statements
+occur inside the block. A mutable reference alone does not establish this
+contract. Generic accesses, including raw pointer indexing, retain their
+existing behavior when the proof fails. Outside the loop even a constant
+return index keeps its independent check unless separately proven.
+
+Native lowering accepts two array declarations in source then destination
+order, the proven loop, and a constant in-bounds destination return. It
+uses disjoint slot ranges, unrolls the copy, and verifies the resulting
+IR. Initializers must be parameter or literal copies. The combined limit
+is 64 elements and 192 instructions. Native O1 can then promote the slots.
+Outside that subset the regular native lowering and diagnostics apply.
+
+### First measurements
+
+Run `python3.13 bench/alias_bounds.py ./zovc --cc clang` and repeat with
+`--cc gcc-16`. Each sample times five million checked calls across a
+separate object boundary on Intel macOS 15.8.3. Each host compiler builds
+the C99 output and driver at -O2. Native O0 and O1 use the same driver.
+Times below are process CPU microseconds in rotated order.
+
+| Driver | Mode | Median | Samples |
+| --- | --- | ---: | --- |
+| Apple Clang 17 | C99 debug | 4394.5 | 4630, 4295, 4682, 4601, 4469, 4320, 4181, 4182 |
+| Apple Clang 17 | C99 release | 4408.5 | 4209, 4303, 4351, 4532, 4986, 4466, 4207, 5077 |
+| Apple Clang 17 | Native O0 | 30573 | 29855, 31078, 30681, 30475, 30671, 30677, 30430, 30393 |
+| Apple Clang 17 | Native O1 | 7209 | 7370, 7520, 7016, 7647, 7885, 7011, 7048, 6877 |
+| GCC 16.2 | C99 debug | 4397.5 | 4335, 4211, 4384, 4474, 4334, 4962, 4609, 4411 |
+| GCC 16.2 | C99 release | 4278.5 | 4209, 4213, 4185, 4755, 4250, 4358, 4307, 4337 |
+| GCC 16.2 | Native O0 | 31752.5 | 34178, 30920, 30415, 30890, 32022, 34070, 34565, 31483 |
+| GCC 16.2 | Native O1 | 7380.5 | 7399, 7520, 7280, 7434, 7362, 7151, 9311, 7358 |
+
+The generated C removes both checks per copied element. C99 timings
+overlap. A host optimizer may already eliminate the loop. Native O1
+includes slot promotion and constant folding, so its result does not
+isolate the benefit of the alias proof. The pinned TinyCC ran both C99
+fixtures with the same results using -run, without separate timing.

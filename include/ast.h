@@ -219,7 +219,9 @@ typedef struct Stmt {
         struct { Expr *cond; Block *then_blk; struct Stmt *else_stmt; } iff;
         struct { Expr *cond; Block *body; } whilee;
         struct { const char *name; Type *ty; Expr *start, *end;
-                 Block *body; } forr;
+                 Block *body;
+                 /* Non-null together only for a proven disjoint, in-bounds copy. */
+                 const struct Stmt *copy_src, *copy_dst; } forr;
         struct { const char *name; Type *ty; Expr *iter;
                  Block *body; } foreach;
         Expr *ret;

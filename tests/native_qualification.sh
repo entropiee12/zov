@@ -129,6 +129,43 @@ for array in dynamicdata outsidebounds effectdata recursivebuffer identity overs
     }
 done
 
+# A proven copy may use block-scoped restrict in release C99. Return
+# reads retain their independent checks. Unknown accesses stay checked.
+copy="$root/tests/alias_bounds.zov"
+fallback="$root/tests/alias_fallback.zov"
+"$zov" --emit-c "$copy" > "$tmp/copy-debug.c"
+"$zov" --release --emit-c "$copy" > "$tmp/copy-release.c"
+"$zov" --release --emit-c "$fallback" > "$tmp/copy-fallback.c"
+if grep -F '*restrict zov_' "$tmp/copy-debug.c" "$tmp/copy-fallback.c" ||
+    grep -F 'zov_bounds((size_t)(zv_i)' "$tmp/copy-release.c"; then
+    echo 'error: incorrect alias or bounds proof' >&2
+    exit 1
+fi
+test "$(grep -cF '*restrict zov_dst' "$tmp/copy-release.c")" -eq 2
+test "$(grep -cF '*restrict zov_src' "$tmp/copy-release.c")" -eq 2
+test "$(grep -cF 'zov_bounds((size_t)(zv_i)' "$tmp/copy-fallback.c")" -eq 5
+sed 's/return same() + unknown(2) + foreign();/return overflow();/' "$fallback" > "$tmp/copy-panic.zov"
+"$zov" --release --emit-c "$tmp/copy-panic.zov" > "$tmp/copy-panic.c"
+"$cc" -std=c99 -O2 "$tmp/copy-panic.c" -o "$tmp/copy-panic"
+status=0
+"$tmp/copy-panic" 2>"$tmp/copy-panic.err" || status=$?
+test "$status" -eq 101
+grep -F 'E1001' "$tmp/copy-panic.err" >/dev/null
+for mode in debug release fallback; do
+    "$cc" -std=c99 -O2 "$tmp/copy-$mode.c" -o "$tmp/copy-$mode"
+    status=0
+    "$tmp/copy-$mode" || status=$?
+    expected=42
+    if [ "$mode" = fallback ]; then expected=6; fi
+    test "$status" -eq "$expected"
+done
+for level in 0 1; do
+    "$zov" --backend=native --native-opt="$level" "$copy" -o "$tmp/copy-native"
+    status=0
+    "$tmp/copy-native" || status=$?
+    test "$status" -eq 42
+done
+
 app="$root/tests/native_qualification_app.zov"
 "$zov" --backend=c99 "$app" -o "$tmp/app-reference"
 "$zov" --backend=native --native-opt=0 --no-debug-info \
