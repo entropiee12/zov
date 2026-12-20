@@ -43,11 +43,11 @@ fn runstatus(prog: str, args: []str) (u32 | ProcError) = {
         if (count > 0usize) {
             part = args[count - 1usize];
         };
-        let raw = hoststr::copy(part);
-        if (raw == null) {
+        if (!hoststr::valid(part, false)) {
             break;
         };
-        argv[count] = (raw !) as *i8;
+        let buf = mem::alloc[u8](part.len + 1usize);
+        argv[count] = hoststr::copy(part, buf) as *i8;
         count += 1usize;
     };
     let mut status: i32 = -1;

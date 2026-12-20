@@ -30,9 +30,16 @@ use std::mem as mem;
 
 export type FsError = !i32;
 
+fn pathcopy(path: str) nullable * u8 = {
+    if (!hoststr::valid(path, true)) {
+        return null;
+    };
+    return hoststr::copy(path, mem::alloc[u8](path.len + 1usize)) as nullable * u8;
+};
+
 // A path can be a slice. Keep its terminated copy only until open returns.
 fn openfile(path: str, write: bool) nullable * c::FILE = {
-    let raw = hoststr::path(path);
+    let raw = pathcopy(path);
     if (raw == null) {
         return null;
     };
@@ -107,7 +114,7 @@ export fn writestr(path: str, content: str) (void | FsError) = {
 };
 
 export fn exists(path: str) bool = {
-    let raw = hoststr::path(path);
+    let raw = pathcopy(path);
     if (raw == null) {
         return false;
     };
@@ -117,7 +124,7 @@ export fn exists(path: str) bool = {
 };
 
 fn filekind(path: str) i32 = {
-    let raw = hoststr::path(path);
+    let raw = pathcopy(path);
     if (raw == null) {
         return 0;
     };
@@ -135,7 +142,7 @@ export fn isfile(path: str) bool = {
 };
 
 export fn remove(path: str) bool = {
-    let raw = hoststr::path(path);
+    let raw = pathcopy(path);
     if (raw == null) {
         return false;
     };
@@ -145,7 +152,7 @@ export fn remove(path: str) bool = {
 };
 
 export fn rmdir(path: str) bool = {
-    let raw = hoststr::path(path);
+    let raw = pathcopy(path);
     if (raw == null) {
         return false;
     };
@@ -155,7 +162,7 @@ export fn rmdir(path: str) bool = {
 };
 
 export fn mkdir(path: str) bool = {
-    let raw = hoststr::path(path);
+    let raw = pathcopy(path);
     if (raw == null) {
         return false;
     };
@@ -165,13 +172,13 @@ export fn mkdir(path: str) bool = {
 };
 
 export fn rename(oldpath: str, newpath: str) bool = {
-    let old = hoststr::path(oldpath);
+    let old = pathcopy(oldpath);
     if (old == null) {
         return false;
     };
     let a = old !;
     defer mem::freeptr[u8](a);
-    let new = hoststr::path(newpath);
+    let new = pathcopy(newpath);
     if (new == null) {
         return false;
     };
