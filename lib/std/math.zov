@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-2-Clause
 // Copyright (c) 2026 entropiee and contributors
 // All rights reserved.
 //
@@ -49,6 +50,8 @@ export fn clamp(val: i32, lo: i32, hi: i32) i32 = {
 };
 
 export fn abs(x: i32) i32 = {
+    // The positive magnitude of the minimum i32 cannot fit this result.
+    assert(x != -2147483647 - 1);
     if (x < 0) {
         return -x;
     };
@@ -56,7 +59,27 @@ export fn abs(x: i32) i32 = {
 };
 
 export fn randint(lo: i32, hi: i32) i32 = {
-    return lo + (cstdlib::rand() % (hi - lo + 1));
+    assert(lo <= hi);
+    let width = (((hi as i64) - (lo as i64)) as u64) + 1u64;
+    let base = (cstdlib::RAND_MAX as u64) + 1u64;
+    // Use enough base-(RAND_MAX + 1) digits for the entire interval,
+    // even on hosts whose rand() returns only 15 bits.
+    let mut range = base;
+    let mut digits: usize = 1usize;
+    while (range < width) {
+        range = range * base;
+        digits += 1usize;
+    };
+    // Discard the final incomplete bucket before taking the remainder.
+    let limit = range - (range % width);
+    let mut sample = limit;
+    while (sample >= limit) {
+        sample = cstdlib::rand() as u64;
+        for (let _i in 1usize..digits) {
+            sample = sample * base + (cstdlib::rand() as u64);
+        };
+    };
+    return ((lo as i64) + ((sample % width) as i64)) as i32;
 };
 
 export fn popcnt(x: u32) i32 = {
@@ -83,19 +106,33 @@ export fn nextpow2(x: u32) u32 = {
 };
 
 export fn fmin(a: f64, b: f64) f64 = {
-    return cmath::fmin(a, b);
+    // If only one argument is NaN, return the numeric argument.
+    if (a != a || b < a) {
+        return b;
+    };
+    if (a == 0.0f64 && b == 0.0f64) {
+        // Under default rounding the sum of opposite zeros is +0.
+        return -((-a) + (-b));
+    };
+    return a;
 };
 
 export fn fmax(a: f64, b: f64) f64 = {
-    return cmath::fmax(a, b);
+    return -fmin(-a, -b);
 };
 
 export fn fclamp(val: f64, lo: f64, hi: f64) f64 = {
-    return cmath::fmin(cmath::fmax(val, lo), hi);
+    return fmin(fmax(val, lo), hi);
 };
 
 export fn fabs(x: f64) f64 = {
-    return cmath::fabs(x);
+    if (x == 0.0f64) {
+        return 0.0f64;
+    };
+    if (x < 0.0f64) {
+        return -x;
+    };
+    return x;
 };
 
 // Portable square root: scale into [1, 4] by powers of four, run a
@@ -112,7 +149,11 @@ export fn sqrt(x: f64) f64 = {
         scale = scale * 2.0f64;
     };
     while (scaled > 4.0f64) {
-        scaled = scaled / 4.0f64;
+        let next = scaled / 4.0f64;
+        if (next == scaled) {
+            return x; // positive infinity
+        };
+        scaled = next;
         scale = scale / 2.0f64;
     };
     let mut g: f64 = scaled / 2.0f64;
@@ -128,16 +169,42 @@ export fn pow(x: f64, y: f64) f64 = {
     return cmath::pow(x, y);
 };
 
+// Binary64 has no fractional values at or above 2^52 in magnitude.
+// This guard also keeps zeros, NaNs and infinities out of integer casts.
+fn cantruncate(x: f64) bool = {
+    return x != 0.0f64 && x > -4503599627370496.0f64 && x < 4503599627370496.0f64;
+};
+
 export fn floor(x: f64) f64 = {
-    return cmath::floor(x);
+    if (!cantruncate(x)) {
+        return x;
+    };
+    let whole = (x as i64) as f64;
+    if (x < whole) {
+        return whole - 1.0f64;
+    };
+    return whole;
 };
 
 export fn ceil(x: f64) f64 = {
-    return cmath::ceil(x);
+    return -floor(-x);
 };
 
 export fn round(x: f64) f64 = {
-    return cmath::round(x);
+    if (!cantruncate(x)) {
+        return x;
+    };
+    let magnitude = fabs(x);
+    let mut whole = (magnitude as i64) as f64;
+    // Compare the remainder directly. Adding 0.5 first can round the
+    // predecessor of a half-integer up to the tie.
+    if (magnitude - whole >= 0.5f64) {
+        whole = whole + 1.0f64;
+    };
+    if (x < 0.0f64) {
+        return -whole;
+    };
+    return whole;
 };
 
 export fn sin(x: f64) f64 = {

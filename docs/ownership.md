@@ -303,17 +303,17 @@ reallocation as one caller-managed unsafe boundary.
 
 ## Hosted and freestanding
 
-Hosted builds can use all of `std`. Freestanding builds reject
+Hosted builds can use all of `std`. Freestanding builds reject calls to
 `std::mem`, `std::vec`, `std::map`, `std::arena`, `std::io`, `std::fs`,
-`std::env`, `std::time`, and `std::strsplit` with `E0306` at the call
-site, plus `String::from` and string concatenation. Pure `std::math`
-helpers (`min`, `max`, `clamp`, `abs`, `sqrt`, `popcnt`, `nextpow2`) and
-all of `std::str` (`trim`, `startswith`, `endswith`, `findbyte`,
-`eq`) work freestanding; the libm-backed math functions and allocating
-splitting helpers are gated individually (`math::pow`, `strsplit::lines`,
-...). `String::fromowned` remains available (`String::from_owned` is kept as a compatibility alias): the platform provides the
-buffer and `String.free()` calls the `zov_rt_free` hook. See
-[runtime/README.md](../runtime/README.md).
+`std::env`, `std::proc`, `std::time`, and `std::strsplit` with `E0306`.
+`String::from` and string concatenation also require hosted support.
+All of `std::str` and the [pure math helpers](stdlib.md#math-and-borrowed-string-slices)
+work freestanding. The only hosted math calls are `randint`, `pow`, `sin`,
+`cos`, and `tan`.
+
+`String::fromowned` remains available with `String::from_owned` as a
+compatibility alias. The platform provides the buffer and `String.free()`
+calls the `zov_rt_free` hook. See [runtime/README.md](../runtime/README.md).
 
 A module's `use <header.h> as alias;` binding is private to that module
 in both hosted and freestanding builds. Importers cannot call through

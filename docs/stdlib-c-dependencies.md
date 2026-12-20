@@ -1,7 +1,8 @@
 # Standard library C dependency inventory and migration design
 
 ENT-43 tracks the inventory and migration design. ENT-45 covers hosted I/O,
-filesystem, environment, process, and sleep behavior.
+filesystem, environment, process, and sleep behavior. ENT-46 covers the
+remaining math, splitting and runtime boundaries.
 
 This is a source inventory of the standard-library and generated-support
 surfaces at the current repository tree. It describes current dependencies;
@@ -39,7 +40,7 @@ explicit user/platform FFI responsibility.
 | Module / surface | Public behavior | Current C or platform dependency | Hosted / freestanding status |
 |---|---|---|---|
 | `std::str` | `eq`, `startswith`, `endswith`, `findbyte`, `trim`; zero-copy views | No module C imports. Generated string comparisons may call `memcmp`. | Pure queries are available in both modes. |
-| `std::math` | Integer helpers, `sqrt`, random and floating-point helpers | `<math.h>` (`fmin`, `fmax`, `fabs`, `pow`, rounding and trig); `<stdlib.h>` (`rand`). Pure integer helpers and Newton `sqrt` are Zov. | Pure helpers are available freestanding; random/libm-backed functions are rejected. |
+| `std::math` | Integer and floating-point helpers, random integers | Zov implements comparisons, clamping, absolute values, rounding, square root and random range selection. The host supplies `rand`, `RAND_MAX` and libm's `pow`, `sin`, `cos`, `tan`. | All helpers except those four libm functions and `randint` work freestanding. |
 | `std::mem` | `drop`, typed `alloc`, `reallocbuf`, `freeptr` | Private `zov_alloc.h` adapter for allocation and release. Hosted implementation uses the C allocator; freestanding targets provide runtime hooks. Allocation failure uses the language assertion panic. | Hosted by default; freestanding allocation requires platform hooks. Hosted hooks are injectable in tests. |
 | `std::vec` | Generic growable vector, slices, insertion/removal and destruction | Depends on `std::mem`; owns a resizable buffer and destroys owned elements. Bounds failures use the language assertion panic. Algorithms are in Zov. | Hosted only through allocator dependency. |
 | `std::map` | Generic open-addressed map, owned String keys, borrowed `str` lookups | Depends on `std::mem`; hashing, probing and table logic are Zov/compiler-generated. Invalid required lookups and invariant failures use the language assertion panic. | Hosted only through allocator dependency. |
@@ -105,6 +106,43 @@ stdin, a separate child and the environment. It also injects host failures
 into generated C to check error payloads, stream closure and buffer cleanup.
 The optional sanitizer sweep exercises these same paths. This coverage
 does not qualify native code generation or add freestanding services.
+
+## Remaining library logic and runtime boundaries
+
+The [math and splitting contracts](stdlib.md#math-and-borrowed-string-slices)
+apply to the C99 backend. ENT-46 keeps the following responsibilities in Zov.
+
+- **Floating point.** On the supported binary64 targets, values with
+  magnitude at least 2^52 have no fractional bits. Zov checks this range,
+  zero and nonfinite inputs before converting a value to `i64`. Nearest
+  rounding compares the fractional remainder with one half. Square root
+  stops scaling a positive infinity. The four transcendental functions
+  still delegate to libm for range reduction and platform math behavior.
+- **Integer bounds.** The Zov wrapper computes an inclusive width in
+  `i64` and `u64`. It combines digits in base `RAND_MAX + 1` until the
+  range covers the interval and discards the incomplete final bucket.
+  This removes the extra bias from a simple remainder operation. The
+  underlying generator and its state belong to the host. With a 32-bit
+  C `int`, the range before a multiply is below 2^32 and the base is at
+  most 2^31, so every product fits in `u64`.
+- **Borrowed strings.** The shared splitter scans once and pushes each
+  slice directly. Pointer reads require an index below the source length.
+  A trailing CR is inspected only for a nonempty line. The returned
+  vector owns the slice descriptors and borrows the original bytes.
+
+The compiler still implements the representation and destruction of
+`String`, C interop, program startup, panic handling and specialized output.
+The private allocator and host adapters remain ABI boundaries. None of
+these helpers changes the runtime hook signatures. C99 and native backends
+share the qualified scalar subset. Native support for the full floating-point,
+slice and aggregate paths still needs separate qualification.
+
+`tests/math_contract.c` compares the generated functions with C99 references,
+including values adjacent to half-integers, signed zero, NaN and infinity.
+It injects 15-bit and 31-bit random sources to test both endpoints of the
+full `i32` range and rejection of an incomplete bucket.
+`tests/69_std_remaining_contract.zov` checks borrowed slices and arithmetic
+boundaries. The freestanding tests inspect C headers and object references.
 
 ## Proposed boundary
 

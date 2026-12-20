@@ -975,7 +975,7 @@ run_freestanding() {
     fi
 
     # Pure modules and unused hosted imports must compile without a hosted libc.
-    printf 'use std::math as m;\nexport fn kmain() i32 = {\n    let r: f64 = m::sqrt(9.0f64);\n    return m::min(1, 2) + m::popcnt(7u32) + m::nextpow2(9u32) as i32 + r as i32;\n};\n' \
+    printf 'use std::math as m;\nexport fn kmain() i32 = {\n    let r: f64 = m::sqrt(9.0f64);\n    let f = m::fclamp(m::round(-1.5f64), -2.0f64, 2.0f64);\n    if (m::fabs(f) != m::ceil(1.5f64) || m::floor(f) != f) { return 1; };\n    return m::min(1, 2) + m::popcnt(7u32) + m::nextpow2(9u32) as i32 + r as i32;\n};\n' \
         >"$TMP/fs_math_pure.zov"
     printf 'use std::str as strlib;\nexport fn kmain() i32 = {\n    let t: str = strlib::trim(" hi ");\n    if (!strlib::startswith(t, "h")) { return 1; };\n    let r = strlib::findbyte(t, 105u8);\n    let n: usize = match (r) {\n        case let i: usize => i,\n        case strlib::NotFound => 9usize,\n    };\n    return n as i32;\n};\n' \
         >"$TMP/fs_str_pure.zov"
@@ -2767,6 +2767,7 @@ run_stdout 08_println tests/08_println_chain.zov tests/08_println_chain.expected
 run_exit  09_std_vec tests/09_std_vec_and_methods.zov 0
 run_exit  67_std_mem_contract tests/67_std_mem_contract.zov 0
 run_exit  68_std_collections_contract tests/68_std_collections_contract.zov 0
+run_exit  69_std_remaining_contract tests/69_std_remaining_contract.zov 0
 run_exit  69_region tests/69_region.zov 0
 
 # Inject failures through the runtime allocator hooks while executing the
@@ -2820,6 +2821,12 @@ run_stdin 53_zovsh_overwrite tests/53_zovsh_overwrite.zov 'echo hello world\nexp
 run_stdin 56_zovsh_proc_fs tests/56_zovsh_proc_fs.zov 'echo $GREETING\necho $NOPE\nruntrue\nexit' tests/56_zovsh_proc_fs.expected
 run_exit  18_std_time tests/18_std_time.zov 0
 run_exit  19_std_math tests/19_std_math_and_separators.zov 0
+printf 'use std::math;\nexport fn main() i32 = { return math::abs(-2147483647 - 1); };\n' >"$TMP/math_abs_min.zov"
+printf 'use std::math;\nexport fn main() i32 = { return math::randint(2, 1); };\n' >"$TMP/math_reversed.zov"
+run_panic math_abs_min "$TMP/math_abs_min.zov" E1006 "assert failed:"
+run_panic math_reversed "$TMP/math_reversed.zov" E1006 "assert failed:"
+run_panic_release math_abs_min "$TMP/math_abs_min.zov" E1006 "assert failed:"
+run_panic_release math_reversed "$TMP/math_reversed.zov" E1006 "assert failed:"
 run_stdout 20_string_ownership tests/20_string_ownership.zov tests/20_string_ownership.expected
 run_stdout 22_strict_c99 tests/22_strict_c99_constructs.zov tests/22_strict_c99_constructs.expected
 run_stdout 23_eval_order tests/23_eval_order.zov tests/23_eval_order.expected
@@ -2968,9 +2975,9 @@ run_sanitizer
 run_sanitizer_sweep
 if TIMEOUT_SECS=180 run_limited "$TMP/hosted.out" "$TMP/hosted.err" \
     sh "$ROOT/tests/hosted_io.sh" "$ZOVC" "$TMP" "${sweep_cc:-}"; then
-    pass "hosted I/O, filesystem failures, environment, process and time"
+    pass "hosted I/O, filesystem failures, environment, process, time and math"
 else
-    fail "hosted I/O, filesystem failures, environment, process and time"
+    fail "hosted I/O, filesystem failures, environment, process, time and math"
     show_file "$TMP/hosted.out"
     show_file "$TMP/hosted.err"
 fi

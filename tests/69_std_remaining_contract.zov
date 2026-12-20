@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-only
+use std::math;
+use std::strsplit as split;
+
+export fn main() i32 = {
+    let empty = split::lines("");
+    assert(empty.len() == 1usize && empty.get(0usize) == "");
+    empty.free();
+    let source: str = "\r\na\r\r\n\nb\r";
+    let lines = split::lines(source);
+    assert(lines.len() == 4usize);
+    assert(lines.get(0usize) == "");
+    assert(lines.get(1usize) == "a\r");
+    assert(lines.get(2usize) == "");
+    assert(lines.get(3usize) == "b");
+    assert(lines.get(1usize).ptr == source[2..4].ptr);
+    lines.free();
+
+    let bytes = split::splitbyte("\0a\r\0\0", 0u8);
+    assert(bytes.len() == 4usize);
+    assert(bytes.get(0usize) == "" && bytes.get(1usize) == "a\r");
+    assert(bytes.get(2usize) == "" && bytes.get(3usize) == "");
+    bytes.free();
+    let trailing = split::lines("last\n");
+    assert(trailing.len() == 2usize && trailing.get(1usize) == "");
+    trailing.free();
+
+    assert(math::floor(-3.25f64) == -4.0f64);
+    assert(math::ceil(-3.25f64) == -3.0f64);
+    assert(math::round(-2.5f64) == -3.0f64);
+    assert(math::round(0.49999999999999994f64) == 0.0f64);
+    assert(math::fclamp(-10.0f64, -2.0f64, 1.0f64) == -2.0f64);
+    assert(math::abs(-2147483647) == 2147483647);
+    assert(math::nextpow2(2147483649u32) == 0u32);
+    let low = -2147483647 - 1;
+    let high = 2147483647;
+    assert(math::randint(low, low) == low);
+    assert(math::randint(high, high) == high);
+    for (let _i in 0..32) {
+        let n = math::randint(low, high);
+        assert(n >= low && n <= high);
+        let sample = math::randint(-1500000000, 1500000000);
+        assert(sample >= -1500000000 && sample <= 1500000000);
+    };
+    return 0;
+};
