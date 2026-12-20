@@ -2,6 +2,8 @@
 
 ENT-49 defines the language contract. ENT-50 implements cleanup, ENT-56 migrates the standard library, and ENT-53 covers allocation placement optimizations. See [current ownership behavior](ownership.md).
 
+The [ENT-54 region study](region-study.md) explains why the compiler keeps conventional storage as the default and when stable addresses may justify a separate container.
+
 ## Allocation and ownership
 
 Ordinary locals use compiler-managed storage. Returning or moving a value transfers ownership, independent of where its storage lives. Owned library values such as String, Vec, and Map allocate backing storage as needed. Their owners release that storage automatically at scope exit. There is no garbage collector or mandatory reference counting.
