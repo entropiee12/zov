@@ -296,7 +296,7 @@ static int atomic_write(const char *path, const char *data, size_t length,
     if (!f) { zov_close(fd); zov_unlink(temp); return 0; }
     int ok = fwrite(data, 1, length, f) == length && fflush(f) == 0;
     if (fclose(f) != 0)ok = 0;
-    if (ok && zov_rename(temp, path) == 0)return 1;
+    if (ok && zov_fs_rename(temp, path) == 0)return 1;
     (void)zov_unlink(temp);
     return 0;
 }

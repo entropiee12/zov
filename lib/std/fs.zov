@@ -184,5 +184,5 @@ export fn rename(oldpath: str, newpath: str) bool = {
     };
     let b = new !;
     defer mem::freeptr[u8](b);
-    return st::zov_rename(a as *void, b as *void) == 0;
+    return st::zov_fs_rename(a as *void, b as *void) == 0;
 };

@@ -447,7 +447,7 @@ static int install_toolchain_release(const char *requested,
                 "zov pkg: release archive does not contain a valid Zov toolchain layout\n");
         goto fail;
     }
-    if (zov_rename(staging, destination) != 0) {
+    if (zov_fs_rename(staging, destination) != 0) {
         fprintf(stderr, "zov pkg: cannot publish toolchain to %s\n", destination);
         goto fail;
     }

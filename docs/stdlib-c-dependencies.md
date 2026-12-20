@@ -62,6 +62,11 @@ cwd/chdir, command pipes, system exit, readlink, close/unlink, and temporary
 files. The `_WIN32` branch includes Windows/CRT headers; the other branch
 uses POSIX headers and APIs. The shim is C, not a stable Zov platform ABI.
 
+The package manager also calls the private file and directory adapters.
+The names `zov_fs_rename` and `zov_env_chdir` keep their C symbols distinct
+from the generated functions when `fs.zov` or `env.zov` is tested as an
+entry module.
+
 `src/platform.c` and `include/platform.h` are a separate adapter for the
 compiler executable itself (executable path, process environment, path
 operations, and running generated programs). They should not be confused

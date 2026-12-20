@@ -530,7 +530,7 @@ int pkg_lock_write_atomic(const PkgLock *lock, const char *path, PkgError *error
         goto done;
     }
     f = NULL;
-    if (zov_rename(temp, path) != 0) {
+    if (zov_fs_rename(temp, path) != 0) {
         set_error(error, PKG_ERROR_IO, 0, "cannot replace lockfile: %s", strerror(errno));
         goto done;
     }

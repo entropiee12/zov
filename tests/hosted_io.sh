@@ -19,6 +19,12 @@ tmp=$(CDPATH='' cd -- "$tmp" && pwd)
     awk 'BEGIN { for (i = 0; i < 4097; i++) printf "x" }'
 } > "$tmp/input"
 
+# As entry modules, these functions have no module prefix. Their C names
+# must remain distinct from the private host adapter names.
+for module in fs env; do
+    "$zovc" --test "$root/lib/std/$module.zov" -o "$tmp/test-$module.exe"
+done
+
 for mode in debug release; do
     flags=
     if [ "$mode" = release ]; then flags=--release; fi

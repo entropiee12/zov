@@ -130,7 +130,7 @@ ZOV_COMPAT_FN DIR *zov_opendir(const char *path)
     return opendir(path);
 }
 
-ZOV_COMPAT_FN int zov_rename(const char *oldpath, const char *newpath)
+ZOV_COMPAT_FN int zov_fs_rename(const char *oldpath, const char *newpath)
 {
 #ifdef _WIN32
     char old_native[1024];
@@ -382,7 +382,7 @@ ZOV_COMPAT_FN ssize_t zov_readlink(const char *path, void *buf, size_t cap)
 #endif
 }
 
-ZOV_COMPAT_FN int zov_chdir(const char *path)
+ZOV_COMPAT_FN int zov_env_chdir(const char *path)
 {
 #ifdef _WIN32
     char native[1024];
