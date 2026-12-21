@@ -37,14 +37,14 @@ It uses decimal byte offsets and one space between fields.
 
 ```text
 ZOV-ANALYSIS 1 <source-length>
-V <start> <end> <decl-start> <decl-end> <type-class> <mutable> <ownership>
+V <start> <end> <declaration> <type-class> <mutable> <ownership>
 END <record-count>
 ```
 
 A `V` record identifies an explicit variable reference in the main input
-and its resolved binding in that same snapshot. A declaration span marks
+and its resolved binding in that same snapshot. The declaration byte offset marks
 the introducing token, such as a parameter name or the `let` keyword.
-Compare the binding span **and** identifier text when identifying a symbol.
+Compare the declaration offset **and** identifier text when identifying a symbol.
 The type class is `bool`, `integer`, `float`, `pointer`, `nullable-pointer`
 or `other`. Mutability is 0 or 1. Ownership is 1 for copy, 2 for linear
 and 3 for borrowed. These are type properties. They do not establish a

@@ -22,13 +22,13 @@ fn probe(flag: bool, p: nullable *i32, f: f64) void = {
 ZOV
 cat > "$tmp/expected" <<'VIEW'
 ZOV-ANALYSIS 1 230
-V 71 75 16 20 bool 0 1
-V 130 134 95 98 integer 1 1
-V 138 142 95 98 integer 1 1
-V 163 167 16 20 bool 0 1
-V 199 200 28 29 nullable-pointer 0 1
-V 219 220 46 47 float 0 1
-V 224 225 46 47 float 0 1
+V 71 75 16 bool 0 1
+V 130 134 95 integer 1 1
+V 138 142 95 integer 1 1
+V 163 167 16 bool 0 1
+V 199 200 28 nullable-pointer 0 1
+V 219 220 46 float 0 1
+V 224 225 46 float 0 1
 END 7
 VIEW
 "$zov" --check --test --analysis-v1 "$tmp/checked source.zov" > "$tmp/facts"
@@ -50,6 +50,7 @@ reject() {
     test -s "$tmp/error"
 }
 
+reject --check --analysis-v1 "$tmp/missing.zov"
 reject --analysis-v1 "$tmp/import.zov"
 reject --check --analysis-v1 --emit-c "$tmp/import.zov"
 reject --check --analysis-v1 -o "$tmp/unwanted" "$tmp/import.zov"

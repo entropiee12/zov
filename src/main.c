@@ -807,7 +807,7 @@ int main(int argc, char **argv)
             test_mode = 1;
         } else if (strcmp(argv[i], "--check") == 0) {
             check_only = 1;
-        } else if (strcmp(argv[i], "--analysis-v1") == 0 && !analysis_view) {
+        } else if (strcmp(argv[i], "--analysis-v1") == 0) {
             analysis_view = true;
         } else if (strcmp(argv[i], "--freestanding") == 0) {
             freestanding = 1;

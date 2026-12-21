@@ -65,12 +65,19 @@ int main(void)
     assert(query.ownership == ZOV_OWNERSHIP_COPY);
     assert(!zov_semantic_query_at(&program, source, strlen(source), 0, &query));
 
+    /* The parser can preserve just the start for an identifier. */
+    identifier.span.end = identifier.span.start;
+    assert(zov_semantic_query_at(&program, source, strlen(source), 23, &query));
+    assert(query.start_offset == 19 && query.end_offset == 24);
+    assert(!zov_semantic_query_at(&program, source, 21, 20, &query));
+    assert(identifier.span.start == identifier.span.end);
+
     FILE *view = tmpfile();
     char report[256];
     assert(view);
     assert(!zov_analysis_write_view_v1(view, &program, source, strlen(source)));
     read_stream(view, report, sizeof(report));
-    assert(strcmp(report, "ZOV-ANALYSIS 1 25\nV 19 24 4 9 integer 1 1\nEND 1\n") == 0);
+    assert(strcmp(report, "ZOV-ANALYSIS 1 25\nV 19 24 4 integer 1 1\nEND 1\n") == 0);
     fclose(view);
 
     ZovDiagnosticSpan primary = {

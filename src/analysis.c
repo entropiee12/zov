@@ -36,6 +36,24 @@ static int source_range(const QueryWalk *q, const char *start,
     return 1;
 }
 
+/* Diagnostic spans on identifiers can be points. Expand a point only
+ * when the checked name matches the exact bytes in this source. Keep
+ * the AST untouched so diagnostics retain their original call sites. */
+static int expression_range(const QueryWalk *q, const Expr *e,
+                            size_t *start, size_t *end)
+{
+    if (!source_range(q, e->span.start, e->span.end, start, end))
+        return 0;
+    if (e->kind == EX_IDENT && e->resolved_name && *start == *end) {
+        size_t length = strlen(e->resolved_name);
+        if (length > q->source_length - *start
+            || memcmp(q->source + *start, e->resolved_name, length) != 0)
+            return 0;
+        *end += length;
+    }
+    return 1;
+}
+
 static void query_expr(QueryWalk *q, const Expr *e);
 static void query_stmt(QueryWalk *q, const Stmt *s);
 static void query_block(QueryWalk *q, const Block *b);
@@ -73,16 +91,16 @@ static void write_reference(QueryWalk *q, const Expr *e)
     size_t start, end, decl_start, decl_end;
     if (e->kind != EX_IDENT || !e->type || e->type->kind == TY_UNKNOWN
         || e->resolved_kind != ZOV_SYMBOL_VARIABLE || !e->resolved_name
-        || !source_range(q, e->span.start, e->span.end, &start, &end)
+        || !expression_range(q, e, &start, &end)
         || !source_range(q, e->resolved_decl.start, e->resolved_decl.end,
                          &decl_start, &decl_end)
-        || start == end || decl_start == decl_end
+        || start == end || decl_start == q->source_length
         || strlen(e->resolved_name) != end - start
         || memcmp(q->source + start, e->resolved_name, end - start) != 0)
         return;
 
-    fprintf(q->out, "V %zu %zu %zu %zu %s %d %d\n", start, end,
-            decl_start, decl_end, type_class(e->type),
+    fprintf(q->out, "V %zu %zu %zu %s %d %d\n", start, end,
+            decl_start, type_class(e->type),
             !!e->resolved_mutable, ownership_of(e->type));
     q->records++;
 }
@@ -94,7 +112,7 @@ static void query_expr(QueryWalk *q, const Expr *e)
     size_t start, end;
     if (q->out)
         write_reference(q, e);
-    else if (source_range(q, e->span.start, e->span.end, &start, &end)
+    else if (expression_range(q, e, &start, &end)
              && start <= q->offset && q->offset < end && end - start < q->width) {
         q->width = end - start;
         q->expr = e;
@@ -239,7 +257,7 @@ int zov_semantic_query_at(const Program *program, const char *source,
     if (!q.expr)
         return 0;
     size_t start, end;
-    if (!source_range(&q, q.expr->span.start, q.expr->span.end, &start, &end))
+    if (!expression_range(&q, q.expr, &start, &end))
         return 0;
     memset(out, 0, sizeof(*out));
     out->start_offset = start;
