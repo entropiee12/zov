@@ -11,15 +11,17 @@ int zov_analysis_api_version(void)
     return ZOV_ANALYSIS_API_VERSION;
 }
 
-typedef struct QueryBest {
+typedef struct QueryWalk {
     const char *source;
     size_t source_length;
     size_t offset;
     size_t width;
     const Expr *expr;
-} QueryBest;
+    FILE *out;
+    size_t records;
+} QueryWalk;
 
-static int source_range(const QueryBest *q, const char *start,
+static int source_range(const QueryWalk *q, const char *start,
                         const char *end, size_t *a, size_t *b)
 {
     uintptr_t base = (uintptr_t)q->source;
@@ -34,23 +36,66 @@ static int source_range(const QueryBest *q, const char *start,
     return 1;
 }
 
-static void query_expr(QueryBest *q, const Expr *e);
-static void query_stmt(QueryBest *q, const Stmt *s);
-static void query_block(QueryBest *q, const Block *b);
+static void query_expr(QueryWalk *q, const Expr *e);
+static void query_stmt(QueryWalk *q, const Stmt *s);
+static void query_block(QueryWalk *q, const Block *b);
 
-static void query_exprs(QueryBest *q, Expr *const *items, size_t count)
+static void query_exprs(QueryWalk *q, Expr *const *items, size_t count)
 {
     for (size_t i = 0; i < count; i++)
         query_expr(q, items[i]);
 }
 
-static void query_expr(QueryBest *q, const Expr *e)
+static int ownership_of(const Type *type)
+{
+    if (!type)
+        return 0;
+    if (type->kind == TY_REF || type->kind == TY_MUTREF)
+        return ZOV_OWNERSHIP_BORROWED;
+    return type->is_move ? ZOV_OWNERSHIP_LINEAR : ZOV_OWNERSHIP_COPY;
+}
+
+static const char *type_class(const Type *type)
+{
+    if (type->kind == TY_BOOL)
+        return "bool";
+    if (ty_is_int(type->kind))
+        return "integer";
+    if (type->kind == TY_F32 || type->kind == TY_F64)
+        return "float";
+    if (type->kind == TY_PTR)
+        return type->nullable ? "nullable-pointer" : "pointer";
+    return "other";
+}
+
+static void write_reference(QueryWalk *q, const Expr *e)
+{
+    size_t start, end, decl_start, decl_end;
+    if (e->kind != EX_IDENT || !e->type || e->type->kind == TY_UNKNOWN
+        || e->resolved_kind != ZOV_SYMBOL_VARIABLE || !e->resolved_name
+        || !source_range(q, e->span.start, e->span.end, &start, &end)
+        || !source_range(q, e->resolved_decl.start, e->resolved_decl.end,
+                         &decl_start, &decl_end)
+        || start == end || decl_start == decl_end
+        || strlen(e->resolved_name) != end - start
+        || memcmp(q->source + start, e->resolved_name, end - start) != 0)
+        return;
+
+    fprintf(q->out, "V %zu %zu %zu %zu %s %d %d\n", start, end,
+            decl_start, decl_end, type_class(e->type),
+            !!e->resolved_mutable, ownership_of(e->type));
+    q->records++;
+}
+
+static void query_expr(QueryWalk *q, const Expr *e)
 {
     if (!e)
         return;
     size_t start, end;
-    if (source_range(q, e->span.start, e->span.end, &start, &end)
-        && start <= q->offset && q->offset < end && end - start < q->width) {
+    if (q->out)
+        write_reference(q, e);
+    else if (source_range(q, e->span.start, e->span.end, &start, &end)
+             && start <= q->offset && q->offset < end && end - start < q->width) {
         q->width = end - start;
         q->expr = e;
     }
@@ -112,7 +157,7 @@ static void query_expr(QueryBest *q, const Expr *e)
     }
 }
 
-static void query_stmt(QueryBest *q, const Stmt *s)
+static void query_stmt(QueryWalk *q, const Stmt *s)
 {
     if (!s)
         return;
@@ -144,12 +189,38 @@ static void query_stmt(QueryBest *q, const Stmt *s)
     }
 }
 
-static void query_block(QueryBest *q, const Block *b)
+static void query_block(QueryWalk *q, const Block *b)
 {
     if (!b)
         return;
     for (size_t i = 0; i < b->stmts.len; i++)
         query_stmt(q, b->stmts.items[i]);
+}
+
+static void query_program(QueryWalk *q, const Program *program)
+{
+    for (size_t i = 0; i < program->decls.len; i++) {
+        const Decl *d = program->decls.items[i];
+        if (d->kind == DL_FN)
+            query_block(q, d->u.fn.body);
+        else if (d->kind == DL_TEST)
+            query_block(q, d->u.test.body);
+    }
+}
+
+int zov_analysis_write_view_v1(FILE *out, const Program *program,
+                               const char *source, size_t source_length)
+{
+    if (!out || !program || !source)
+        return 1;
+    QueryWalk walk = {0};
+    walk.source = source;
+    walk.source_length = source_length;
+    walk.out = out;
+    fprintf(out, "ZOV-ANALYSIS 1 %zu\n", source_length);
+    query_program(&walk, program);
+    fprintf(out, "END %zu\n", walk.records);
+    return ferror(out) != 0;
 }
 
 int zov_semantic_query_at(const Program *program, const char *source,
@@ -158,19 +229,13 @@ int zov_semantic_query_at(const Program *program, const char *source,
 {
     if (!program || !source || !out || offset >= source_length)
         return 0;
-    QueryBest q;
+    QueryWalk q = {0};
     q.source = source;
     q.source_length = source_length;
     q.offset = offset;
     q.width = (size_t)-1;
     q.expr = NULL;
-    for (size_t i = 0; i < program->decls.len; i++) {
-        const Decl *d = program->decls.items[i];
-        if (d->kind == DL_FN)
-            query_block(&q, d->u.fn.body);
-        else if (d->kind == DL_TEST)
-            query_block(&q, d->u.test.body);
-    }
+    query_program(&q, program);
     if (!q.expr)
         return 0;
     size_t start, end;
@@ -189,13 +254,7 @@ int zov_semantic_query_at(const Program *program, const char *source,
         out->declaration_start = start;
         out->declaration_end = end;
     }
-    if (q.expr->type) {
-        TypeKind kind = q.expr->type->kind;
-        out->ownership = kind == TY_REF || kind == TY_MUTREF
-                       ? ZOV_OWNERSHIP_BORROWED
-                       : q.expr->type->is_move ? ZOV_OWNERSHIP_LINEAR
-                                               : ZOV_OWNERSHIP_COPY;
-    }
+    out->ownership = ownership_of(q.expr->type);
     return 1;
 }
 

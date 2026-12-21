@@ -21,7 +21,7 @@ int main(void)
 {
     assert(zov_analysis_api_version() == 1);
     assert(ZOV_DIAGNOSTIC_SCHEMA_VERSION == 2);
-    const char source[] = "let item = value; value;";
+    const char source[] = "let value = 12345; value;";
     Program program;
     Decl fn;
     Block body;
@@ -42,8 +42,8 @@ int main(void)
     identifier.span.end = source + 24;
     identifier.type = &i32;
     identifier.resolved_name = "value";
-    identifier.resolved_decl.start = source + 11;
-    identifier.resolved_decl.end = source + 16;
+    identifier.resolved_decl.start = source + 4;
+    identifier.resolved_decl.end = source + 9;
     identifier.resolved_kind = ZOV_SYMBOL_VARIABLE;
     identifier.resolved_mutable = 1;
     stmt.kind = ST_EXPR;
@@ -61,9 +61,17 @@ int main(void)
     assert(strcmp(query.symbol_name, "value") == 0);
     assert(query.symbol_kind == ZOV_SYMBOL_VARIABLE);
     assert(query.mutable_binding);
-    assert(query.declaration_start == 11 && query.declaration_end == 16);
+    assert(query.declaration_start == 4 && query.declaration_end == 9);
     assert(query.ownership == ZOV_OWNERSHIP_COPY);
     assert(!zov_semantic_query_at(&program, source, strlen(source), 0, &query));
+
+    FILE *view = tmpfile();
+    char report[256];
+    assert(view);
+    assert(!zov_analysis_write_view_v1(view, &program, source, strlen(source)));
+    read_stream(view, report, sizeof(report));
+    assert(strcmp(report, "ZOV-ANALYSIS 1 25\nV 19 24 4 9 integer 1 1\nEND 1\n") == 0);
+    fclose(view);
 
     ZovDiagnosticSpan primary = {
         "src/main.zov", 8, 9, 1, 9, 1, 10

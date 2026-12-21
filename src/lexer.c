@@ -363,11 +363,13 @@ void lex_next(Lexer *lx)
     if (is_ident0(c)) {
         lex_ident(lx);
         t->end = lx->pos;
+        t->span.end = lx->pos;
         return;
     }
     if (is_digit(c)) {
         lex_number(lx);
         t->end = lx->pos;
+        t->span.end = lx->pos;
         return;
     }
     switch (c) {

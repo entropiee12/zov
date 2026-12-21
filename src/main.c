@@ -6,6 +6,7 @@
  */
 
 #include "driver.h"
+#include "analysis.h"
 #include "zov_version.h"
 #include "cimport.h"
 #include "../pkg/pkg.h"
@@ -95,7 +96,7 @@ static int dispatch_lint(char **argv)
 }
 #endif
 
-static char *read_file(const char *path)
+static char *read_file(const char *path, size_t *length)
 {
     FILE *f = fopen(path, "rb");
     if (!f) {
@@ -127,6 +128,8 @@ static char *read_file(const char *path)
         return NULL;
     }
     buf[n] = '\0';
+    if (length)
+        *length = (size_t)n;
     fclose(f);
     return buf;
 }
@@ -369,7 +372,7 @@ static int cmd_project(const char *dir, int release, int test_mode,
         cimport_add_include_dir(pkg.include_dirs.items[i]);
     char entry[1024];
     snprintf(entry, sizeof(entry), "%s/%s", pkg.dir, pkg.entry);
-    char *src = read_file(entry);
+    char *src = read_file(entry, NULL);
     if (!src) {
         fprintf(stderr, "zovc: cannot open entry '%s'\n", entry);
         pkg_free(&pkg);
@@ -441,6 +444,7 @@ static void usage(const char *prog)
             "  --emit-c     print generated ISO C99 to stdout\n"
             "  --check      run the frontend only, exit 0/1 with "
             "diagnostics\n"
+            "  --analysis-v1  emit checked variable references with --check\n"
             "  --freestanding  bare-metal build: no hosted libc, kernel "
             "entry\n"
             "  --release    use the system cc pipe even with libtcc\n"
@@ -520,6 +524,7 @@ int main(int argc, char **argv)
     int force_cc = 0;
     int test_mode = 0;
     int check_only = 0;
+    bool analysis_view = false;
     int freestanding = 0;
     int release = 0;
     NirOptLevel native_opt_level = NIR_OPT_NONE;
@@ -629,7 +634,7 @@ int main(int argc, char **argv)
             char tmpbin[128];
             snprintf(tmpbin, sizeof(tmpbin), "%s/zov_run_%d%s",
                      zov_tmp_dir(), (int)getpid(), ZOV_EXE_SUFFIX);
-            char *src = read_file(target_file);
+            char *src = read_file(target_file, NULL);
             if (!src) {
                 fprintf(stderr, "zovc: cannot open '%s'\n", target_file);
                 free(pkgs.items);
@@ -704,7 +709,7 @@ int main(int argc, char **argv)
         }
         if (target_file) {
             check_edition(edition);
-            char *src = read_file(target_file);
+            char *src = read_file(target_file, NULL);
             if (!src) {
                 fprintf(stderr, "zovc: cannot open '%s'\n", target_file);
                 free(pkgs.items);
@@ -802,6 +807,8 @@ int main(int argc, char **argv)
             test_mode = 1;
         } else if (strcmp(argv[i], "--check") == 0) {
             check_only = 1;
+        } else if (strcmp(argv[i], "--analysis-v1") == 0 && !analysis_view) {
+            analysis_view = true;
         } else if (strcmp(argv[i], "--freestanding") == 0) {
             freestanding = 1;
         } else if (strcmp(argv[i], "--release") == 0
@@ -852,6 +859,12 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    if (analysis_view && (!check_only || emit_c || explicit_output)) {
+        fprintf(stderr, "zovc: --analysis-v1 requires --check without --emit-c or -o\n");
+        free(cli_pkgs.items);
+        return 1;
+    }
+
     if (!native_opt_explicit)
         native_opt_level = release ? NIR_OPT_BASIC : NIR_OPT_NONE;
     const char *native_error = NULL;
@@ -874,7 +887,14 @@ int main(int argc, char **argv)
 
     check_edition(cli_edition);
 
-    char *src = read_file(file);
+    size_t source_length = 0;
+    char *src = read_file(file, &source_length);
+    if (analysis_view && memchr(src, 0, source_length)) {
+        fprintf(stderr, "zovc: unexpected NUL byte in analysis input\n");
+        free(src);
+        free(cli_pkgs.items);
+        return 1;
+    }
     Program prog = {0};
     prog.freestanding = freestanding;
     prog.debug = !release;
@@ -891,10 +911,17 @@ int main(int argc, char **argv)
     sema_check(&prog, test_mode || object_only);
     borrow_check(&prog);
     if (check_only) {
+        int rc = 0;
+        if (analysis_view &&
+            (zov_analysis_write_view_v1(stdout, &prog, src, source_length)
+             || fflush(stdout) != 0)) {
+            fprintf(stderr, "zovc: failed to write analysis view\n");
+            rc = 1;
+        }
         free(src);
         pkg_free(&fake_pkg);
         free(cli_pkgs.items);
-        return 0;
+        return rc;
     }
     if (native) {
         int rc;

@@ -2918,6 +2918,14 @@ done
 
 run_frontend_api
 run_syntax_view
+if run_limited "$TMP/analysis-view.out" "$TMP/analysis-view.err" \
+    sh "$ROOT/tests/analysis_view.sh" "$ZOVC" "$TMP"; then
+    pass "checked analysis view v1"
+else
+    fail "checked analysis view v1"
+    show_file "$TMP/analysis-view.out"
+    show_file "$TMP/analysis-view.err"
+fi
 run_native_ir
 run_native_opt
 if sh "$ROOT/tests/native_x86.sh" "$ROOT" "$TMP"; then
