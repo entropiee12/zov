@@ -44,6 +44,12 @@ int zov_semantic_query_at(const Program *program, const char *source,
                           size_t source_length, size_t offset,
                           ZovSemanticQuery *out);
 
+/* Stream primary-source variable references after type and borrow checking.
+ * The caller owns the source and output stream. See diagnostic-schema-v2.md
+ * for the independent, versioned analysis view and duplicate references. */
+int zov_analysis_write_view_v1(FILE *out, const Program *program,
+                               const char *source, size_t source_length);
+
 typedef enum ZovDiagnosticKind {
     ZOV_DIAGNOSTIC_LINT,
     ZOV_DIAGNOSTIC_COMPILER,
