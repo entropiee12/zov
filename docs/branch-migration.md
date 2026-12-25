@@ -9,8 +9,8 @@ Their current default integration branches remain unchanged:
 | Repository | Current default | Integration migration preflight | Protection status observed |
 | --- | --- | --- | --- |
 | zov | `master` | [#60 merged](https://github.com/entropiee12/zov/pull/60) | Active ruleset 28278560, named Protect master |
-| zovutils | `master` | [#6 open, draft](https://github.com/entropiee12/zovutils/pull/6) | Active ruleset 28361328, named Protect default branch |
-| zovlint | `main` | [#8 merged](https://github.com/entropiee12/zovlint/pull/8) | No active repository ruleset found; add and verify protection before cutover |
+| zovutils | `master` | [#6 merged](https://github.com/entropiee12/zovutils/pull/6) | Active rulesets 28361328 (Protect default branch) and 28895495 (Require pull requests to default branch) |
+| zovlint | `main` | [#8 merged](https://github.com/entropiee12/zovlint/pull/8) | Active ruleset 28895487, named Require pull requests to default branch |
 | zovfmt | `main` | [#10 merged](https://github.com/entropiee12/zovfmt/pull/10) | Active ruleset 28360925 |
 | zov-lsp | `main` | [#10 merged](https://github.com/entropiee12/zov-lsp/pull/10) | Active ruleset 28361146 |
 | zov-extensions | `main` | [#9 merged](https://github.com/entropiee12/zov-extensions/pull/9) | Active ruleset 28361295 |
@@ -26,29 +26,25 @@ remain separate.
 
 The compiler preflight updates installer, workflow, documentation and compiler
 references for the eventual integration branch. Compatibility PRs were merged
-for zovlint, zovfmt, zov-lsp, zov-extensions and zov-docs. The zovutils PR only
-removes the hard-coded default-branch qualifier from its parity badge. It is
-still draft because its current CI run fails independently of that README diff:
-macOS x86-64/ARM64 cannot resolve `stdlib::mkdtemp` through the selected C
-header, and Linux ARM64 has an `od -t fL` byte-parity spacing mismatch. Copilot
-recommended approval for the README-only change, but the failing checks have not
-been treated as passes. Resolve these source/test failures and rerun the full
-workflow before merging that preflight.
+for all seven repositories, including zovutils
+[#6](https://github.com/entropiee12/zovutils/pull/6). Its README-only PR merged
+after the required CI gate passed; platform matrix jobs were skipped for that
+change. The zovutils default-branch workflow has since passed on the latest
+checked run (2026-12-12). The earlier macOS `stdlib::mkdtemp` and Linux ARM64
+`od -t fL` failures are no longer current blockers.
 
-The `zovlint` protection gap also blocks a safe all-repository cutover. Create
-a ruleset for its actual integration branch with required PR checks, no force
-push and no branch deletion, then verify the equivalent protection on the new
-`stable` branch. Do not change repository defaults until the zovutils preflight
-is green and all seven repositories have reviewed rulesets, required-check
-names, open-PR inventories, workflow filters, release/install references and
-rollback refs.
+An active zovlint ruleset now exists. Review its required checks and export all
+seven rulesets again immediately before a cutover. Do not change repository
+defaults until the required checks, open-PR inventories, workflow filters,
+release/install references and rollback refs have been reviewed for all seven
+repositories.
 
 ## Cutover checklist
 
 - [X] Audit the seven official repositories and classify the current integration branches by their actual use; no research branch is misidentified as an integration branch.
-- [X] Merge compatible staged references in six repositories; retain the zovutils blocker above as open work.
-- [ ] Fix zovutils macOS C import and Linux ARM64 parity failures; pass its workflow and merge its preflight PR.
-- [ ] Add reviewed branch protection to zovlint and export all seven rulesets, including required checks.
+- [X] Merge compatible staged references in all seven repositories.
+- [X] Merge the zovutils preflight PR and confirm its workflow passes.
+- [ ] Review zovlint's active ruleset and export all seven rulesets, including required checks.
 - [ ] Recheck open PR bases/heads, nightly and release triggers, raw installer URLs, badges, docs deployment, cross-repo pins, scripts and local checkout instructions.
 - [ ] Record current default SHAs, tags and a rollback plan; confirm protections on `stable` before settings cutover.
 - [ ] Obtain maintainer approval for coordinated rename/default-branch settings; preserve history, tags and topic branches. Do not rename a research branch or merge experimental wholesale.
