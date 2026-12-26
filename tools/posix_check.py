@@ -18,7 +18,7 @@ HOST_HEADERS = {
 }
 EXTENSIONS = re.compile(r"\b(?:strdupa|asprintf|vasprintf|pipe2|epoll_create1|memfd_create|__asm__|__attribute__)\s*\(")
 MAKE_EXTENSION = re.compile(
-    r"^(?:ifeq|ifneq|ifdef|ifndef|else|endif|include|-include|export|unexport|define|endef)(?:\s|$)"
+    r"^(?:ifeq|ifneq|ifdef|ifndef|else|endif|-include|export|unexport|define|endef)(?:\s|$)"
     r"|^\.(?:PHONY|WAIT|NOTPARALLEL|if|elif|else|endif|for|endfor|include)(?:\b|:)"
     r"|^[^:#=\s]+\s*(?:[?:+!]|::)="
     r"|^[^:=]*%[^:=]*:|^[^:=]+::[^=]"
@@ -152,7 +152,7 @@ def check(args, config):
         if matches(path, config["vendor"]):
             continue
         source = text_at(args.root, path)
-        if path in config["make_files"]:
+        if matches(path, config["make_files"]):
             yield from make_findings(path, source)
         elif path.endswith((".c", ".h")):
             yield from c_findings(path, source, path.endswith(".c"))

@@ -43,7 +43,8 @@ const char *text = "__asm__(...)";
         self.assertEqual([(item.line, item.severity) for item in findings], [(1, "error"), (2, "warning")])
 
     def test_make_recipes_and_grammar(self):
-        good = ".POSIX:\n# text $(wildcard *)\nall:\n\t@printf '%s\\n' 'ifeq'\n"
+        good = (".POSIX:\ninclude tools/modules/frontend.mk\n"
+                "# text $(wildcard *)\nall:\n\t@printf '%s\\n' 'ifeq'\n")
         self.assertEqual(list(make_findings("Makefile", good)), [])
         bad = "CC ?= cc\nsrc/%.o: src/%.c\n\tgrep -P x file\n"
         self.assertEqual([item.rule for item in make_findings("Makefile", bad)],

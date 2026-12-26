@@ -52,7 +52,8 @@
   ],
   "make_files": [
     "Makefile",
-    "tools/compiler.mk"
+    "tools/compiler.mk",
+    "tools/modules/*.mk"
   ],
   "non_posix_shell": [],
   "exceptions": [

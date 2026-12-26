@@ -7,12 +7,14 @@ cc=$3
 cflags=$4
 cppflags=$5
 header=include/analysis.h
-saved=$(mktemp "${TMPDIR:-/tmp}/zov-module-header.XXXXXX")
+saved_dir=$(sh tools/mkdtemp.sh "${TMPDIR:-/tmp}" ".zov-module-header")
+saved=$saved_dir/header
 cp -p "$header" "$saved"
 restore_header()
 {
     touch -r "$saved" "$header"
     rm -f "$saved"
+    rmdir "$saved_dir"
 }
 trap restore_header 0
 trap 'exit 1' HUP INT TERM
