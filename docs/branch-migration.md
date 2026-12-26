@@ -30,7 +30,7 @@ for all seven repositories, including zovutils
 [#6](https://github.com/entropiee12/zovutils/pull/6). Its README-only PR merged
 after the required CI gate passed; platform matrix jobs were skipped for that
 change. The zovutils default-branch workflow has since passed on the latest
-checked run (2026-12-12). The earlier macOS `stdlib::mkdtemp` and Linux ARM64
+checked run (2026-12-25, [GNU Coreutils parity](https://github.com/entropiee12/zovutils/actions/runs/51847051848)). The earlier macOS `stdlib::mkdtemp` and Linux ARM64
 `od -t fL` failures are no longer current blockers.
 
 An active zovlint ruleset now exists. Review its required checks and export all
