@@ -628,6 +628,8 @@ EOF
         --output "$syntax_recovery_report" \
         >"$TMP/syntax-recovery.stdout" 2>"$TMP/syntax-recovery.stderr" &&
         grep -Fxq 'ZOV-SYNTAX 3' "$syntax_recovery_report" &&
+        [ ! -s "$TMP/syntax-recovery.stdout" ] &&
+        [ ! -s "$TMP/syntax-recovery.stderr" ] &&
         [ "$(grep -c '^E ' "$syntax_recovery_report")" -eq 2 ] &&
         grep -Eq '^D fn 1 [0-9]+ [0-9]+ 7265636f7665726564$' \
             "$syntax_recovery_report" &&
@@ -641,11 +643,32 @@ EOF
         show_file "$syntax_recovery_report"
     fi
 
+    syntax_unicode_invalid="$TMP/syntax unicode invalid.zov"
+    syntax_unicode_report="$TMP/syntax unicode invalid.txt"
+    printf '/* π */\nfn broken() void = { let value = ; };\n' >"$syntax_unicode_invalid"
+    if "$ZOV" syntax --view-v3 --input "$syntax_unicode_invalid" \
+        --output "$syntax_unicode_report" \
+        >"$TMP/syntax-unicode.stdout" 2>"$TMP/syntax-unicode.stderr" &&
+        [ ! -s "$TMP/syntax-unicode.stdout" ] &&
+        [ ! -s "$TMP/syntax-unicode.stderr" ] &&
+        grep -Fxq 'ZOV-SYNTAX 3' "$syntax_unicode_report" &&
+        grep -Eq '^E 42 43 E0202 ' "$syntax_unicode_report" &&
+        grep -Fxq 'END 1' "$syntax_unicode_report"; then
+        pass "syntax v3 Unicode diagnostic byte range and protocol stream isolation"
+    else
+        fail "syntax v3 Unicode diagnostic byte range and protocol stream isolation"
+        show_file "$TMP/syntax-unicode.stdout"
+        show_file "$TMP/syntax-unicode.stderr"
+        show_file "$syntax_unicode_report"
+    fi
+
     syntax_api_input="$ROOT/tests/fixtures/public-api.zov"
     syntax_api_report="$TMP/syntax public api.txt"
     if "$ZOV" syntax --view-v4 --input "$syntax_api_input" \
         --output "$syntax_api_report" \
         >"$TMP/syntax-api.stdout" 2>"$TMP/syntax-api.stderr" &&
+        [ ! -s "$TMP/syntax-api.stdout" ] &&
+        [ ! -s "$TMP/syntax-api.stderr" ] &&
         grep -Fxq 'ZOV-SYNTAX 4' "$syntax_api_report" &&
         grep -Eq '^A type 1 [0-9]+ [0-9]+ [0-9]+ [0-9]+ 1 [0-9]+ [0-9]+ 55736572$' \
             "$syntax_api_report" &&
@@ -667,9 +690,9 @@ EOF
             END { exit !(type_ok && public_fn_ok && private_fn_ok) }
         ' "$syntax_api_report" &&
         grep -Fxq 'END 0' "$syntax_api_report"; then
-        pass "syntax view v4 exports source ranges and attached doc comments"
+        pass "syntax v4 source ranges, attached docs and protocol stream isolation"
     else
-        fail "syntax view v4 exports source ranges and attached doc comments"
+        fail "syntax v4 source ranges, attached docs and protocol stream isolation"
         show_file "$TMP/syntax-api.stderr"
         show_file "$syntax_api_report"
     fi

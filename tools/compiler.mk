@@ -3,24 +3,20 @@
 CC = cc
 CFLAGS = -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Iinclude
 LDLIBS = -lm
-# Headers are inexpensive to track as one inventory. The bootstrap and compiler
-# share objects and differ only in the entry point.
-CORE = src/lexer.o src/ast.o src/parser.o src/cimport.o src/modules.o \
-       pkg/init.o pkg/manifest.o pkg/lock.o pkg/resolver.o src/sema.o src/borrow.o src/codegen.o src/driver.o \
-       src/diag.o src/frontend.o src/analysis.o src/syntax_cli.o src/native_ir.o \
-       src/native_opt.o src/native_lower.o src/platform.o src/native_x86.o \
-       src/native_aarch64.o src/native_debug.o src/native_elf.o \
-       src/native_macho.o src/native_coff.o
-HEADERS = include/ast.h include/borrow.h include/cimport.h \
-       include/codegen.h include/common.h include/diag.h \
-       include/driver.h include/frontend.h include/analysis.h include/modules.h \
-       include/native_aarch64.h include/native_coff.h \
-       include/native_debug.h include/native_elf.h include/native_ir.h \
-       include/native_lower.h include/native_macho.h \
-       include/native_x86.h include/parser.h pkg/pkg.h \
-       include/platform.h include/sema.h include/token.h \
-       include/zov_version.h pkg/init.h pkg/archive.h pkg/gzip.h pkg/tar_internal.h \
-       pkg/admin.h pkg/init_add.h pkg/project_cli.h pkg/build_run_cli.h
+# Inventory files establish module ownership while keeping source and public
+# include paths stable. The bootstrap and compiler share these objects.
+include tools/modules/frontend.mk
+include tools/modules/semantic.mk
+include tools/modules/analysis.mk
+include tools/modules/backend.mk
+include tools/modules/driver.mk
+include tools/modules/package-core.mk
+include tools/modules/package-native.mk
+CORE = $(ZOV_FRONTEND_OBJS) $(ZOV_SEMANTIC_OBJS) $(ZOV_ANALYSIS_OBJS) \
+       $(ZOV_BACKEND_OBJS) $(ZOV_DRIVER_OBJS) $(ZOV_PACKAGE_CORE_OBJS)
+HEADERS = $(ZOV_FRONTEND_HEADERS) $(ZOV_SEMANTIC_HEADERS) \
+       $(ZOV_ANALYSIS_HEADERS) $(ZOV_BACKEND_HEADERS) $(ZOV_DRIVER_HEADERS) \
+       $(ZOV_PACKAGE_CORE_HEADERS) $(ZOV_PACKAGE_NATIVE_HEADERS) $(ZOV_ENTRY_HEADERS)
 OBJ = $(CORE) src/main.o
 TCC_DIR = vendor/tinycc
 PREFIX = /usr/local
@@ -32,9 +28,7 @@ RUNTIMEDIR = $(INCDIR)/runtime
 TCCRUNTIMEDIR = $(LIBDIR)/zov/tinycc
 DISTDIR = dist
 
-NATIVE_PKG_OBJS = pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o \
-       pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/toolchain.o \
-       pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o
+NATIVE_PKG_OBJS = $(ZOV_PACKAGE_NATIVE_OBJS)
 NATIVE_PKG_CFLAGS =
 NATIVE_PKG_LIBS =
 NATIVE_LICENSEDIR = $(PREFIX)/share/licenses/zov/native-pkg
@@ -51,14 +45,23 @@ zovc$(EXEEXT): zov$(EXEEXT)
 .c.o:
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TCC_CFLAGS) -c -o $@ $<
 
-$(OBJ): $(HEADERS) $(TCC_DEP) build/compiler-profile
+$(OBJ): $(TCC_DEP) build/compiler-profile
+$(ZOV_FRONTEND_OBJS): $(ZOV_FRONTEND_HEADERS)
+$(ZOV_SEMANTIC_OBJS): $(ZOV_SEMANTIC_HEADERS)
+$(ZOV_ANALYSIS_OBJS): $(ZOV_ANALYSIS_HEADERS)
+$(ZOV_BACKEND_OBJS): $(ZOV_BACKEND_HEADERS)
+$(ZOV_DRIVER_OBJS): $(ZOV_DRIVER_HEADERS)
+$(ZOV_PACKAGE_CORE_OBJS): $(ZOV_PACKAGE_CORE_HEADERS)
+$(NATIVE_PKG_OBJS): $(ZOV_PACKAGE_NATIVE_HEADERS)
 
 pkg/init.o: pkg/init.c lib/std/zov_compat.h
 
-src/main.o: src/main.c pkg/cli.h
+src/main.o: src/main.c $(ZOV_ENTRY_HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TCC_CFLAGS) -c -o $@ src/main.c
 
-pkg/cli.o pkg/git.o pkg/download.o pkg/integrity.o pkg/archive.o pkg/gzip.o pkg/tar_parse.o pkg/admin.o pkg/toolchain.o pkg/init_add.o pkg/project_cli.o pkg/build_run_cli.o: $(HEADERS) pkg/cli.h pkg/git.h pkg/download.h pkg/integrity.h pkg/archive.h pkg/gzip.h pkg/tar_internal.h pkg/admin.h pkg/init_add.h pkg/project_cli.h pkg/build_run_cli.h build/compiler-profile
+$(NATIVE_PKG_OBJS): pkg/cli.h pkg/git.h pkg/download.h pkg/integrity.h \
+       pkg/archive.h pkg/gzip.h pkg/tar_internal.h pkg/admin.h pkg/init_add.h \
+       pkg/project_cli.h pkg/build_run_cli.h build/compiler-profile
 
 pkg/git.o: pkg/git.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_PKG_CFLAGS) -c -o $@ pkg/git.c
@@ -75,19 +78,19 @@ pkg/gzip.o: pkg/gzip.c pkg/gzip.h
 pkg/tar_parse.o: pkg/tar_parse.c pkg/tar_internal.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/tar_parse.c
 
-pkg/admin.o: pkg/admin.c pkg/admin.h $(HEADERS)
+pkg/admin.o: pkg/admin.c pkg/admin.h $(ZOV_PACKAGE_NATIVE_HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_PKG_CFLAGS) -c -o $@ pkg/admin.c
 
-pkg/toolchain.o: pkg/toolchain.c pkg/admin.h pkg/archive.h pkg/download.h pkg/integrity.h $(HEADERS)
+pkg/toolchain.o: pkg/toolchain.c pkg/admin.h pkg/archive.h pkg/download.h pkg/integrity.h $(ZOV_PACKAGE_NATIVE_HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(NATIVE_PKG_CFLAGS) -c -o $@ pkg/toolchain.c
 
-pkg/init_add.o: pkg/init_add.c pkg/init_add.h $(HEADERS)
+pkg/init_add.o: pkg/init_add.c pkg/init_add.h $(ZOV_PACKAGE_NATIVE_HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/init_add.c
 
-pkg/project_cli.o: pkg/project_cli.c pkg/project_cli.h $(HEADERS)
+pkg/project_cli.o: pkg/project_cli.c pkg/project_cli.h $(ZOV_PACKAGE_NATIVE_HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/project_cli.c
 
-pkg/build_run_cli.o: pkg/build_run_cli.c pkg/build_run_cli.h $(HEADERS)
+pkg/build_run_cli.o: pkg/build_run_cli.c pkg/build_run_cli.h $(ZOV_PACKAGE_NATIVE_HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ pkg/build_run_cli.c
 
 build/compiler-profile: FORCE
@@ -105,14 +108,14 @@ zovc-bootstrap$(EXEEXT): $(CORE) src/main-bootstrap.o
 	sh tools/build-tinycc.sh "$(VENDOR_MAKE)" "$(TCC_DIR)"
 	touch $@
 
-build/frontend-api-test$(EXEEXT): tests/frontend_api.c src/frontend.c src/lexer.c src/ast.c src/diag.c $(HEADERS)
+build/frontend-api-test$(EXEEXT): tests/frontend_api.c src/frontend.c src/lexer.c src/ast.c src/diag.c $(ZOV_FRONTEND_HEADERS)
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ tests/frontend_api.c src/frontend.c src/lexer.c src/ast.c src/diag.c -lm
 
 test-frontend-api: build/frontend-api-test$(EXEEXT) FORCE
 	./build/frontend-api-test$(EXEEXT)
 
-build/analysis-api-test$(EXEEXT): tests/analysis_api.c src/analysis.c src/ast.c src/diag.c $(HEADERS)
+build/analysis-api-test$(EXEEXT): tests/analysis_api.c src/analysis.c src/ast.c src/diag.c $(ZOV_ANALYSIS_HEADERS) $(ZOV_FRONTEND_HEADERS)
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ tests/analysis_api.c src/analysis.c src/ast.c src/diag.c -lm
 
@@ -125,6 +128,10 @@ test-pkg-native: FORCE
 	sh tests/pkg_native_adapters.sh
 	sh tests/pkg_archive.sh
 	CC="$(CC)" sh tests/pkg_native_commands.sh
+
+test-module-inventory: FORCE
+	python3 tools/check-build-modules.py
+	sh tests/check-module-rebuilds.sh "$(MAKE)" "$(HOST_PROFILE)" "$(CC)" "$(CFLAGS)" "$(CPPFLAGS)"
 
 install: FORCE
 	sh tools/compiler-package.sh install "$(EXEEXT)" "$(PACKAGE_OS)" "$(BINDIR)" "$(STDLIBDIR)" \

@@ -20,6 +20,88 @@ permissions:
   pull-requests: read
 
 jobs:
+  tool-compatibility:
+    name: Check companion tool compatibility
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the pull request base compiler
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: zov-base
+          submodules: recursive
+
+      - name: Check out the candidate compiler
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: zov-candidate
+          submodules: recursive
+
+      - name: Check out pinned companion tools
+        uses: actions/checkout@v4
+        with:
+          repository: entropiee12/zovfmt
+          ref: b0ae8c2e4b995ccf7068075cd7f00413db09f806
+          path: zovfmt
+      - uses: actions/checkout@v4
+        with:
+          repository: entropiee12/zovlint
+          ref: 04ed3c587652752805403127ef0a1bb6da740b7e
+          path: zovlint
+      - uses: actions/checkout@v4
+        with:
+          repository: entropiee12/zovdoc
+          ref: 28112620bcd0656b2da2e4a970ac3b94e2f4f78d
+          path: zovdoc
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgit2-dev libcurl4-openssl-dev
+
+      - name: Build base and candidate compilers
+        run: |
+          make -C zov-base USE_LIBTCC=0 -j4
+          make -C zov-candidate USE_LIBTCC=0 -j4
+
+      - name: Test zovfmt with syntax-v3 compilers
+        run: |
+          for compiler in zov-base zov-candidate; do
+            ZOV_STD_PATH="$GITHUB_WORKSPACE/$compiler/lib/std" make -C zovfmt clean
+            ZOV_STD_PATH="$GITHUB_WORKSPACE/$compiler/lib/std" \
+              make -C zovfmt test ZOV="$GITHUB_WORKSPACE/$compiler/zov"
+          done
+
+      - name: Test zovlint with syntax-v3 compilers
+        run: |
+          for compiler in zov-base zov-candidate; do
+            ZOV_STD_PATH="$GITHUB_WORKSPACE/$compiler/lib/std" make -C zovlint clean
+            ZOV_STD_PATH="$GITHUB_WORKSPACE/$compiler/lib/std" \
+              make -C zovlint test ZOV="$GITHUB_WORKSPACE/$compiler/zov"
+          done
+
+      - name: Test zovdoc with syntax-v4 compilers
+        run: |
+          for compiler in zov-base zov-candidate; do
+            make -C zovdoc clean
+            ZOV_STD_PATH="$GITHUB_WORKSPACE/$compiler/lib/std" \
+              make -C zovdoc test ZOVC="$GITHUB_WORKSPACE/$compiler/zovc"
+          done
+          set --
+          for source in zov-candidate/lib/std/*.zov; do
+            [ -f "$source" ] || continue
+            set -- "$@" "$source"
+          done
+          zovdoc/build/zovdoc --compiler "$GITHUB_WORKSPACE/zov-base/zov" \
+            --root zov-candidate/lib/std --format markdown \
+            --output "$RUNNER_TEMP/zovdoc-base.md" "$@"
+          zovdoc/build/zovdoc --compiler "$GITHUB_WORKSPACE/zov-candidate/zov" \
+            --root zov-candidate/lib/std --format markdown \
+            --output "$RUNNER_TEMP/zovdoc-candidate.md" "$@"
+          cmp "$RUNNER_TEMP/zovdoc-base.md" "$RUNNER_TEMP/zovdoc-candidate.md"
+
   changed-paths:
     name: Classify changed paths
     runs-on: ubuntu-latest
@@ -509,6 +591,7 @@ jobs:
         shell: sh
         run: |
           bmake USE_LIBTCC=0 all
+          bmake USE_LIBTCC=0 test-module-inventory
           bmake USE_LIBTCC=0 test-frontend-api
           bmake USE_LIBTCC=0 test-analysis-api
           bmake USE_LIBTCC=0 dist

@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+
+build_make=$1
+host_profile=$2
+cc=$3
+cflags=$4
+cppflags=$5
+header=include/analysis.h
+saved=$(mktemp "${TMPDIR:-/tmp}/zov-module-header.XXXXXX")
+cp -p "$header" "$saved"
+restore_header()
+{
+    touch -r "$saved" "$header"
+    rm -f "$saved"
+}
+trap restore_header 0
+trap 'exit 1' HUP INT TERM
+
+touch "$header"
+analysis_plan=$(
+    "$build_make" -f tools/compiler.mk \
+        "HOST_PROFILE=$host_profile" "CC=$cc" "CFLAGS=$cflags" \
+        "CPPFLAGS=$cppflags" src/analysis.o
+)
+case $analysis_plan in
+    *"-c -o src/analysis.o"*) ;;
+    *) printf '%s\n' 'analysis header did not schedule its owning module object' >&2; exit 1 ;;
+esac
+
+frontend_plan=$(
+    "$build_make" -f tools/compiler.mk \
+        "HOST_PROFILE=$host_profile" "CC=$cc" "CFLAGS=$cflags" \
+        "CPPFLAGS=$cppflags" src/lexer.o
+)
+case $frontend_plan in
+    *"-c -o src/lexer.o"*)
+        printf '%s\n' 'analysis header scheduled an unrelated frontend object' >&2
+        exit 1
+        ;;
+esac
+
+printf '%s\n' 'module header rebuild boundaries passed'

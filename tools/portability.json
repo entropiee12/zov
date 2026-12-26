@@ -3,6 +3,7 @@
   "first_party_scopes": [
     "src/*.c", "include/*.h", "pkg/*.c", "pkg/*.h", "runtime/*.c", "runtime/*.h", "experimental/*.c", "experiments/*.c",
     "tools/*.sh", "tools/*.c", "tools/*.h", "tools/*.ps1", "tools/compiler.mk",
+    "tools/modules/*.mk",
     "Makefile", "install.sh", "install.ps1", "tests/*.sh"
   ],
   "components": [
@@ -30,9 +31,9 @@
       "pkg/project_cli.c", "pkg/project_cli.h",
       "pkg/build_run_cli.c", "pkg/build_run_cli.h",
       "src/driver.c", "src/main.c",
-      "tools/*.sh", "tools/compiler.mk", "Makefile", "install.sh",
+      "tools/*.sh", "tools/compiler.mk", "tools/modules/*.mk", "Makefile", "install.sh",
       "tests/*.sh"
-    ], "boundary": "POSIX host, process, filesystem, shell and build adapters"},
+    ], "boundary": "POSIX host, process, filesystem, shell and modular build inventories"},
     {"tier": 3, "paths": [
       "src/native_aarch64.c", "src/native_coff.c", "src/native_debug.c",
       "src/native_elf.c", "src/native_macho.c", "src/native_x86.c",
