@@ -1,7 +1,7 @@
 namespace dot_product
 
 pub fn main() -> u8 {
-    let mut sum: i32 = 0
+    let sum: i32 = 0
     for i in 0..2000000 {
         let left = (i * 17 + 5) & 31
         let right = (i * 13 + 11) & 15

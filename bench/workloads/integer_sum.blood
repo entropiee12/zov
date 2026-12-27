@@ -1,7 +1,7 @@
 namespace integer_sum
 
 pub fn main() -> u8 {
-    let mut sum: i32 = 0
+    let sum: i32 = 0
     for i in 0..2000000 {
         sum += (i * 17 + 23) & 1023
     }

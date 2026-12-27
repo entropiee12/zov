@@ -78,7 +78,8 @@ def diagnostic(rc, out, err, timed_out):
     elif rc:
         lines = err.decode(errors="replace").splitlines()
         out_lines = out.decode(errors="replace").splitlines()
-        reason = next((line for line in lines if "error" in line.lower()),
+        all_lines = lines + out_lines
+        reason = next((line for line in all_lines if "error" in line.lower()),
                       lines[-1] if lines else (out_lines[-1] if out_lines else "no diagnostic output"))
         reason = f"exit {rc}: {reason}"
     elif out:
