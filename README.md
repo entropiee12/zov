@@ -1,8 +1,6 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://zov-lang.pages.dev/assets/zovi/white-transparent/zovi-white-transparent-512.png" />
-    <img src="https://zov-lang.pages.dev/assets/zovi/black-transparent/zovi-black-transparent-512.png" alt="Zovi, the Zov mascot" width="160" />
-  </picture>
+  <img src="https://zov-lang.pages.dev/assets/zovi/white-transparent/zovi-white-transparent-512.png#gh-dark-mode-only" alt="Zovi, the Zov mascot" width="160" />
+  <img src="https://zov-lang.pages.dev/assets/zovi/black-transparent/zovi-black-transparent-512.png#gh-light-mode-only" alt="Zovi, the Zov mascot" width="160" />
 </p>
 
 <h1 align="center">Zov</h1>
@@ -43,12 +41,9 @@ user profile; `-AddToPath` adds its `bin` folder to your user PATH.
 
 ### Installer arguments
 
-Both installers accept a release version, an install location, or a local
-directory of release files. Use `--version TAG`, `--prefix DIR`, and
-`--from-dir DIR` on Linux, macOS, and FreeBSD; use `-Version TAG`,
-`-Prefix DIR`, and `-FromDir DIR` on Windows. The default version is the
-latest release. A local directory must contain the platform archive and
-`SHA256SUMS`.
+- `--version TAG` / `-Version TAG` — release (default: latest)
+- `--prefix DIR` / `-Prefix DIR` — install folder
+- `--from-dir DIR` / `-FromDir DIR` — local release files
 
 Or [build from source](https://zov-lang.pages.dev/getting-started/).
 
