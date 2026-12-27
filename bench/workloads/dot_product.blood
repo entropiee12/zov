@@ -5,7 +5,7 @@ pub fn main() -> u8 {
     for i in 0..2000000 {
         let left = (i * 17 + 5) & 31
         let right = (i * 13 + 11) & 15
-        sum += left * right
+        sum = sum + left * right
     }
     if sum == 231000000 { 0 } else { 1 }
 }
