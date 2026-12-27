@@ -6,7 +6,7 @@ Tracking: ENT-35 (architecture), ENT-36 (IR), ENT-37 (x86-64 code generation), E
 
 Zov's native backend is implemented in C99. The existing compiler checks types and borrowing before backend dispatch. The native path lowers the checked program into Zov's typed IR, verifies it, selects target instructions, assigns registers and stack slots, encodes machine instructions, writes a relocatable object, and invokes the system C driver to link. QBE and LLVM are outside this architecture.
 
-C99 emission remains the default and stays supported with embedded TinyCC and configurable GCC or Clang. The native path is opt-in through the proposed `--backend=native` flag. An unsupported target, mode, or construct produces a diagnostic and a nonzero exit before linking. Reject combinations with C emission and freestanding mode in the initial implementation.
+C99 emission remains the default and stays supported with embedded TinyCC and configurable GCC or Clang. The native path is opt-in through the `--backend=native` flag. An unsupported target, mode, or construct produces a diagnostic and a nonzero exit before linking. The current implementation rejects native combinations with C emission, test mode, frontend-only checks, and freestanding mode.
 
 ## First target and supported subset
 

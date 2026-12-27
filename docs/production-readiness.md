@@ -20,7 +20,7 @@ A stable release may be described as production-ready only after every applicabl
 
 ## Claims we can make now
 
-Until the gate is met, describe Zov as an experimental systems language that compiles to C99. State tested platforms and limitations precisely. Do not claim that ownership checks guarantee memory safety or that review by a human or agent proves correctness.
+Until the gate is met, describe Zov as an experimental systems language with a supported ISO C99 default backend and an incomplete experimental native backend. State tested platforms and limitations precisely. Do not claim that ownership checks guarantee memory safety or that review by a human or agent proves correctness.
 
 ## Review record
 
