@@ -14,6 +14,10 @@ Local results measured on 2026-12-27. These checked loops and a small call workl
 
 Both fixtures run two million iterations and check the same integer result in each language implementation. `integer_sum` accumulates the low 10 bits of `17*i + 23`; `dot_product` accumulates `((17*i+5)&31) * ((13*i+11)&15)`. Nine clean builds and nine rotated executable runs were measured per row. All successful programs exited zero with empty stdout and stderr. Build medians are process elapsed times; for Zov emitted C, emission and external C compilation are separate rows. Lean proof/elaboration is separate from generated-C build and runtime.
 
+Zov, C, Rust, and Goose use 32-bit integers for these fixtures; Lean uses `UInt32`. The Linux-only Blood fixtures use an explicitly typed `i64` range and accumulator. Both expected totals are below the signed 32-bit limit, and Blood's checked executable returned success for the same totals.
+
+Zov, C, Rust, and Goose use 32-bit integers for these fixtures; Lean uses `UInt32`. The Linux-only Blood fixtures use an explicitly typed `i64` range and accumulator. Both expected totals are below the signed 32-bit limit, and Blood's checked executable returned success for the same totals.
+
 | Workload | Target | Build elapsed (ms) | Run elapsed (ms) | Run user (ms) | Run system (ms) | Run CPU | Run peak RSS (KiB) | Executable (B) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | integer_sum | Zov C99 / embedded TinyCC | 289.484 | 86.012 | 29.740 | 21.379 | 60.1% | 3,796 | 36,320 |
@@ -63,12 +67,52 @@ The five-million-call fixture below is a separate, supported function-shape comp
 
 Temporary artifacts at peak: **22,993 B**.
 
+The nonfatal native-call build path was also exercised with a temporary compiler wrapper returning exit 17 for native compilation. The runner printed each warning and still completed both C99 rows; the wrapper and temporary build directory were removed afterward.
+
 ## Measurement notes and limits
 
 - Each process measurement uses Unix `wait4`: elapsed wall time, user CPU, system CPU, and peak RSS. macOS reports `ru_maxrss` in bytes; Linux reports KiB. Tables normalize RSS to KiB. CPU utilization is `(user + system) / elapsed` and can vary with scheduling. Process startup is included.
 - The compilers use their normal optimized settings: Clang/GCC `-O3`, Rust `-O`, Lean `leanc -O3`, Goose `-O2` with its C backend, and TinyCC's embedded defaults. These are different optimization pipelines. The Zov-emitted C row excludes its separately reported emission stage; add that stage for end-to-end build cost.
 - Zov native failures and local Blood unavailability are warnings rather than fatal errors. No timings are displayed for failed native builds. Blood is not available as a local Intel macOS target; the manual Linux workflow pins Blood v0.0.24 and reports its results in the Actions artifact.
 - These loops do not measure allocation, I/O, proof-heavy, or application behavior. Binary size counts the executable file, not linked system libraries.
+
+## Separate Linux Actions spot run
+
+Manual run [52067467481](https://github.com/entropiee12/zov/actions/runs/52067467481) measured the Linux x86-64 subset with three repetitions. This is separate from the nine-run macOS table above. It verified Rust `1.100.0`, Lean `4.37.1`, Goose `v2026.6`, and Blood `0.0.24`; both Blood workloads built and passed their result checks. The downloadable artifact on that run contains the full build/run elapsed time, CPU, RSS, executable-size, native-warning, and temporary-artifact figures.
+
+| Workload | Target | Build elapsed (ms) | Run elapsed (ms) | Executable (B) |
+| --- | --- | ---: | ---: | ---: |
+| integer_sum | Zov C99 / embedded TinyCC | 10.860 | 10.783 | 3,771 |
+| integer_sum | Zov emitted C / Clang 18 | 113.489 (+10.872 C emission) | 5.707 | 15,888 |
+| integer_sum | Rust 1.100.0 | 78.230 | 5.681 | 4,485,496 |
+| integer_sum | Lean generated C / `leanc` | 641.387 | 16.102 | 6,101,760 |
+| integer_sum | Goose v2026.6 / Clang 18 | 291.308 | 5.838 | 18,232 |
+| integer_sum | Blood 0.0.24 | 1,124.927 | 5.726 | 102,360 |
+| dot_product | Zov C99 / embedded TinyCC | 10.759 | 10.837 | 3,795 |
+| dot_product | Zov emitted C / Clang 18 | 77.513 (+10.817 C emission) | 5.700 | 15,888 |
+| dot_product | Rust 1.100.0 | 77.704 | 5.763 | 4,485,688 |
+| dot_product | Lean generated C / `leanc` | 606.713 | 31.165 | 6,102,016 |
+| dot_product | Goose v2026.6 / Clang 18 | 280.090 | 5.870 | 18,232 |
+| dot_product | Blood 0.0.24 | 1,135.590 | 5.772 | 102,360 |
+
+## Separate Linux Actions spot run
+
+Manual run [52067467481](https://github.com/entropiee12/zov/actions/runs/52067467481) measured the Linux x86-64 subset with three repetitions. This is separate from the nine-run macOS table above. It verified Rust `1.100.0`, Lean `4.37.1`, Goose `v2026.6`, and Blood `0.0.24`; both Blood workloads built and passed their result checks. The downloadable artifact on that run contains the full build/run elapsed time, CPU, RSS, executable-size, native-warning, and temporary-artifact figures.
+
+| Workload | Target | Build elapsed (ms) | Run elapsed (ms) | Executable (B) |
+| --- | --- | ---: | ---: | ---: |
+| integer_sum | Zov C99 / embedded TinyCC | 10.860 | 10.783 | 3,771 |
+| integer_sum | Zov emitted C / Clang 18 | 113.489 (+10.872 C emission) | 5.707 | 15,888 |
+| integer_sum | Rust 1.100.0 | 78.230 | 5.681 | 4,485,496 |
+| integer_sum | Lean generated C / `leanc` | 641.387 | 16.102 | 6,101,760 |
+| integer_sum | Goose v2026.6 / Clang 18 | 291.308 | 5.838 | 18,232 |
+| integer_sum | Blood 0.0.24 | 1,124.927 | 5.726 | 102,360 |
+| dot_product | Zov C99 / embedded TinyCC | 10.759 | 10.837 | 3,795 |
+| dot_product | Zov emitted C / Clang 18 | 77.513 (+10.817 C emission) | 5.700 | 15,888 |
+| dot_product | Rust 1.100.0 | 77.704 | 5.763 | 4,485,688 |
+| dot_product | Lean generated C / `leanc` | 606.713 | 31.165 | 6,102,016 |
+| dot_product | Goose v2026.6 / Clang 18 | 280.090 | 5.870 | 18,232 |
+| dot_product | Blood 0.0.24 | 1,135.590 | 5.772 | 102,360 |
 
 ## Reproduce locally
 
