@@ -1,6 +1,5 @@
 <p align="center">
-  <img src="https://zov-lang.pages.dev/assets/zovi/black-transparent/zovi-black-transparent-512.png#gh-light-mode-only" alt="Zovi, the Zov mascot" width="160" />
-  <img src="https://zov-lang.pages.dev/assets/zovi/white-transparent/zovi-white-transparent-512.png#gh-dark-mode-only" alt="Zovi, the Zov mascot" width="160" />
+  <img src="https://zov-lang.pages.dev/assets/zovi/white-transparent/zovi-white-transparent-512.png" alt="Zovi, the Zov mascot" width="160" />
 </p>
 
 <h1 align="center">Zov</h1>
@@ -11,7 +10,7 @@
   <a href="LICENSE_GPLv3"><img src="https://img.shields.io/badge/compiler%20%26%20package%20manager-GPLv3%20only-blue" alt="Compiler and package manager: GPLv3 only" /></a>
   <a href="LICENSE_BSD-2"><img src="https://img.shields.io/badge/std%20%26%20runtime%20headers-BSD--2--Clause-blue" alt="Standard library and runtime headers: BSD-2-Clause" /></a>
   <a href="LICENSE_CC-BY-4.0"><img src="https://img.shields.io/badge/documentation%20prose-CC--BY--4.0-blue" alt="Documentation prose: CC-BY-4.0" /></a>
-  <a href="https://zov-lang.pages.dev/"><img src="https://img.shields.io/badge/docs-static%20site-845EF7" alt="Documentation" /></a>
+  <a href="https://zov-lang.pages.dev/"><img src="https://img.shields.io/badge/docs-Pandoc%20%2B%20Djot-845EF7" alt="Documentation built with Pandoc and Djot" /></a>
 </p>
 
 Zov is an experimental systems programming language. Its default backend emits ISO C99; an experimental native backend supports a limited hosted subset. Its toolchain includes ownership and borrow checks, project builds, and package management.
@@ -24,16 +23,26 @@ Zov is an experimental systems programming language. Its default backend emits I
 curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.sh | sh
 ```
 
+Supports x86-64 and ARM64 on Linux and macOS, and x86-64 on FreeBSD. The
+default install prefix is `/usr/local`; the installer uses `sudo` when needed.
+
 ### Windows
 
-Download and run the PowerShell installer:
+Run the PowerShell installer:
 
 ```powershell
 Invoke-WebRequest https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.ps1 -OutFile install.ps1
 .\install.ps1 -AddToPath
 ```
 
-It installs to your user profile by default. Use `-Version TAG`, `-Prefix DIR`, or `-FromDir DIR` to customize the install. Windows releases currently target x86-64.
+Windows releases support x86-64. The default install folder is under your
+user profile; `-AddToPath` adds its `bin` folder to your user PATH.
+
+### Installer arguments
+
+- `--version TAG` / `-Version TAG` — release (default: latest)
+- `--prefix DIR` / `-Prefix DIR` — install folder
+- `--from-dir DIR` / `-FromDir DIR` — local release files
 
 Or [build from source](https://zov-lang.pages.dev/getting-started/).
 
