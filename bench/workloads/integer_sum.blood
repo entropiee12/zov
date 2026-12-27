@@ -1,8 +1,8 @@
 namespace integer_sum
 
 pub fn main() -> u8 {
-    let sum: i32 = 0
-    for i in 0..2000000 {
+    let sum: i64 = 0
+    for i in 0..2000000i64 {
         sum = sum + ((i * 17 + 23) & 1023)
     }
     if sum == 1022996800 { 0 } else { 1 }
