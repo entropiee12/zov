@@ -1,10 +1,8 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://zov-lang.pages.dev/assets/zovi/white-transparent/zovi-white-transparent-512.png" />
-    <source media="(prefers-color-scheme: light)" srcset="https://zov-lang.pages.dev/assets/zovi/black-transparent/zovi-black-transparent-512.png" />
-    <img src="https://zov-lang.pages.dev/assets/zovi/white-transparent/zovi-white-transparent-512.png" alt="Zovi, the Zov mascot" width="160" />
-  </picture>
-</p>
+<table align="center" bgcolor="#161b22" cellpadding="8" border="0">
+  <tr>
+    <td bgcolor="#161b22"><img src="https://zov-lang.pages.dev/assets/zovi/white-transparent/zovi-white-transparent-512.png" alt="Zovi, the Zov mascot" width="160" /></td>
+  </tr>
+</table>
 
 <h1 align="center">Zov</h1>
 
