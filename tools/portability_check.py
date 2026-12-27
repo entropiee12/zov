@@ -9,6 +9,7 @@ from ces_common import Finding, matches, paths, run, text_at
 REQUIRED_SCOPES = {
     "src/*.c", "include/*.h", "pkg/*.c", "pkg/*.h", "runtime/*.c", "runtime/*.h",
     "experimental/*.c", "experiments/*.c", "tools/*.sh", "tools/*.c",
+    "tools/modules/*.mk",
     "tools/*.h", "tools/*.ps1", "tools/compiler.mk", "Makefile",
     "install.sh", "install.ps1", "tests/*.sh",
 }

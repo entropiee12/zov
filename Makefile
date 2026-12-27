@@ -27,12 +27,16 @@ zovc-bootstrap: FORCE
 
 test: zovc FORCE
 	sh tests/test-mkdtemp.sh
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) test-module-inventory
 	ZOV_TEST_MAKE="$(MAKE)" sh tests/run.sh
 
 test-frontend-api: FORCE
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
 
 test-analysis-api: FORCE
+	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
+
+test-module-inventory: FORCE
 	+sh tools/compiler-build.sh $(MAKE) $(BUILD_OPTIONS) '$@'
 
 test-pkg-native: FORCE
