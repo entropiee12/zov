@@ -1,0 +1,9 @@
+namespace integer_sum
+
+pub fn main() -> u8 {
+    let mut sum: i32 = 0
+    for i in 0..2000000 {
+        sum += (i * 17 + 23) & 1023
+    }
+    if sum == 1022996800 { 0 } else { 1 }
+}

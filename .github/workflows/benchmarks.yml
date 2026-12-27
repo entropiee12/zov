@@ -1,0 +1,40 @@
+name: Manual compiler benchmarks
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Odd repetition count for each compiler target
+        type: choice
+        required: true
+        default: '9'
+        options:
+          - '3'
+          - '9'
+          - '15'
+
+permissions:
+  contents: read
+
+jobs:
+  benchmarks:
+    name: Run supported benchmark subset
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build and measure pinned toolchains
+        env:
+          RUN_COUNT: ${{ inputs.runs }}
+          REPORT: ${{ runner.temp }}/zov-benchmark-report.md
+        run: bash bench/run_linux.sh
+      - name: Upload Markdown report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zov-benchmark-report-${{ github.run_id }}
+          path: ${{ runner.temp }}/zov-benchmark-report.md
+          if-no-files-found: warn

@@ -15,6 +15,27 @@
 
 Zov is an experimental systems programming language. Its default backend emits ISO C99; an experimental native backend supports a limited hosted subset. Its toolchain includes ownership and borrow checks, project builds, and package management.
 
+## Benchmarks
+
+On this Intel Core i7-1068NG7 host (macOS 26.7.5), these checked two-million-iteration loops had the following median times over nine runs:
+
+| Workload | Target | Build (ms) | Run (ms) |
+| --- | --- | ---: | ---: |
+| Integer sum | Zov C99 / embedded TinyCC | 289.484 | 86.012 |
+| Integer sum | Zov emitted C / Clang 17 | 402.356 + 67.262 emission | 66.706 |
+| Integer sum | Handwritten C99 / Clang 17 | 421.279 | 65.882 |
+| Integer sum | Rust 1.100.0 | 1,367.092 | 68.161 |
+| Integer sum | Lean 4 generated C / `leanc` | 4,179.787 | 116.946 |
+| Integer sum | Goose v2026.6 / Clang 17 | 2,424.813 | 68.683 |
+| Dot product | Zov C99 / embedded TinyCC | 360.550 | 70.856 |
+| Dot product | Zov emitted C / Clang 17 | 470.640 + 90.738 emission | 66.895 |
+| Dot product | Handwritten C99 / Clang 17 | 413.512 | 60.346 |
+| Dot product | Rust 1.100.0 | 1,298.339 | 61.133 |
+| Dot product | Lean 4 generated C / `leanc` | 3,374.065 | 106.280 |
+| Dot product | Goose v2026.6 / Clang 17 | 1,830.232 | 56.399 |
+
+Both loop shapes failed native compilation with the same mutable-local lowering diagnostic, recorded once per attempt; all other targets completed. A separate, narrow five-million-call fixture measured native O1 at 94.446 ms and Zov C99 release at 88.050 ms. The compilers use different optimization pipelines and these microbenchmarks do not predict application performance. See [full build and runtime metrics, caveats, and rerun commands](bench/RESULTS.md). A [manual GitHub Actions workflow](.github/workflows/benchmarks.yml) runs the supported Linux subset on demand and uploads its Markdown report.
+
 ## Install
 
 ### Linux, macOS, and FreeBSD
