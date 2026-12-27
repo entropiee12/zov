@@ -7,6 +7,7 @@ REPORT="${REPORT:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/zov-benchmark-report.md}"
 
 sudo apt-get update
 sudo apt-get install -y build-essential clang pkg-config libgit2-dev libcurl4-openssl-dev zstd
+rustup toolchain install 1.100.0 --profile minimal
 make USE_LIBTCC=1 zovc
 mkdir -p "$TOOL_DIR/lean" "$TOOL_DIR/goose" "$TOOL_DIR/blood"
 
@@ -35,7 +36,7 @@ chmod +x "$BLOOD_BIN"
   awk '/^MemTotal:/ {printf "Memory: %.1f GiB\n", $2/1024/1024; exit}' /proc/meminfo
   echo
   python3 bench/cross_language.py ./zov --cc "$(command -v clang)" --gcc "$(command -v gcc)" \
-    --rustc "$(command -v rustc)" --lean "$TOOL_DIR/lean/bin/lean" \
+    --rustc "$(rustup which rustc --toolchain 1.100.0)" --lean "$TOOL_DIR/lean/bin/lean" \
     --leanc "$TOOL_DIR/lean/bin/leanc" --goose "$GOOSE_BIN" --blood "$BLOOD_BIN" \
     --blood-std-store "$(dirname "$BLOOD_BIN")/std-store" --runs "$RUN_COUNT"
   echo

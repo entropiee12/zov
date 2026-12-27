@@ -77,7 +77,9 @@ def diagnostic(rc, out, err, timed_out):
         reason = timed_out
     elif rc:
         lines = err.decode(errors="replace").splitlines()
-        reason = next((line for line in lines if "error" in line.lower()), lines[-1] if lines else f"exit {rc}")
+        out_lines = out.decode(errors="replace").splitlines()
+        reason = next((line for line in lines if "error" in line.lower()),
+                      lines[-1] if lines else (out_lines[-1] if out_lines else "no diagnostic output"))
         reason = f"exit {rc}: {reason}"
     elif out:
         reason = f"unexpected stdout {out[:120]!r}"
@@ -156,7 +158,8 @@ def main():
                         ("Lean", lean), ("Goose", goose), ("Blood", blood)):
         print(f"  {label}: {version(path, 'version' if label == 'Goose' else '--version')} [{path}]")
 
-    with tempfile.TemporaryDirectory(prefix="zov-cross-bench-", dir=repo / "bench") as temp:
+    with tempfile.TemporaryDirectory(prefix="zov-cross-bench-", dir=repo / "bench") as temp, \
+            tempfile.TemporaryDirectory(prefix="zov-blood-cache-") as blood_cache_folder:
         root = Path(temp)
         print(f"repetitions: {args.runs}; workload iterations: 2,000,000 each")
         for workload in WORKLOADS:
@@ -253,8 +256,8 @@ def main():
                 std_store = args.blood_std_store or str(Path(blood).parent / "std-store")
                 def blood_env(rep):
                     return dict(os.environ, BLOOD_STD_STORE=std_store,
-                                BLOOD_PKG_CACHE=str(folder / f"blood-pkg-cache-{rep}"),
-                                XDG_CACHE_HOME=str(folder / f"blood-cache-{rep}"))
+                                BLOOD_PKG_CACHE=str(Path(blood_cache_folder) / f"pkg-cache-{workload}-{rep}"),
+                                XDG_CACHE_HOME=str(Path(blood_cache_folder) / f"cache-{workload}-{rep}"))
                 build_target("Blood / Clang", lambda b: [blood, "build", f"{workload}.main", "--release", "-o", b], blood_env, str(project), allow_stdout=True)
             else:
                 warn(workload, "Blood / Clang", "availability", "toolchain unavailable locally; Linux Actions target is pinned", 0, 0)
