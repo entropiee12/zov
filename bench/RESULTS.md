@@ -95,25 +95,6 @@ Manual run [52067467481](https://github.com/entropiee12/zov/actions/runs/5206746
 | dot_product | Goose v2026.6 / Clang 18 | 280.090 | 5.870 | 18,232 |
 | dot_product | Blood 0.0.24 | 1,135.590 | 5.772 | 102,360 |
 
-## Separate Linux Actions spot run
-
-Manual run [52067467481](https://github.com/entropiee12/zov/actions/runs/52067467481) measured the Linux x86-64 subset with three repetitions. This is separate from the nine-run macOS table above. It verified Rust `1.100.0`, Lean `4.37.1`, Goose `v2026.6`, and Blood `0.0.24`; both Blood workloads built and passed their result checks. The downloadable artifact on that run contains the full build/run elapsed time, CPU, RSS, executable-size, native-warning, and temporary-artifact figures.
-
-| Workload | Target | Build elapsed (ms) | Run elapsed (ms) | Executable (B) |
-| --- | --- | ---: | ---: | ---: |
-| integer_sum | Zov C99 / embedded TinyCC | 10.860 | 10.783 | 3,771 |
-| integer_sum | Zov emitted C / Clang 18 | 113.489 (+10.872 C emission) | 5.707 | 15,888 |
-| integer_sum | Rust 1.100.0 | 78.230 | 5.681 | 4,485,496 |
-| integer_sum | Lean generated C / `leanc` | 641.387 | 16.102 | 6,101,760 |
-| integer_sum | Goose v2026.6 / Clang 18 | 291.308 | 5.838 | 18,232 |
-| integer_sum | Blood 0.0.24 | 1,124.927 | 5.726 | 102,360 |
-| dot_product | Zov C99 / embedded TinyCC | 10.759 | 10.837 | 3,795 |
-| dot_product | Zov emitted C / Clang 18 | 77.513 (+10.817 C emission) | 5.700 | 15,888 |
-| dot_product | Rust 1.100.0 | 77.704 | 5.763 | 4,485,688 |
-| dot_product | Lean generated C / `leanc` | 606.713 | 31.165 | 6,102,016 |
-| dot_product | Goose v2026.6 / Clang 18 | 280.090 | 5.870 | 18,232 |
-| dot_product | Blood 0.0.24 | 1,135.590 | 5.772 | 102,360 |
-
 ## Reproduce locally
 
 Build Zov with embedded TinyCC. Install or unpack the compiler toolchains locally, then pass their paths:
