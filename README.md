@@ -1,8 +1,6 @@
-<table align="center" bgcolor="#161b22" cellpadding="8" border="0">
-  <tr>
-    <td bgcolor="#161b22"><img src="https://zov-lang.pages.dev/assets/zovi/white-transparent/zovi-white-transparent-512.png" alt="Zovi, the Zov mascot" width="160" /></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="https://zov-lang.pages.dev/assets/zovi/white-on-black/zovi-white-on-black-512.png" alt="Zovi, the Zov mascot" width="160" />
+</p>
 
 <h1 align="center">Zov</h1>
 
