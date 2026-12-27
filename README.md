@@ -1,6 +1,5 @@
-<p align="center">
-  <img src="https://zov-lang.pages.dev/assets/zovi/white-on-black/zovi-white-on-black-512.png" alt="Zovi, the Zov mascot" width="160" />
-</p>
+![Zovi, the Zov mascot](https://zov-lang.pages.dev/assets/zovi/white-transparent/zovi-white-transparent-128.png#gh-dark-mode-only)
+![Zovi, the Zov mascot](https://zov-lang.pages.dev/assets/zovi/black-transparent/zovi-black-transparent-128.png#gh-light-mode-only)
 
 <h1 align="center">Zov</h1>
 
