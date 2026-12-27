@@ -19,6 +19,18 @@ restore_header()
 trap restore_header 0
 trap 'exit 1' HUP INT TERM
 
+# Seed both outputs before touching the analysis header. A clean checkout has
+# no lexer object, so without this setup make would compile it independently
+# of the analysis-header change and make the ownership assertion meaningless.
+"$build_make" -f tools/compiler.mk \
+    "HOST_PROFILE=$host_profile" "CC=$cc" "CFLAGS=$cflags" \
+    "CPPFLAGS=$cppflags" src/analysis.o >/dev/null
+"$build_make" -f tools/compiler.mk \
+    "HOST_PROFILE=$host_profile" "CC=$cc" "CFLAGS=$cflags" \
+    "CPPFLAGS=$cppflags" src/lexer.o >/dev/null
+
+# Some make implementations compare timestamps at whole-second precision.
+sleep 1
 touch "$header"
 analysis_plan=$(
     "$build_make" -f tools/compiler.mk \

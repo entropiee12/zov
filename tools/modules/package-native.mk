@@ -11,5 +11,5 @@ ZOV_PACKAGE_NATIVE_HEADERS = include/analysis.h include/ast.h include/borrow.h \
        include/native_x86.h include/parser.h include/platform.h include/sema.h \
        include/token.h include/zov_version.h pkg/pkg.h pkg/init.h \
        pkg/archive.h pkg/gzip.h pkg/tar_internal.h pkg/admin.h pkg/init_add.h \
-       pkg/project_cli.h pkg/build_run_cli.h pkg/cli.h pkg/git.h \
+       pkg/project_cli.h pkg/build_run_cli.h pkg/cli.h pkg/git.h lib/std/zov_compat.h \
        pkg/download.h pkg/integrity.h

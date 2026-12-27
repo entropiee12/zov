@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: entropiee12/zovfmt
-          ref: b0ae8c2e4b995ccf7068075cd7f00413db09f806
+          ref: 393d6894e1d6128fe40e58a84872506f4b63f8af
           path: zovfmt
       - uses: actions/checkout@v4
         with:

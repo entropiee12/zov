@@ -9,6 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 MODULE_DIR = ROOT / "tools" / "modules"
 ASSIGNMENT = re.compile(r"^(ZOV_[A-Z0-9_]+)\s*=\s*(.*)$")
+INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.MULTILINE)
 
 
 def read_assignments(path):
@@ -34,14 +35,47 @@ def read_assignments(path):
     return values
 
 
+def resolve_project_header(source, include):
+    """Resolve an include using the compiler's source-relative and -I paths."""
+    candidates = [
+        source.parent / include,
+        ROOT / include,
+        ROOT / "include" / include,
+        ROOT / "pkg" / include,
+        ROOT / "lib" / "std" / include,
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate.resolve().relative_to(ROOT.resolve()).as_posix()
+    return None
+
+
+def project_header_dependencies(source, visited=None):
+    """Return project headers included directly or through another header."""
+    visited = set() if visited is None else visited
+    resolved_source = source.resolve()
+    if resolved_source in visited:
+        return set()
+    visited.add(resolved_source)
+    dependencies = set()
+    for include in INCLUDE.findall(source.read_text(encoding="utf-8")):
+        header = resolve_project_header(source, include)
+        if header is not None:
+            dependencies.add(header)
+            dependencies.update(project_header_dependencies(ROOT / header, visited))
+    return dependencies
+
+
 def main():
     errors = []
     inventories = {}
+    module_headers = {}
     for path in sorted(MODULE_DIR.glob("*.mk")):
         for name, values in read_assignments(path).items():
             if name.endswith("_OBJS"):
                 inventories[name] = values
             elif name.endswith("_HEADERS"):
+                module_headers[name.removesuffix("_HEADERS") + "_OBJS"] = set(values)
                 for header in values:
                     if not (ROOT / header).is_file():
                         errors.append(f"{path.relative_to(ROOT)}: missing header {header}")
@@ -57,6 +91,14 @@ def main():
             source = obj[:-2] + ".c"
             if not (ROOT / source).is_file():
                 errors.append(f"{name}: missing source {source}")
+            else:
+                header_name = name.removesuffix("_OBJS") + "_HEADERS"
+                declared = module_headers.get(name, set())
+                for header in sorted(project_header_dependencies(ROOT / source)):
+                    if header not in declared:
+                        errors.append(
+                            f"{name}: {source} includes {header}, absent from {header_name}"
+                        )
             objects.append((obj, name))
 
     seen = {}
