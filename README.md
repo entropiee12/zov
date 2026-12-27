@@ -26,16 +26,29 @@ Zov is an experimental systems programming language. Its default backend emits I
 curl -fsSL https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.sh | sh
 ```
 
+Supports x86-64 and ARM64 on Linux and macOS, and x86-64 on FreeBSD. The
+default install prefix is `/usr/local`; the installer uses `sudo` when needed.
+
 ### Windows
 
-Download and run the PowerShell installer:
+Run the PowerShell installer:
 
 ```powershell
 Invoke-WebRequest https://raw.githubusercontent.com/entropiee12/zov/HEAD/install.ps1 -OutFile install.ps1
 .\install.ps1 -AddToPath
 ```
 
-It installs to your user profile by default. Use `-Version TAG`, `-Prefix DIR`, or `-FromDir DIR` to customize the install. Windows releases currently target x86-64.
+Windows releases support x86-64. The default install folder is under your
+user profile; `-AddToPath` adds its `bin` folder to your user PATH.
+
+### Installer arguments
+
+Both installers accept a release version, an install location, or a local
+directory of release files. Use `--version TAG`, `--prefix DIR`, and
+`--from-dir DIR` on Linux, macOS, and FreeBSD; use `-Version TAG`,
+`-Prefix DIR`, and `-FromDir DIR` on Windows. The default version is the
+latest release. A local directory must contain the platform archive and
+`SHA256SUMS`.
 
 Or [build from source](https://zov-lang.pages.dev/getting-started/).
 
