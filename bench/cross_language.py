@@ -256,7 +256,7 @@ def main():
                     return dict(os.environ, BLOOD_STD_STORE=std_store,
                                 BLOOD_PKG_CACHE=str(Path(blood_cache_folder) / f"pkg-cache-{workload}-{rep}"),
                                 XDG_CACHE_HOME=str(Path(blood_cache_folder) / f"cache-{workload}-{rep}"))
-                build_target("Blood / Clang", lambda b: [blood, "build", f"{workload}.main", "--release", "-o", b], blood_env, str(project), allow_stdout=True)
+                build_target("Blood / Clang", lambda b: [blood, "--all-errors", "build", f"{workload}.main", "--release", "-o", b], blood_env, str(project), allow_stdout=True)
             else:
                 warn(workload, "Blood / Clang", "availability", "toolchain unavailable locally; Linux Actions target is pinned", 0, 0)
 
