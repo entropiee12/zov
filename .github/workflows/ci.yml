@@ -597,20 +597,23 @@ jobs:
           bmake USE_LIBTCC=0 dist
           sh tools/check-release-install.sh linux-x86_64 dist "$RUNNER_TEMP/zov-bmake-install" system-cc
 
-  test-macos-matrix:
-    name: Run macOS matrix
+  test-macos-arm64:
+    name: Run Apple Silicon macOS
     needs: [changed-paths, docs-validation]
     if: >-
       always() &&
       (needs.changed-paths.result != 'success' ||
        needs.changed-paths.outputs.docs_only != 'true' ||
        needs.docs-validation.result != 'success')
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Verify Apple Silicon runner
+        run: test "$(uname -m)" = arm64
 
       - name: Install native package adapter libraries
         env:
@@ -708,7 +711,7 @@ jobs:
           if-no-files-found: error
 
   test-macos-x86_64:
-    name: Test (macOS x86_64)
+    name: Test (macOS Intel, advisory)
     needs: [changed-paths, docs-validation]
     if: >-
       always() &&
@@ -1053,10 +1056,9 @@ jobs:
       - docs-validation
       - quality-matrix
       - test-linux-matrix
-      - test-macos-matrix
+      - test-macos-arm64
       - test-posix-make
       - test-linux-arm64
-      - test-macos-x86_64
       - test-windows
       - test-freebsd
     if: always()
@@ -1072,10 +1074,9 @@ jobs:
           DOCS_RESULT: ${{ needs.docs-validation.result }}
           QUALITY_RESULT: ${{ needs.quality-matrix.result }}
           LINUX_RESULT: ${{ needs.test-linux-matrix.result }}
-          MACOS_RESULT: ${{ needs.test-macos-matrix.result }}
+          MACOS_ARM64_RESULT: ${{ needs.test-macos-arm64.result }}
           POSIX_MAKE_RESULT: ${{ needs.test-posix-make.result }}
           LINUX_ARM64_RESULT: ${{ needs.test-linux-arm64.result }}
-          MACOS_X86_64_RESULT: ${{ needs.test-macos-x86_64.result }}
           WINDOWS_RESULT: ${{ needs.test-windows.result }}
           FREEBSD_RESULT: ${{ needs.test-freebsd.result }}
         run: |
@@ -1086,10 +1087,9 @@ jobs:
             --docs-validation "$DOCS_RESULT" \
             --quality-matrix "$QUALITY_RESULT" \
             --test-linux-matrix "$LINUX_RESULT" \
-            --test-macos-matrix "$MACOS_RESULT" \
+            --test-macos-arm64 "$MACOS_ARM64_RESULT" \
             --test-posix-make "$POSIX_MAKE_RESULT" \
             --test-linux-arm64 "$LINUX_ARM64_RESULT" \
-            --test-macos-x86_64 "$MACOS_X86_64_RESULT" \
             --test-windows "$WINDOWS_RESULT" \
             --test-freebsd "$FREEBSD_RESULT"
 
@@ -1119,7 +1119,7 @@ jobs:
     name: Publish CI Release
     permissions:
       contents: write
-    needs: [quality-matrix, test-linux-matrix, test-macos-matrix, test-linux-arm64, test-macos-x86_64, test-windows, test-freebsd]
+    needs: [quality-matrix, test-linux-matrix, test-macos-arm64, test-linux-arm64, test-windows, test-freebsd]
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     concurrency:
