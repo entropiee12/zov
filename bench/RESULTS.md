@@ -5,7 +5,7 @@ Local results measured on 2026-12-27. These checked loops and a small call workl
 ## Host and tools
 
 - Intel Core i7-1068NG7 at 2.30 GHz, x86-64 macOS 26.7.5, 32 GiB RAM.
-- Zov `0.10.0`, source revision `90226307a76341ef83bc3aa6a36c3d1bd90bccb5`, built with embedded TinyCC (`0.9.28rc`, vendor revision `e23dabed154a8495f3ac1ff3cc9d04fa1c207893`). C99 tests set `ZOV_CC` to a nonexistent compiler path so a fallback cannot silently succeed.
+- Zov version from the canonical [`include/zov_version.h`](../include/zov_version.h), source revision `90226307a76341ef83bc3aa6a36c3d1bd90bccb5`, built with embedded TinyCC (`0.9.28rc`, vendor revision `e23dabed154a8495f3ac1ff3cc9d04fa1c207893`). C99 tests set `ZOV_CC` to a nonexistent compiler path so a fallback cannot silently succeed.
 - Apple Clang `17.0.0`; genuine Homebrew GCC `16.2.0` at `/usr/local/opt/gcc/bin/gcc-16` (not `/usr/bin/gcc`, which is Apple Clang here).
 - Rust `1.100.0`; Lean `4.37.1`; Goose `v2026.6`.
 - Official Lean and Goose macOS x86-64 archives were unpacked in `/private/tmp/zov-bench-toolchains`, with no global installation. Their SHA-256 checks were Lean `ec5de78c1ee5749b68de230e7181211d99ab79517b674d63f05ddeee94682b27` and Goose `142fe45993e7d856431daf7d39fb89b9ab3f686433d08a5d9903990e388ab359`.
