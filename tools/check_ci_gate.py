@@ -9,10 +9,9 @@ import argparse
 MATRIX_JOBS = (
     "quality-matrix",
     "test-linux-matrix",
-    "test-macos-matrix",
+    "test-macos-arm64",
     "test-posix-make",
     "test-linux-arm64",
-    "test-macos-x86_64",
     "test-windows",
     "test-freebsd",
 )
