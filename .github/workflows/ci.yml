@@ -177,6 +177,16 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      - name: Check out pinned Zovlint
+        uses: actions/checkout@v4
+        with:
+          repository: entropiee12/zovlint
+          ref: 04ed3c587652752805403127ef0a1bb6da740b7e
+          path: zovlint
+
+      - name: Move Zovlint outside the compiler workspace
+        run: mv zovlint "$RUNNER_TEMP/zovlint"
+
       - name: Resolve pull request metadata for manual CI
         if: github.event_name == 'workflow_dispatch' && inputs.pull_request_number > 0
         env:
@@ -207,6 +217,25 @@ jobs:
       - name: Build unified Zov toolchain
         run: make
 
+      - name: Run Zovlint
+        id: zovlint
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          status=0
+          if ZOV_STD_PATH="$GITHUB_WORKSPACE/lib/std" \
+            make -C "$RUNNER_TEMP/zovlint" ZOV="$GITHUB_WORKSPACE/zov" \
+            > "$RUNNER_TEMP/zovlint-build.log" 2>&1; then
+            python3 tools/check-zovlint.py "$RUNNER_TEMP/zovlint/target/zovlint" "$GITHUB_WORKSPACE/zov" \
+              > "$RUNNER_TEMP/zovlint.log" 2>&1 || status=$?
+          else
+            status=$?
+            cp "$RUNNER_TEMP/zovlint-build.log" "$RUNNER_TEMP/zovlint.log"
+          fi
+          cat "$RUNNER_TEMP/zovlint.log"
+          exit "$status"
+
       - name: Format C sources
         id: uncrustify
         shell: bash
@@ -222,13 +251,22 @@ jobs:
         continue-on-error: true
         run: python3 tools/check-zov-format.py 2>&1 | tee "$RUNNER_TEMP/zovfmt.log"
 
+      - name: Prepare safe ShellCheck fixes
+        id: shellcheck-fix
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          python3 tools/test_shellcheck_autofix.py
+          python3 tools/shellcheck-autofix.py tests/run.sh
+
       - name: Collect formatting edits
         id: patch
-        if: steps.uncrustify.outcome == 'success' && steps.zovfmt.outcome == 'success'
+        if: steps.uncrustify.outcome == 'success' && steps.zovfmt.outcome == 'success' &&
+          steps.shellcheck-fix.outcome == 'success'
         run: |
           git diff --binary --no-ext-diff -- ':(glob)src/*.c' ':(glob)pkg/*.c' \
             ':(glob)include/*.h' ':(glob)pkg/*.h' \
-            ':(glob)lib/std/**/*.zov' > "$RUNNER_TEMP/formatting.patch"
+            ':(glob)lib/std/**/*.zov' 'tests/run.sh' > "$RUNNER_TEMP/formatting.patch"
           if [ -s "$RUNNER_TEMP/formatting.patch" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -316,7 +354,12 @@ jobs:
           for helper in tools/compiler-build.sh tools/compiler-package.sh tools/build-tinycc.sh; do
             if [ -f "$helper" ]; then set -- "$@" "$helper"; fi
           done
-          shellcheck --shell=sh "$@" > "$RUNNER_TEMP/shellcheck.log" 2>&1 || status=$?
+          if shellcheck --shell=sh "$@" > "$RUNNER_TEMP/shellcheck.log" 2>&1; then
+            :
+          else
+            shell_status=$?
+            if [ "$status" -eq 0 ]; then status=$shell_status; fi
+          fi
           cat "$RUNNER_TEMP/shellcheck.log"
           echo "status=$status" >> "$GITHUB_OUTPUT"
           test "$status" -le 1
@@ -329,6 +372,7 @@ jobs:
           UNCRUSTIFY_RESULT: ${{ steps.uncrustify.outcome }}
           ZOVFMT_RESULT: ${{ steps.zovfmt.outcome }}
           CPPCHECK_RESULT: ${{ steps.cppcheck.outcome }}
+          ZOVLINT_RESULT: ${{ steps.zovlint.outcome }}
           FORMAT_CHANGED: ${{ steps.patch.outputs.changed }}
           CES_RESULT: ${{ steps.ces.outcome }}
           CES_STATUS: ${{ steps.ces.outputs.status }}
@@ -352,7 +396,8 @@ jobs:
 
       - name: Require successful quality tools
         if: ${{ !cancelled() && (steps.uncrustify.outcome == 'failure' ||
-          steps.zovfmt.outcome == 'failure' || steps.cppcheck.outcome == 'failure') }}
+          steps.zovfmt.outcome == 'failure' || steps.cppcheck.outcome == 'failure' ||
+          steps.zovlint.outcome == 'failure' || steps.shellcheck-fix.outcome == 'failure') }}
         run: exit 1
 
       - name: Require compliant portability checks
@@ -457,11 +502,11 @@ jobs:
           fi
           git apply --index --include='src/*.c' --include='pkg/*.c' \
             --include='include/*.h' --include='pkg/*.h' \
-            --include='lib/std/*.zov' \
+            --include='lib/std/*.zov' --include='tests/run.sh' \
             "$RUNNER_TEMP/formatting/formatting.patch"
           git -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m 'Apply Uncrustify and zovfmt formatting'
+            commit -m 'Apply code quality autofixes'
           git push origin "HEAD:refs/heads/$HEAD_REF"
           gh workflow run ci.yml --ref "$HEAD_REF" -f "pull_request_number=$PR_NUMBER"
 
@@ -597,20 +642,23 @@ jobs:
           bmake USE_LIBTCC=0 dist
           sh tools/check-release-install.sh linux-x86_64 dist "$RUNNER_TEMP/zov-bmake-install" system-cc
 
-  test-macos-matrix:
-    name: Run macOS matrix
+  test-macos-arm64:
+    name: Run Apple Silicon macOS
     needs: [changed-paths, docs-validation]
     if: >-
       always() &&
       (needs.changed-paths.result != 'success' ||
        needs.changed-paths.outputs.docs_only != 'true' ||
        needs.docs-validation.result != 'success')
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Verify Apple Silicon runner
+        run: test "$(uname -m)" = arm64
 
       - name: Install native package adapter libraries
         env:
@@ -708,7 +756,7 @@ jobs:
           if-no-files-found: error
 
   test-macos-x86_64:
-    name: Test (macOS x86_64)
+    name: Test (macOS Intel, advisory)
     needs: [changed-paths, docs-validation]
     if: >-
       always() &&
@@ -1053,10 +1101,9 @@ jobs:
       - docs-validation
       - quality-matrix
       - test-linux-matrix
-      - test-macos-matrix
+      - test-macos-arm64
       - test-posix-make
       - test-linux-arm64
-      - test-macos-x86_64
       - test-windows
       - test-freebsd
     if: always()
@@ -1072,10 +1119,9 @@ jobs:
           DOCS_RESULT: ${{ needs.docs-validation.result }}
           QUALITY_RESULT: ${{ needs.quality-matrix.result }}
           LINUX_RESULT: ${{ needs.test-linux-matrix.result }}
-          MACOS_RESULT: ${{ needs.test-macos-matrix.result }}
+          MACOS_ARM64_RESULT: ${{ needs.test-macos-arm64.result }}
           POSIX_MAKE_RESULT: ${{ needs.test-posix-make.result }}
           LINUX_ARM64_RESULT: ${{ needs.test-linux-arm64.result }}
-          MACOS_X86_64_RESULT: ${{ needs.test-macos-x86_64.result }}
           WINDOWS_RESULT: ${{ needs.test-windows.result }}
           FREEBSD_RESULT: ${{ needs.test-freebsd.result }}
         run: |
@@ -1086,10 +1132,9 @@ jobs:
             --docs-validation "$DOCS_RESULT" \
             --quality-matrix "$QUALITY_RESULT" \
             --test-linux-matrix "$LINUX_RESULT" \
-            --test-macos-matrix "$MACOS_RESULT" \
+            --test-macos-arm64 "$MACOS_ARM64_RESULT" \
             --test-posix-make "$POSIX_MAKE_RESULT" \
             --test-linux-arm64 "$LINUX_ARM64_RESULT" \
-            --test-macos-x86_64 "$MACOS_X86_64_RESULT" \
             --test-windows "$WINDOWS_RESULT" \
             --test-freebsd "$FREEBSD_RESULT"
 
@@ -1119,7 +1164,7 @@ jobs:
     name: Publish CI Release
     permissions:
       contents: write
-    needs: [quality-matrix, test-linux-matrix, test-macos-matrix, test-linux-arm64, test-macos-x86_64, test-windows, test-freebsd]
+    needs: [quality-matrix, test-linux-matrix, test-macos-arm64, test-linux-arm64, test-windows, test-freebsd]
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     concurrency:

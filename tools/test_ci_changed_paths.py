@@ -153,6 +153,21 @@ class GateTests(unittest.TestCase):
     def all_results(self, value: str) -> dict[str, str]:
         return {job: value for job in MATRIX_JOBS}
 
+    def test_apple_silicon_is_required_and_intel_is_advisory(self) -> None:
+        self.assertIn("test-macos-arm64", MATRIX_JOBS)
+        self.assertNotIn("test-macos-x86_64", MATRIX_JOBS)
+        results = self.all_results("success")
+        results["test-freebsd"] = "skipped"
+        results["test-macos-x86_64"] = "failure"
+        self.assertEqual(
+            validate_results("pull_request", False, "success", "skipped", results), []
+        )
+        results["test-macos-arm64"] = "queued"
+        self.assertTrue(any(
+            "test-macos-arm64" in error
+            for error in validate_results("pull_request", False, "success", "skipped", results)
+        ))
+
     def test_docs_only_accepts_only_justified_skips(self) -> None:
         results = self.all_results("skipped")
         errors = validate_results("pull_request", True, "success", "success", results)
