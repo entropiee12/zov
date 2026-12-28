@@ -85,6 +85,7 @@ class CheckoutCases(unittest.TestCase):
     def test_ces_json_and_vendor(self):
         self.file("vendor/example.rs", "fn main() {}")
         self.file("tools/new.rs", "fn main() {}")
+        self.file("bench/workloads/rust/fixture.rs", "fn main() {}")
         self.file("src/main.c", 'int main(void) {return 0;}')
         self.file("src/platform.c",
                   "/* SPDX-License-Identifier: BSD-2-Clause */" + chr(10) + "int host(void) { return 0; }")
