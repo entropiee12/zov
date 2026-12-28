@@ -162,7 +162,7 @@ def main():
         print(f"repetitions: {args.runs}; workload iterations: 2,000,000 each")
         for workload in WORKLOADS:
             zov, rawc = FIXTURES / f"{workload}.zov", FIXTURES / f"{workload}.c"
-            rs, lean_src = FIXTURES / f"{workload}.rs", FIXTURES / f"{workload}.lean"
+            rs, lean_src = FIXTURES / "rust" / f"{workload}.rs", FIXTURES / f"{workload}.lean"
             goose_src, blood_src = FIXTURES / f"{workload}.goose", FIXTURES / f"{workload}.blood"
             folder = root / workload; folder.mkdir()
             print(f"\n## {workload}")
