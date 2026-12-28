@@ -204,6 +204,7 @@ run_program() { # name executable stdin
     executable=$2
     input=$3
     printf 'RUN: %s\n' "$name" >&2
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/$name.stdout" "$TMP/$name.err" \
         sh -c 'cd "$1" && exec "$2" < "$3"' \
         sh "$TMP" "$executable" "$input"
@@ -533,9 +534,8 @@ run_frontend_api() {
         show_file "$TMP/frontend-api-build.err"
         return
     fi
-    run_limited "$TMP/frontend-api.out" "$TMP/frontend-api.err" \
-        "$TMP/frontend-api-test"
-    if [ "$?" -eq 0 ]; then
+    if run_limited "$TMP/frontend-api.out" "$TMP/frontend-api.err" \
+        "$TMP/frontend-api-test"; then
         pass "frontend token/trivia API"
     else
         fail "frontend token/trivia API (test failed)"
@@ -827,6 +827,7 @@ run_import_diagnostic() {
         >"$TMP/importmod/helper.zov"
     printf 'use helper;\n\nexport fn main() i32 = {\n    return helper::bad();\n};\n' \
         >"$TMP/importmod/main.zov"
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/import.out" "$TMP/import.err" \
         sh -c 'cd "$1" && exec "$2" --check main.zov' \
         sh "$TMP/importmod" "$ZOV"
@@ -887,6 +888,7 @@ run_zovc_cc() {
         fail "zovc cc standalone (compile exited $status)"
         show_file "$TMP/cc1.compile.err"
     else
+        # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
         run_limited "$TMP/cc1.out" "$TMP/cc1.err" \
             sh -c 'cd "$1" && exec "$2" < /dev/null' sh "$TMP" \
             "$TMP/cc_standalone"
@@ -919,6 +921,7 @@ run_zovc_cc() {
         show_file "$TMP/cc2b.compile.err"
         return
     fi
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/cc2.out" "$TMP/cc2.err" \
         sh -c 'cd "$1" && exec "$2" < /dev/null' sh "$TMP" "$TMP/cc_app"
     status=$?
@@ -1101,6 +1104,7 @@ run_freestanding_link() {
         show_file "$TMP/rt_smoke.link.err"
         return
     fi
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/rt_smoke.out" "$TMP/rt_smoke.err" \
         sh -c 'exec "$1" < /dev/null' sh "$TMP/rt_smoke"
     status=$?
@@ -1142,6 +1146,7 @@ run_freestanding_link() {
         show_file "$TMP/rt_panic.link.err"
         return
     fi
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/rt_panic.out" "$TMP/rt_panic.err" \
         sh -c 'exec "$1" < /dev/null' sh "$TMP/rt_panic"
     status=$?
@@ -1264,6 +1269,7 @@ run_freestanding_minimal_runtime() {
         show_file "$TMP/rt_min.link.err"
         return
     fi
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/rt_min.out" "$TMP/rt_min.err" \
         sh -c 'exec "$1" < /dev/null' sh "$TMP/rt_min"
     status=$?
@@ -1783,6 +1789,7 @@ run_sanitizer() {
         show_file "$TMP/asan.cc.err"
         return
     fi
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/asan.out" "$TMP/asan.err" \
         sh -c 'cd "$1" && exec "$2" < /dev/null' sh "$TMP" "$TMP/asan_bin"
     status=$?
@@ -1833,17 +1840,21 @@ run_sanitizer_sweep() {
         esac
         sweep_c=$TMP/san-$sweep_base.c
         if [ "$sweep_base" = "11_test_blocks" ]; then
-            run_limited "$sweep_c" "$TMP/san-$sweep_base.emit.err" \
-                "$ZOV" --test --emit-c "$sweep_src"
+            if ! run_limited "$sweep_c" "$TMP/san-$sweep_base.emit.err" \
+                "$ZOV" --test --emit-c "$sweep_src"; then
+                fail "sanitizer sweep: $sweep_base (emit failed)"
+                show_file "$TMP/san-$sweep_base.emit.err"
+                sweep_bad=$((sweep_bad + 1))
+                continue
+            fi
         else
-            run_limited "$sweep_c" "$TMP/san-$sweep_base.emit.err" \
-                "$ZOV" --emit-c "$sweep_src"
-        fi
-        if [ $? -ne 0 ]; then
-            fail "sanitizer sweep: $sweep_base (emit failed)"
-            show_file "$TMP/san-$sweep_base.emit.err"
-            sweep_bad=$((sweep_bad + 1))
-            continue
+            if ! run_limited "$sweep_c" "$TMP/san-$sweep_base.emit.err" \
+                "$ZOV" --emit-c "$sweep_src"; then
+                fail "sanitizer sweep: $sweep_base (emit failed)"
+                show_file "$TMP/san-$sweep_base.emit.err"
+                sweep_bad=$((sweep_bad + 1))
+                continue
+            fi
         fi
         if ! "$sweep_cc" -std=c99 -O1 -g -fsanitize=address,undefined \
             -I"$ROOT/lib/std" -fno-omit-frame-pointer "$sweep_c" -lm \
@@ -1865,9 +1876,11 @@ run_sanitizer_sweep() {
                 sweep_stdin="echo hello world\necho again\nexit"
                 sweep_has_stdin=1 ;;
             53_zovsh_overwrite)
+                # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
                 sweep_stdin='echo hello world\nexport FOO=bar\necho $FOO\necho $NOPE\ncd /tmp\npwd\necho done\nexit'
                 sweep_has_stdin=1 ;;
             56_zovsh_proc_fs)
+                # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
                 sweep_stdin='echo $GREETING\necho $NOPE\nruntrue\nexit'
                 sweep_has_stdin=1 ;;
             21_long_stdin) sweep_stdin="$LONG_LINE"; sweep_has_stdin=1 ;;
@@ -1878,6 +1891,7 @@ run_sanitizer_sweep() {
         else
             sweep_input=/dev/null
         fi
+        # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
         run_limited "$sweep_dir/stdout" "$sweep_dir/stderr" \
             sh -c 'cd "$1" && exec "$2" < "$3"' sh "$sweep_dir" \
             "$TMP/san-$sweep_base" "$sweep_input"
@@ -1928,8 +1942,8 @@ run_zovc_offline() {
     offdir=$TMP/offline_app
     rm -rf "$offdir"
     mkdir -p "$offdir"
-    run_limited "$TMP/init.out" "$TMP/init.err" "$ZOV" init -C "$offdir"
-    if [ $? -eq 0 ] && [ -f "$offdir/zov.toml" ] && [ -f "$offdir/src/main.zov" ]; then
+    if run_limited "$TMP/init.out" "$TMP/init.err" "$ZOV" init -C "$offdir" \
+        && [ -f "$offdir/zov.toml" ] && [ -f "$offdir/src/main.zov" ]; then
         if grep -q 'edition = "2026"' "$offdir/zov.toml" && grep -Fq "zovc = \"$ZOV_VERSION\"" "$offdir/zov.toml"; then
             pass "zovc init offline manifest"
         else
@@ -1941,24 +1955,23 @@ run_zovc_offline() {
     fi
 
     # 2. zovc check, build, run in offdir
-    run_limited "$TMP/off_check.out" "$TMP/off_check.err" "$ZOV" check -C "$offdir"
-    if [ $? -eq 0 ]; then
+    if run_limited "$TMP/off_check.out" "$TMP/off_check.err" "$ZOV" check -C "$offdir"; then
         pass "zovc check offline project"
     else
         fail "zovc check offline project"
         show_file "$TMP/off_check.err"
     fi
 
-    run_limited "$TMP/off_build.out" "$TMP/off_build.err" "$ZOV" build -C "$offdir"
-    if [ $? -eq 0 ] && [ -x "$offdir/target/offline_app" ]; then
+    if run_limited "$TMP/off_build.out" "$TMP/off_build.err" "$ZOV" build -C "$offdir" \
+        && [ -x "$offdir/target/offline_app" ]; then
         pass "zovc build offline project"
     else
         fail "zovc build offline project"
         show_file "$TMP/off_build.err"
     fi
 
-    run_limited "$TMP/off_run.out" "$TMP/off_run.err" "$ZOV" run -C "$offdir"
-    if [ $? -eq 0 ] && grep -iq "hello from offline_app" "$TMP/off_run.out"; then
+    if run_limited "$TMP/off_run.out" "$TMP/off_run.err" "$ZOV" run -C "$offdir" \
+        && grep -iq "hello from offline_app" "$TMP/off_run.out"; then
         pass "zovc run offline project"
     else
         fail "zovc run offline project"
@@ -1981,10 +1994,12 @@ export fn main() i32 = {
     return 0;
 };
 EOF
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/pipe.out" "$TMP/pipe.err" \
         sh -c 'printf "zov_stream_ok\n" | "$1" run "$2"' \
         sh "$ZOV" "$pipe_src"
-    if [ $? -eq 0 ] && grep -q "received:zov_stream_ok" "$TMP/pipe.out"; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -eq 0 ] && grep -q "received:zov_stream_ok" "$TMP/pipe.out"; then
         pass "zovc run with piped stdin"
     else
         fail "zovc run with piped stdin"
@@ -1992,18 +2007,17 @@ EOF
     fi
 
     # 4. Edition validation: 2026 vs invalid edition
-    run_limited "$TMP/ed2026.out" "$TMP/ed2026.err" \
-        "$ZOV" check --edition 2026 "$pipe_src"
-    if [ $? -eq 0 ]; then
+    if run_limited "$TMP/ed2026.out" "$TMP/ed2026.err" \
+        "$ZOV" check --edition 2026 "$pipe_src"; then
         pass "zovc --edition 2026 accepted"
     else
         fail "zovc --edition 2026 rejected"
         show_file "$TMP/ed2026.err"
     fi
 
-    run_limited "$TMP/ed1999.out" "$TMP/ed1999.err" \
-        "$ZOV" check --edition 1999 "$pipe_src"
-    if [ $? -ne 0 ] && grep -q "E0903" "$TMP/ed1999.err"; then
+    if ! run_limited "$TMP/ed1999.out" "$TMP/ed1999.err" \
+        "$ZOV" check --edition 1999 "$pipe_src" \
+        && grep -q "E0903" "$TMP/ed1999.err"; then
         pass "zovc --edition 1999 rejected with E0903"
     else
         fail "zovc --edition 1999 did not report E0903"
@@ -2031,9 +2045,10 @@ export fn main() i32 = {
     return 0;
 };
 EOF
-    run_limited "$TMP/pkgrun.out" "$TMP/pkgrun.err" \
-        "$ZOV" run --pkg mymath="$pkg_file" --pkg dirmod="$pkg_dir" "$main_pkg"
-    if [ $? -eq 0 ] && grep -q "add=30" "$TMP/pkgrun.out" && grep -q "mul=42" "$TMP/pkgrun.out"; then
+    if run_limited "$TMP/pkgrun.out" "$TMP/pkgrun.err" \
+        "$ZOV" run --pkg mymath="$pkg_file" --pkg dirmod="$pkg_dir" "$main_pkg" \
+        && grep -q "add=30" "$TMP/pkgrun.out" \
+        && grep -q "mul=42" "$TMP/pkgrun.out"; then
         pass "zovc --pkg file and directory resolution"
     else
         fail "zovc --pkg resolution"
@@ -2058,8 +2073,8 @@ EOF
 use remote_git;
 fn main() void = {};
 EOF
-    run_limited "$TMP/net.out" "$TMP/net.err" "$ZOV" build -C "$net_app"
-    if [ $? -ne 0 ] && grep -q 'no matching lock pin' "$TMP/net.err" \
+    if ! run_limited "$TMP/net.out" "$TMP/net.err" "$ZOV" build -C "$net_app" \
+        && grep -q 'no matching lock pin' "$TMP/net.err" \
        && grep -q 'zov pkg fetch' "$TMP/net.err"; then
         pass "zovc offline rejection of unmapped network dependency"
     else
@@ -2083,8 +2098,8 @@ EOF
     cat >"$future_app/src/main.zov" <<'EOF'
 fn main() void = {};
 EOF
-    run_limited "$TMP/future.out" "$TMP/future.err" "$ZOV" build -C "$future_app"
-    if [ $? -ne 0 ] && grep -Fq "package requires zovc >= $future_version" "$TMP/future.err"; then
+    if ! run_limited "$TMP/future.out" "$TMP/future.err" "$ZOV" build -C "$future_app" \
+        && grep -Fq "package requires zovc >= $future_version" "$TMP/future.err"; then
         pass "zovc manifest compiler version check enforcement"
     else
         fail "zovc manifest compiler version check"
@@ -2095,9 +2110,8 @@ EOF
 run_staged_install() {
     staged_prefix=$TMP/staged_root
     rm -rf "$staged_prefix"
-    TIMEOUT_SECS=300 run_limited "$TMP/install.out" "$TMP/install.err" \
-        "$ZOV_TEST_MAKE" install PREFIX="$staged_prefix"
-    if [ $? -ne 0 ]; then
+    if ! TIMEOUT_SECS=300 run_limited "$TMP/install.out" "$TMP/install.err" \
+        "$ZOV_TEST_MAKE" install PREFIX="$staged_prefix"; then
         fail "staged make install execution"
         show_file "$TMP/install.err"
         return
@@ -2137,18 +2151,20 @@ run_staged_install() {
     iso_dir=$TMP/iso_stage_dir
     rm -rf "$iso_dir"
     mkdir -p "$iso_dir"
-    run_limited "$TMP/staged_zovc.out" "$TMP/staged_zovc.err" \
-        sh -c 'cd "$1" && exec "$2" --version' sh "$iso_dir" "$staged_zovc"
-    if [ $? -eq 0 ] && grep -Fq "zovc $ZOV_VERSION" "$TMP/staged_zovc.out"; then
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
+    if run_limited "$TMP/staged_zovc.out" "$TMP/staged_zovc.err" \
+        sh -c 'cd "$1" && exec "$2" --version' sh "$iso_dir" "$staged_zovc" \
+        && grep -Fq "zovc $ZOV_VERSION" "$TMP/staged_zovc.out"; then
         pass "staged zovc binary execution"
     else
         fail "staged zovc binary execution"
         show_file "$TMP/staged_zovc.err"
     fi
 
-    run_limited "$TMP/staged_zov.out" "$TMP/staged_zov.err" \
-        sh -c 'unset ZOVC; cd "$1" && exec "$2" pkg version' sh "$iso_dir" "$staged_zov"
-    if [ $? -eq 0 ] && grep -Fq "zovc $ZOV_VERSION" "$TMP/staged_zov.out"; then
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
+    if run_limited "$TMP/staged_zov.out" "$TMP/staged_zov.err" \
+        sh -c 'unset ZOVC; cd "$1" && exec "$2" pkg version' sh "$iso_dir" "$staged_zov" \
+        && grep -Fq "zovc $ZOV_VERSION" "$TMP/staged_zov.out"; then
         pass "staged zov pkg execution"
     else
         fail "staged zov pkg execution"
@@ -2157,9 +2173,8 @@ run_staged_install() {
 
     # The staged install target rebuilds the repository's zovc alias. Restore
     # the fixture-enabled native test binary before package integration tests.
-    TIMEOUT_SECS=300 run_limited "$TMP/native_restore.out" "$TMP/native_restore.err" \
-        env NATIVE_PKG_TEST=1 "$ZOV_TEST_MAKE" zovc
-    if [ $? -ne 0 ]; then
+    if ! TIMEOUT_SECS=300 run_limited "$TMP/native_restore.out" "$TMP/native_restore.err" \
+        env NATIVE_PKG_TEST=1 "$ZOV_TEST_MAKE" zovc; then
         fail "restore native package test binary after staged install"
         native_pkg_restore_failed=1
         show_file "$TMP/native_restore.out"
@@ -2183,9 +2198,10 @@ run_pkg_integration() {
     zov_path_app=$TMP/zov_path_app
     rm -rf "$zov_path_app"
     cp -R "$ROOT/tests/fixtures/pkg_resolver/nested/root" "$zov_path_app"
-    run_limited "$TMP/sk_path_fetch.out" "$TMP/sk_path_fetch.err" \
-        sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_path_app" "$ZOV"
-    if [ "$?" -eq 0 ] && [ -f "$zov_path_app/zov.lock" ] \
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
+    if run_limited "$TMP/sk_path_fetch.out" "$TMP/sk_path_fetch.err" \
+        sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_path_app" "$ZOV" \
+        && [ -f "$zov_path_app/zov.lock" ] \
        && grep -Fq 'lock_version = 1' "$zov_path_app/zov.lock" \
        && grep -Fq 'id = "root/alpha/common/leaf"' "$zov_path_app/zov.lock" \
        && grep -Fq 'parent_id = "root/alpha/common"' "$zov_path_app/zov.lock"; then
@@ -2196,10 +2212,10 @@ run_pkg_integration() {
         return
     fi
     cp "$zov_path_app/zov.lock" "$TMP/zov-path-lock.expected"
-    run_limited "$TMP/sk_path_lock.out" "$TMP/sk_path_lock.err" \
-        sh -c 'cd "$1" && exec "$2" pkg lock' sh "$zov_path_app" "$ZOV"
-    if [ "$?" -eq 0 ] \
-       && cmp -s "$zov_path_app/zov.lock" "$TMP/zov-path-lock.expected"; then
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
+    if run_limited "$TMP/sk_path_lock.out" "$TMP/sk_path_lock.err" \
+        sh -c 'cd "$1" && exec "$2" pkg lock' sh "$zov_path_app" "$ZOV" \
+        && cmp -s "$zov_path_app/zov.lock" "$TMP/zov-path-lock.expected"; then
         pass "zov pkg lock writes stable canonical path lock"
     else
         fail "zov pkg lock canonical path lock"
@@ -2217,10 +2233,10 @@ name = "broken_root"
 missing = { path = "../does-not-exist" }
 EOF
     printf '%s\n' 'sentinel lock contents' >"$zov_path_bad/zov.lock"
-    run_limited "$TMP/sk_path_bad.out" "$TMP/sk_path_bad.err" \
-        sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_path_bad" "$ZOV"
-    if [ "$?" -ne 0 ] \
-       && grep -Fq 'sentinel lock contents' "$zov_path_bad/zov.lock"; then
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
+    if ! run_limited "$TMP/sk_path_bad.out" "$TMP/sk_path_bad.err" \
+        sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_path_bad" "$ZOV" \
+        && grep -Fq 'sentinel lock contents' "$zov_path_bad/zov.lock"; then
         pass "zov pkg fetch failure preserves existing lock"
     else
         fail "zov pkg fetch failure overwrote existing lock"
@@ -2232,6 +2248,7 @@ EOF
     cp -R "$ROOT/tests/fixtures/pkg_resolver/nested/root" \
         "$zov_path_writer_bad"
     mkdir "$zov_path_writer_bad/zov.lock"
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_path_writer_bad.out" \
         "$TMP/sk_path_writer_bad.err" \
         sh -c 'cd "$1" && exec "$2" pkg lock' sh \
@@ -2263,15 +2280,14 @@ export fn git_answer() i32 = {
     return 42;
 };
 EOF
-    (
+    if ! (
         cd "$git_repo" && \
         git init -q && \
         git config user.name "Zov Tester" && \
         git config user.email "test@zov.lang" && \
         git add . && \
         git commit -q -m "Initial gitdep"
-    )
-    if [ $? -ne 0 ]; then
+    ); then
         fail "git fixture initialization"
         return
     fi
@@ -2280,9 +2296,11 @@ EOF
     zov_git_app=$TMP/zov_git_app
     rm -rf "$zov_git_app"
     mkdir -p "$zov_git_app"
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_init.out" "$TMP/sk_init.err" \
         sh -c 'cd "$1" && exec "$2" pkg init' sh "$zov_git_app" "$ZOV"
-    if [ $? -ne 0 ] || [ ! -f "$zov_git_app/zov.toml" ]; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -ne 0 ] || [ ! -f "$zov_git_app/zov.toml" ]; then
         fail "zov pkg init"
         show_file "$TMP/sk_init.err"
         return
@@ -2297,18 +2315,22 @@ export fn main() i32 = {
 };
 EOF
 
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_add.out" "$TMP/sk_add.err" \
         sh -c 'cd "$1" && exec "$2" pkg add gitdep --git "file://'"$git_repo"'"' sh "$zov_git_app" "$ZOV"
-    if [ $? -ne 0 ]; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -ne 0 ]; then
         fail "zov pkg add gitdep"
         show_file "$TMP/sk_add.out"
         show_file "$TMP/sk_add.err"
         return
     fi
 
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_fetch.out" "$TMP/sk_fetch.err" \
         sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_git_app" "$ZOV"
-    if [ $? -eq 0 ] && [ -f "$zov_git_app/zov.lock" ] \
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -eq 0 ] && [ -f "$zov_git_app/zov.lock" ] \
        && grep -Fq 'name = "gitdep"' "$zov_git_app/zov.lock" \
        && grep -Fq 'source = "git"' "$zov_git_app/zov.lock"; then
         if grep -Fq 'lock_version = 1' "$zov_git_app/zov.lock"; then
@@ -2322,9 +2344,11 @@ EOF
         show_file "$TMP/sk_fetch.err"
     fi
 
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_run.out" "$TMP/sk_run.err" \
         sh -c 'cd "$1" && exec "$2" pkg run' sh "$zov_git_app" "$ZOV"
-    if [ $? -eq 0 ] && grep -q "git_ans=42" "$TMP/sk_run.out"; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -eq 0 ] && grep -q "git_ans=42" "$TMP/sk_run.out"; then
         pass "zov pkg run with git dependency"
     else
         fail "zov pkg run with git dependency"
@@ -2332,9 +2356,11 @@ EOF
     fi
 
     # 3. zov pkg tree
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_tree.out" "$TMP/sk_tree.err" \
         sh -c 'cd "$1" && exec "$2" pkg tree' sh "$zov_git_app" "$ZOV"
-    if [ $? -eq 0 ] && grep -q "gitdep" "$TMP/sk_tree.out"; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -eq 0 ] && grep -q "gitdep" "$TMP/sk_tree.out"; then
         pass "zov pkg tree output"
     else
         fail "zov pkg tree output"
@@ -2342,9 +2368,11 @@ EOF
     fi
 
     # 4. zov pkg build --offline uses cached dependency
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_off.out" "$TMP/sk_off.err" \
         sh -c 'cd "$1" && exec "$2" pkg build --offline' sh "$zov_git_app" "$ZOV"
-    if [ $? -eq 0 ]; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -eq 0 ]; then
         pass "zov pkg build --offline cached"
     else
         fail "zov pkg build --offline"
@@ -2385,6 +2413,7 @@ EOF
     zov_tar_app=$TMP/zov_tar_app
     rm -rf "$zov_tar_app"
     mkdir -p "$zov_tar_app"
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_tar_init.out" "$TMP/sk_tar_init.err" \
         sh -c 'cd "$1" && exec "$2" pkg init' sh "$zov_tar_app" "$ZOV"
     cat >"$zov_tar_app/src/main.zov" <<'EOF'
@@ -2395,11 +2424,14 @@ export fn main() i32 = {
     return 0;
 };
 EOF
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_tar_add.out" "$TMP/sk_tar_add.err" \
         sh -c 'cd "$1" && exec "$2" pkg add tardep --url "file://'"$tar_file"'" --sha256 '"$tar_sha"'' sh "$zov_tar_app" "$ZOV"
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_tar_run.out" "$TMP/sk_tar_run.err" \
         sh -c 'cd "$1" && exec "$2" pkg run' sh "$zov_tar_app" "$ZOV"
-    if [ $? -eq 0 ] && grep -q "tar_ans=777" "$TMP/sk_tar_run.out"; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -eq 0 ] && grep -q "tar_ans=777" "$TMP/sk_tar_run.out"; then
         pass "zov pkg run with verified URL tarball dependency"
     else
         fail "zov pkg run with verified URL tarball dependency"
@@ -2410,15 +2442,18 @@ EOF
     zov_tamper_app=$TMP/zov_tamper_app
     rm -rf "$zov_tamper_app"
     mkdir -p "$zov_tamper_app"
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_tamp_init.out" "$TMP/sk_tamp_init.err" \
         sh -c 'cd "$1" && exec "$2" pkg init' sh "$zov_tamper_app" "$ZOV"
     bad_sha="0000000000000000000000000000000000000000000000000000000000000000"
     cat >>"$zov_tamper_app/zov.toml" <<EOF
 tardep = { url = "file://$tar_file", sha256 = "$bad_sha" }
 EOF
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/sk_tamp_fetch.out" "$TMP/sk_tamp_fetch.err" \
         sh -c 'cd "$1" && exec "$2" pkg fetch' sh "$zov_tamper_app" "$ZOV"
-    if [ $? -ne 0 ] \
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -ne 0 ] \
        && { grep -q "checksum mismatch" "$TMP/sk_tamp_fetch.out" \
             || grep -q "download SHA-256 does not match" \
                "$TMP/sk_tamp_fetch.err"; }; then
@@ -2453,26 +2488,30 @@ EOF
     fi
     run_limited "$TMP/tool_install.out" "$TMP/tool_install.err" \
         "$ZOV" pkg install "$tool_source" --prefix "$tool_prefix"
-    if [ "$?" -ne 0 ] || [ ! -x "$tool_bin" ]; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -ne 0 ] || [ ! -x "$tool_bin" ]; then
         fail "zov pkg install builds and installs an executable"
         show_file "$TMP/tool_install.out"
         show_file "$TMP/tool_install.err"
         return
     fi
     "$tool_bin"
-    if [ "$?" -ne 42 ]; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -ne 42 ]; then
         fail "installed Zov package returned wrong exit status"
         return
     fi
     printf '%s\n' 'invalid Zov source' >"$tool_source/src/main.zov"
     run_limited "$TMP/tool_bad.out" "$TMP/tool_bad.err" \
         "$ZOV" pkg install "$tool_source" --prefix "$tool_prefix"
-    if [ "$?" -eq 0 ]; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -eq 0 ]; then
         fail "zov pkg install accepted invalid source"
         return
     fi
     "$tool_bin"
-    if [ "$?" -eq 42 ]; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -eq 42 ]; then
         pass "zov pkg install preserves prior executable on build failure"
     else
         fail "zov pkg install clobbered prior executable"
@@ -2521,7 +2560,8 @@ EOF
         PATH="$tool_dir:$PATH" "$ZOV" "$command" \
             "--output=$TMP/$command output/file.html" \
             >"$TMP/$command-dispatch.out" 2>"$TMP/$command-dispatch.err"
-        if [ "$?" -eq 0 ] && grep -Fqx \
+        shellcheck_status=$?
+        if [ "$shellcheck_status" -eq 0 ] && grep -Fqx \
             "arg:--output=$TMP/$command output/file.html" \
             "$TMP/$command-dispatch.out"; then
             pass "zov $command preserves argument boundaries"
@@ -2534,7 +2574,8 @@ EOF
         PATH="$tool_dir:$PATH" "$ZOV" "$command" --exit=23 \
             >"$TMP/$command-dispatch-status.out" \
             2>"$TMP/$command-dispatch-status.err"
-        if [ "$?" -eq 23 ]; then
+        shellcheck_status=$?
+        if [ "$shellcheck_status" -eq 23 ]; then
             pass "zov $command forwards tool exit status"
         else
             fail "zov $command forwards tool exit status"
@@ -2544,7 +2585,8 @@ EOF
         PATH="$empty_path" "$ZOV" "$command" --help \
             >"$TMP/$command-dispatch-missing.out" \
             2>"$TMP/$command-dispatch-missing.err"
-        if [ "$?" -eq 127 ] && grep -Fqx \
+        shellcheck_status=$?
+        if [ "$shellcheck_status" -eq 127 ] && grep -Fqx \
             "zov: cannot find $executable; install it and add its bin directory to PATH" \
             "$TMP/$command-dispatch-missing.err"; then
             pass "zov $command reports missing tool"
@@ -2559,7 +2601,8 @@ run_packaging_and_installer() {
     # 1. Run make dist
     TIMEOUT_SECS=300 run_limited "$TMP/dist.out" "$TMP/dist.err" \
         "$ZOV_TEST_MAKE" dist
-    if [ $? -ne 0 ]; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -ne 0 ]; then
         fail "make dist execution"
         show_file "$TMP/dist.err"
         return
@@ -2639,7 +2682,8 @@ run_packaging_and_installer() {
     cp "$checksum_dist/$release_archive" "$missing_manifest_dir/$release_archive"
     run_limited "$TMP/install-missing-manifest.out" "$TMP/install-missing-manifest.err" \
         ./install.sh --from-dir "$missing_manifest_dir" --prefix "$TMP/install-missing-prefix"
-    if [ "$?" -ne 0 ] && grep -q 'checksum manifest not found' "$TMP/install-missing-manifest.err"; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -ne 0 ] && grep -q 'checksum manifest not found' "$TMP/install-missing-manifest.err"; then
         pass "install.sh rejects missing checksum manifest"
     else
         fail "install.sh rejects missing checksum manifest"
@@ -2652,7 +2696,8 @@ run_packaging_and_installer() {
     printf '%064d  %s\n' 0 "$release_archive" > "$mismatched_manifest_dir/SHA256SUMS"
     run_limited "$TMP/install-mismatched-manifest.out" "$TMP/install-mismatched-manifest.err" \
         ./install.sh --from-dir "$mismatched_manifest_dir" --prefix "$TMP/install-mismatched-prefix"
-    if [ "$?" -ne 0 ] && grep -q 'SHA-256 verification failed' "$TMP/install-mismatched-manifest.err"; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -ne 0 ] && grep -q 'SHA-256 verification failed' "$TMP/install-mismatched-manifest.err"; then
         pass "install.sh rejects checksum mismatch"
     else
         fail "install.sh rejects checksum mismatch"
@@ -2665,7 +2710,8 @@ run_packaging_and_installer() {
     printf '%s  another-archive.tar.gz\n' "$checksum_hash" > "$missing_entry_dir/SHA256SUMS"
     run_limited "$TMP/install-missing-entry.out" "$TMP/install-missing-entry.err" \
         ./install.sh --from-dir "$missing_entry_dir" --prefix "$TMP/install-missing-entry-prefix"
-    if [ "$?" -ne 0 ] && grep -q 'checksum entry for' "$TMP/install-missing-entry.err"; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -ne 0 ] && grep -q 'checksum entry for' "$TMP/install-missing-entry.err"; then
         pass "install.sh rejects missing archive checksum entry"
     else
         fail "install.sh rejects missing archive checksum entry"
@@ -2680,7 +2726,8 @@ run_packaging_and_installer() {
         > "$duplicate_entries_dir/SHA256SUMS"
     run_limited "$TMP/install-duplicate-entries.out" "$TMP/install-duplicate-entries.err" \
         ./install.sh --from-dir "$duplicate_entries_dir" --prefix "$TMP/install-duplicate-prefix"
-    if [ "$?" -ne 0 ] && grep -q 'checksum entry for' "$TMP/install-duplicate-entries.err"; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -ne 0 ] && grep -q 'checksum entry for' "$TMP/install-duplicate-entries.err"; then
         pass "install.sh rejects duplicate archive checksum entries"
     else
         fail "install.sh rejects duplicate archive checksum entries"
@@ -2722,9 +2769,11 @@ run_packaging_and_installer() {
     iso_both=$TMP/iso_both_dir
     rm -rf "$iso_both"
     mkdir -p "$iso_both"
+    # shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
     run_limited "$TMP/both_run.out" "$TMP/both_run.err" \
         sh -c 'cd "$1" && exec "$2" pkg version' sh "$iso_both" "$both_zovc"
-    if [ $? -eq 0 ] && grep -Eq "zov(c)? 0\.10\.0" "$TMP/both_run.out"; then
+    shellcheck_status=$?
+    if [ "$shellcheck_status" -eq 0 ] && grep -Eq "zov(c)? 0\.10\.0" "$TMP/both_run.out"; then
         pass "install.sh unified binary execution"
     else
         fail "install.sh unified binary execution"
@@ -2840,7 +2889,9 @@ run_exit  60_private_module_types tests/60_private_module_types.zov 0
 run_exit  66_return_field_reborrow tests/66_return_field_reborrow.zov 0
 run_exit  65_cimport_noreturn tests/65_cimport_noreturn.zov 0
 run_stdin 51_shell_workload tests/51_shell_workload.zov "echo hello world\necho again\nexit" tests/51_shell_workload.expected
+# shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
 run_stdin 53_zovsh_overwrite tests/53_zovsh_overwrite.zov 'echo hello world\nexport FOO=bar\necho $FOO\necho $NOPE\ncd /tmp\npwd\necho done\nexit' tests/53_zovsh_overwrite.expected
+# shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
 run_stdin 56_zovsh_proc_fs tests/56_zovsh_proc_fs.zov 'echo $GREETING\necho $NOPE\nruntrue\nexit' tests/56_zovsh_proc_fs.expected
 run_exit  18_std_time tests/18_std_time.zov 0
 run_exit  19_std_math tests/19_std_math_and_separators.zov 0
@@ -2903,6 +2954,7 @@ run_stdin 21_long_stdin tests/21_long_stdin.zov "$LONG_LINE" tests/21_long_stdin
 
 # Test-block runner.  Run from TMP so its temporary binary stays outside the
 # repository.
+# shellcheck disable=SC2016 # expressions are intentionally deferred to a child shell or fixture.
 output=$(run_limited /dev/stdout "$TMP/11.err" \
     sh -c 'cd "$1" && "$2" test "$3"; status=$?; printf x; exit "$status"' \
     sh "$TMP" "$ZOV" "$ROOT/tests/11_test_blocks.zov")

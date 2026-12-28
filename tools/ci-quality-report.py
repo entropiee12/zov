@@ -9,12 +9,16 @@ def main():
     directory = Path(os.environ["RUNNER_TEMP"])
     statuses = {"success": "Passed", "failure": "Failed", "skipped": "Skipped"}
     tools = (("Uncrustify", "uncrustify"), ("zovfmt", "zovfmt"), ("Cppcheck", "cppcheck"),
+             ("Zovlint", "zovlint"),
              ("CES", "ces"), ("Portability tiers", "portability"),
              ("POSIX portability", "posix"), ("ShellCheck", "shellcheck"))
     classified = {"ces", "portability", "posix", "shellcheck"}
     for label, name in tools:
         result = os.environ.get(f"{name.upper()}_RESULT", "")
         status = statuses.get(result, "Skipped")
+        log = directory / f"{name}.log"
+        if name == "zovlint" and result == "success" and log.is_file() and log.stat().st_size:
+            status = "Findings reported"
         if name in classified and result in {"success", "failure"}:
             code = os.environ.get(f"{name.upper()}_STATUS")
             if name == "shellcheck" and code == "1":
@@ -23,9 +27,8 @@ def main():
                 status = {"0": "Passed", "1": "Blocking violations",
                           "2": "Checker execution failure"}.get(code, "Checker execution failure")
         print(f"**{label}** — {status}\n")
-        if name not in classified | {"cppcheck"} and result != "failure":
+        if name not in classified | {"cppcheck", "zovlint"} and result != "failure":
             continue
-        log = directory / f"{name}.log"
         if not log.is_file():
             continue
         with log.open("rb") as stream:

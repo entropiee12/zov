@@ -19,13 +19,17 @@ The local script enforces CES, component classification, applicable POSIX checks
 then builds and tests the compiler and checks its packages. Blocking violations
 and checker execution failures stop readiness. Manual review findings remain
 visible for the maintainer to assess.
-GitHub Actions runs Uncrustify, the pinned zovfmt, and Cppcheck. On pull
-requests from branches in this repository, CI pushes one formatting commit
-when Uncrustify or zovfmt changes tracked source files. CI then tests the
-new commit. CI posts one updated PR comment with Cppcheck findings and any
-formatter errors.
+GitHub Actions runs Uncrustify, the pinned zovfmt, Cppcheck, pinned Zovlint,
+and ShellCheck. ShellCheck findings are reported as manual review items;
+Zovlint style findings are shown in the quality report, while tool failures
+fail Code quality. On pull requests from branches in this repository, CI
+pushes one quality-fix commit when Uncrustify, zovfmt, or the safe ShellCheck
+status fixer changes tracked source files. CI then tests the new commit. CI
+posts one updated PR comment with Cppcheck and Zovlint output, ShellCheck
+findings, and formatter errors.
 
-For fork pull requests, CI reports formatting differences in the job log.
+For fork pull requests, CI reports formatting differences in the job log and
+does not push fixes.
 To reproduce the edits, install the formatter pinned in
 `tools/pr-ready/zov.toml` and run `zovfmt lib/std`.
 For C, use `uncrustify -c uncrustify.cfg --no-backup src/*.c include/*.h`.
