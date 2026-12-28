@@ -184,6 +184,9 @@ jobs:
           ref: 04ed3c587652752805403127ef0a1bb6da740b7e
           path: zovlint
 
+      - name: Move Zovlint outside the compiler workspace
+        run: mv zovlint "$RUNNER_TEMP/zovlint"
+
       - name: Resolve pull request metadata for manual CI
         if: github.event_name == 'workflow_dispatch' && inputs.pull_request_number > 0
         env:
@@ -222,9 +225,9 @@ jobs:
         run: |
           status=0
           if ZOV_STD_PATH="$GITHUB_WORKSPACE/lib/std" \
-            make -C zovlint ZOV="$GITHUB_WORKSPACE/zov" \
+            make -C "$RUNNER_TEMP/zovlint" ZOV="$GITHUB_WORKSPACE/zov" \
             > "$RUNNER_TEMP/zovlint-build.log" 2>&1; then
-            python3 tools/check-zovlint.py zovlint/target/zovlint "$GITHUB_WORKSPACE/zov" \
+            python3 tools/check-zovlint.py "$RUNNER_TEMP/zovlint/target/zovlint" "$GITHUB_WORKSPACE/zov" \
               > "$RUNNER_TEMP/zovlint.log" 2>&1 || status=$?
           else
             status=$?
