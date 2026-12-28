@@ -197,14 +197,14 @@ def run_checks(options, report):
         try:
             with tarfile.open(archives[0], "r:gz") as archive:
                 members = {member.name.lstrip("./"): member for member in archive.getmembers()}
-                required = ("bin/zov", "bin/zovc", "share/licenses/zov/LICENSE_GPLv3",
-                            "share/licenses/zov/LICENSE_BSD-2",
-                            "share/licenses/zov/LICENSE_CC-BY-4.0")
+                required = ("bin/zov", "bin/zovc", "share/licenses/zov/LICENSE-GPLv3",
+                            "share/licenses/zov/LICENSE-BSD-2",
+                            "share/licenses/zov/LICENSE-CC-BY-4.0")
                 missing = [name for name in required if name not in members]
                 license_sources = {
-                    "share/licenses/zov/LICENSE_GPLv3": ROOT / "LICENSES/GPL-3.0-only.txt",
-                    "share/licenses/zov/LICENSE_BSD-2": ROOT / "LICENSES/BSD-2-Clause.txt",
-                    "share/licenses/zov/LICENSE_CC-BY-4.0": ROOT / "LICENSES/CC-BY-4.0.txt",
+                    "share/licenses/zov/LICENSE-GPLv3": ROOT / "LICENSES/GPL-3.0-only.txt",
+                    "share/licenses/zov/LICENSE-BSD-2": ROOT / "LICENSES/BSD-2-Clause.txt",
+                    "share/licenses/zov/LICENSE-CC-BY-4.0": ROOT / "LICENSES/CC-BY-4.0.txt",
                 }
                 invalid = []
                 for name, source in license_sources.items():

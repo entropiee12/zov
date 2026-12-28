@@ -117,9 +117,9 @@ case $action in
         mkdir -p "$licenses/LICENSES"
         # Read canonical files directly: Git may check out symlinks as plain
         # target-path text on hosts where core.symlinks is disabled.
-        copy_file 644 LICENSES/GPL-3.0-only.txt "$licenses/LICENSE_GPLv3"
-        copy_file 644 LICENSES/BSD-2-Clause.txt "$licenses/LICENSE_BSD-2"
-        copy_file 644 LICENSES/CC-BY-4.0.txt "$licenses/LICENSE_CC-BY-4.0"
+        copy_file 644 LICENSES/GPL-3.0-only.txt "$licenses/LICENSE-GPLv3"
+        copy_file 644 LICENSES/BSD-2-Clause.txt "$licenses/LICENSE-BSD-2"
+        copy_file 644 LICENSES/CC-BY-4.0.txt "$licenses/LICENSE-CC-BY-4.0"
         copy_file 644 LICENSING.md "$licenses/LICENSING.md"
         copy_file 644 docs/licensing.md "$licenses/licensing-details.md"
         for license in LICENSES/*.txt LICENSES/README.md; do
