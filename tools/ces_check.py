@@ -16,6 +16,12 @@ POLICY_FILES = {
 }
 
 
+def is_rust_benchmark_fixture(path):
+    """Benchmark-only Rust fixtures are not compiler implementation sources."""
+    parts = PurePosixPath(path).parts
+    return len(parts) >= 4 and parts[:3] == ("bench", "workloads", "rust")
+
+
 def check(args, config):
     metadata = args.metadata or ""
     review_record = re.search(
@@ -38,7 +44,8 @@ def check(args, config):
             continue
         source = text_at(args.root, path)
         name = PurePosixPath(path)
-        if source and (name.suffix == ".rs" or name.name in {"Cargo.toml", "Cargo.lock"}):
+        if (source and (name.suffix == ".rs" or name.name in {"Cargo.toml", "Cargo.lock"})
+                and not (name.suffix == ".rs" and is_rust_benchmark_fixture(path))):
             yield Finding(path, 1, "CES-002", "error", "Rust or Cargo source added or changed.",
                           "Use an allowed language or obtain a foundational amendment.")
         if source and matches(path, config["implementation"]):
