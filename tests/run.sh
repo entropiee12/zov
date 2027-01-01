@@ -2773,7 +2773,7 @@ run_packaging_and_installer() {
     run_limited "$TMP/both_run.out" "$TMP/both_run.err" \
         sh -c 'cd "$1" && exec "$2" pkg version' sh "$iso_both" "$both_zovc"
     shellcheck_status=$?
-    if [ "$shellcheck_status" -eq 0 ] && grep -Eq "zov(c)? 0\.10\.0" "$TMP/both_run.out"; then
+    if [ "$shellcheck_status" -eq 0 ] && grep -Fxq -e "zov $ZOV_VERSION" -e "zovc $ZOV_VERSION" "$TMP/both_run.out"; then
         pass "install.sh unified binary execution"
     else
         fail "install.sh unified binary execution"
