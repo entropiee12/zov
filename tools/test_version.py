@@ -34,8 +34,9 @@ class VersionTests(unittest.TestCase):
 
     def test_invalid_semver_is_rejected(self):
         header = Path(__file__).resolve().parents[1] / "include" / "zov_version.h"
-        text = header.read_text(encoding="utf-8").replace(
-            "#define ZOV_VERSION_MINOR 10", "#define ZOV_VERSION_MINOR 010"
+        text = re.sub(
+            r"^#define ZOV_VERSION_MINOR [0-9]+$", "#define ZOV_VERSION_MINOR 01",
+            header.read_text(encoding="utf-8"), flags=re.MULTILINE,
         )
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "zov_version.h"
@@ -45,8 +46,9 @@ class VersionTests(unittest.TestCase):
 
     def test_missing_component_is_rejected(self):
         header = Path(__file__).resolve().parents[1] / "include" / "zov_version.h"
-        text = header.read_text(encoding="utf-8").replace(
-            "#define ZOV_VERSION_PATCH 0\n", ""
+        text = re.sub(
+            r"^#define ZOV_VERSION_PATCH [0-9]+$", "",
+            header.read_text(encoding="utf-8"), flags=re.MULTILINE,
         )
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "zov_version.h"

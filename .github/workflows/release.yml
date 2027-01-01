@@ -32,6 +32,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: python3 tools/zov_version.py --check-tag "$RELEASE_TAG"
+      - name: Test release description
+        run: python3 tools/test_release_notes.py
 
   policy-validation:
     name: Portability and policy validation
@@ -268,6 +270,29 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
           submodules: recursive
+          fetch-depth: 0
+      - name: Generate stable release notes
+        if: ${{ !contains(github.event.inputs.tag || github.ref_name, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: python3 tools/release_notes.py "$GITHUB_REPOSITORY" "$RELEASE_TAG" > release-notes.md
+      - name: Prepare prerelease description
+        if: contains(github.event.inputs.tag || github.ref_name, '-')
+        run: |
+          cat > release-notes.md <<'EOF'
+            Zov prerelease built from the tagged source.
+
+            Each archive contains one `zov` compiler and package-manager binary,
+            the `zovc` compatibility symlink, the standard library,
+            and runtime headers. Install language-server and editor support from
+            the separate zov-lsp and zov-extensions repositories.
+
+            The matching compiler and TinyCC source is in `zov-source.tar.gz`.
+
+            Verify downloads against `SHA256SUMS`. See the README for installation
+            and the distinction between local and networked package commands.
+          EOF
       - name: Download all built archives
         uses: actions/download-artifact@v4
         with:
@@ -303,15 +328,4 @@ jobs:
             all-dist/SHA256SUMS
             install.sh
             install.ps1
-          body: |
-            Zov ${{ steps.metadata.outputs.tag }} release built from the tagged source.
-
-            Each archive contains one `zov` compiler and package-manager binary,
-            the `zovc` compatibility symlink, the standard library,
-            and runtime headers. Install language-server and editor support from
-            the separate zov-lsp and zov-extensions repositories.
-
-            The matching compiler and TinyCC source is in `zov-source.tar.gz`.
-
-            Verify downloads against `SHA256SUMS`. See the README for installation
-            and the distinction between local and networked package commands.
+          body_path: release-notes.md
