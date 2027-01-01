@@ -31,7 +31,7 @@ metadata and are not complete here.
 
 | Runner/job evidence | Direct package versions observed |
 | --- | --- |
-| Ubuntu 26.04 quality job, run 47715489132, image 20261129.15.1 | build-essential 12.12ubuntu2.26.04.2; clang 1:21.1.6-71; cppcheck 2.19.0-3; uncrustify 0.78.1+dfsg1-1build1; shellcheck 0.11.0-2. |
+| Ubuntu 26.04 quality job, run 47715489132, image 20261129.15.1 | build-essential 12.12ubuntu2.26.04.2; clang 1:21.1.6-71; cppcheck 2.19.0-3; uncrustify 0.78.1+dfsg1-1build1; shellcheck v0.11.0-2. |
 | Ubuntu 26.04 BSD make job, run 47715489132, image 20261129.15.1 | bmake 20200710-17build1. |
 | Windows MSYS2 job, run 47715489132 | mingw-w64-x86_64-gcc 16.2.0-7; mingw-w64-x86_64-binutils 2.47-5; make 4.4.1-3. Other requested utilities were already provided by the MSYS2 image and their exact versions were not logged. |
 | FreeBSD 15.1 guest, run 47706432555 | bash 5.3.20_1; git 2.56.1_1; gmake 4.4.1_1; curl 8.23.0_1. Their package install completed, but the enclosing VM step timed out later during tests. |
