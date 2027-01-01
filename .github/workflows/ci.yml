@@ -846,18 +846,28 @@ jobs:
         if: matrix.target == 'macos-aarch64'
         run: echo "PKG_CONFIG_PATH=$(brew --prefix curl)/lib/pkgconfig" >> "$GITHUB_ENV"
 
-      - name: Build synthetic next-version release and test install plus upgrade
+      - name: Test install and upgrade from the stable baseline
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ matrix.target }}
         run: |
           baseline_tag=$(sed -n 's/^baseline_tag=//p' tools/check-release-upgrade.sh)
           test -n "$baseline_tag"
-          test "$(python3 tools/zov_version.py --print)" = "${baseline_tag#v}"
-          python3 - <<'PY'
+          candidate=$(python3 tools/zov_version.py --print)
+          python3 - "${baseline_tag#v}" "$candidate" <<'PY'
           from pathlib import Path
           import re
+          import sys
 
+          baseline, candidate = sys.argv[1:]
+          if candidate != baseline:
+              core = tuple(map(int, candidate.split("-")[0].split(".")))
+              if core <= tuple(map(int, baseline.split("."))):
+                  raise SystemExit("upgrade candidate must be newer than the baseline")
+              # Exercise the actual release candidate without rewriting its version.
+              sys.exit(0)
+
+          # Between releases the source and baseline match. Simulate a patch upgrade.
           version_header = Path("include/zov_version.h")
           source = version_header.read_text()
           pattern = re.compile(r"^#define ZOV_VERSION_PATCH ([0-9]+)$", re.MULTILINE)
@@ -870,7 +880,7 @@ jobs:
           PY
           expected_version=$(python3 tools/zov_version.py --print)
           test "$expected_version" != "${baseline_tag#v}"
-          echo "Testing synthetic $expected_version install and upgrade from $baseline_tag on $TARGET"
+          echo "Testing $expected_version install and upgrade from $baseline_tag on $TARGET"
           make clean
           make -j2
 
